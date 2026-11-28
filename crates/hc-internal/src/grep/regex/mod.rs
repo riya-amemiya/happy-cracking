@@ -109,7 +109,12 @@ impl Config {
     }
 
     fn is_fixed_strings<P: AsRef<str>>(&self, patterns: &[P]) -> bool {
-        if self.flags.contains(CASE_INSENSITIVE) || self.flags.contains(CASE_SMART) {
+        if self.flags.contains(CASE_INSENSITIVE)
+            || (self.flags.contains(CASE_SMART)
+                && !patterns
+                    .iter()
+                    .any(|p| p.as_ref().chars().any(char::is_uppercase)))
+        {
             return false;
         }
         if self.flags.contains(FIXED_STRINGS) {
@@ -715,6 +720,41 @@ mod tests {
             .build(r"aBc")
             .unwrap();
         assert!(!matcher.is_match(b"ABC").unwrap());
+    }
+
+    #[test]
+    fn case_smart_literal() {
+        let matcher = RegexMatcherBuilder::new()
+            .case_smart(true)
+            .line_terminator(Some(b'\n'))
+            .build("aBc")
+            .unwrap();
+        assert!(matcher.fast.is_some());
+        assert!(matcher.is_match(b"xaBcx").unwrap());
+        assert!(!matcher.is_match(b"ABC").unwrap());
+        let matcher = RegexMatcherBuilder::new()
+            .case_smart(true)
+            .fixed_strings(true)
+            .line_terminator(Some(b'\n'))
+            .build("a.C")
+            .unwrap();
+        assert!(matcher.fast.is_some());
+        assert!(matcher.is_match(b"a.C").unwrap());
+        assert!(!matcher.is_match(b"abC").unwrap());
+        let matcher = RegexMatcherBuilder::new()
+            .case_smart(true)
+            .line_terminator(Some(b'\n'))
+            .build("abc")
+            .unwrap();
+        assert!(matcher.fast.is_none());
+        assert!(matcher.is_match(b"ABC").unwrap());
+        let matcher = RegexMatcherBuilder::new()
+            .case_smart(true)
+            .line_terminator(Some(b'\n'))
+            .build(r"\Sbc")
+            .unwrap();
+        assert!(matcher.fast.is_none());
+        assert!(matcher.is_match(b"ABC").unwrap());
     }
 
     fn err(builder: &RegexMatcherBuilder, patterns: &[&str]) -> String {
