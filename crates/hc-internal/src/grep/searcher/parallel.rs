@@ -176,6 +176,7 @@ impl Shared {
     }
 }
 
+#[must_use]
 pub fn split_chunks(buf: &[u8], term: u8, chunk_size: usize) -> Vec<(usize, usize)> {
     let mut chunks = vec![];
     let mut start = 0usize;
