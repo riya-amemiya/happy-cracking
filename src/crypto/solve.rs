@@ -53,12 +53,22 @@ pub struct SolveCandidate {
 }
 
 pub const MAX_SOLVE_BYTES: usize = 64 * 1024;
+pub const MAX_SOLVE_TOP: usize = 32;
 
 pub fn check_solve_input_len(input: &str, max_bytes: usize) -> Result<()> {
     let max_bytes = max_bytes.min(MAX_SOLVE_BYTES);
     if input.len() > max_bytes {
         anyhow::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
+        );
+    }
+    Ok(())
+}
+
+pub fn check_solve_top(top: usize) -> Result<()> {
+    if top > MAX_SOLVE_TOP {
+        anyhow::bail!(
+            "Solve candidate limit {top} exceeds the maximum allowed of {MAX_SOLVE_TOP} to prevent Denial of Service"
         );
     }
     Ok(())
@@ -75,6 +85,7 @@ pub fn run(action: SolveAction) -> Result<()> {
             max_depth,
         } => {
             check_solve_input_len(&input, MAX_SOLVE_BYTES)?;
+            check_solve_top(top)?;
             substitution::check_solve_iterations(substitution_iters)?;
             let results = solve(
                 &input,
