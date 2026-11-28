@@ -26,6 +26,7 @@ use line_buffer::{
 };
 
 pub use lines::{LineIter, LineStep};
+pub use parallel::split_chunks;
 pub use sink::{Sink, SinkContext, SinkContextKind, SinkCount, SinkError, SinkFinish, SinkMatch};
 
 type Range = Match;
@@ -1385,6 +1386,19 @@ mod tests {
     use super::testutil::{KitchenSink, RegexMatcher};
     use super::*;
     use std::fmt::Write as _;
+
+    #[test]
+    fn split_chunks_end_on_line_terminators() {
+        let haystack = b"alpha\nbeta\ngamma\ndelta";
+        assert_eq!(split_chunks(haystack, b'\n', 7), [(0, 11), (11, 22)]);
+        assert_eq!(
+            split_chunks(haystack, b'\n', 1),
+            [(0, 6), (6, 11), (11, 17), (17, 22)]
+        );
+        assert_eq!(split_chunks(haystack, b'\n', 100), [(0, 22)]);
+        assert_eq!(split_chunks(b"a\0b\0", 0, 1), [(0, 2), (2, 4)]);
+        assert!(split_chunks(b"", b'\n', 4).is_empty());
+    }
 
     #[test]
     fn config_error_heap_limit() {
