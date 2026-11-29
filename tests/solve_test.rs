@@ -155,3 +155,40 @@ fn run_solves_under_limit() {
     })
     .unwrap();
 }
+
+#[test]
+fn check_solve_top_rejects_oversized() {
+    let start = std::time::Instant::now();
+    let err = solve::check_solve_top(solve::MAX_SOLVE_TOP + 1).unwrap_err();
+    assert!(err.to_string().contains("Denial of Service"));
+    assert!(
+        start.elapsed().as_millis() < 100,
+        "oversized --top must be rejected before cipher trials"
+    );
+}
+
+#[test]
+fn check_solve_top_accepts_at_limit() {
+    solve::check_solve_top(solve::MAX_SOLVE_TOP).unwrap();
+    solve::check_solve_top(0).unwrap();
+}
+
+#[test]
+fn run_rejects_excessive_top() {
+    let start = std::time::Instant::now();
+    let err = solve::run(SolveAction::Run {
+        input: "Khoor".into(),
+        top: solve::MAX_SOLVE_TOP + 1,
+        max_rails: 3,
+        substitution_iters: 0,
+        aggressive: false,
+        max_depth: 2,
+    })
+    .unwrap_err()
+    .to_string();
+    assert!(err.contains("Denial of Service"), "unexpected error: {err}");
+    assert!(
+        start.elapsed().as_millis() < 100,
+        "oversized --top must be rejected before cipher trials"
+    );
+}
