@@ -108,6 +108,35 @@ fn parses_duration_units() {
 }
 
 #[test]
+fn parse_header_line_rejects_control_bytes() {
+    assert_eq!(
+        httpload::parse_header_line("X-Test: yes").unwrap(),
+        ("X-Test".to_string(), "yes".to_string())
+    );
+    assert_eq!(
+        httpload::parse_header_line("X-Test: yes\tmore").unwrap(),
+        ("X-Test".to_string(), "yes\tmore".to_string())
+    );
+    assert!(httpload::parse_header_line("X-Test: yes\r\nX-Injected: 1").is_err());
+    assert!(httpload::parse_header_line("X-Test: yes\nX-Injected: 1").is_err());
+    assert!(httpload::parse_header_line("X-Test: yes\0hidden").is_err());
+    assert!(httpload::parse_header_line("X-Test\nEvil: yes").is_err());
+}
+
+#[test]
+fn run_load_rejects_control_bytes_in_headers() {
+    let mut injected = req("http://127.0.0.1:1/".to_string());
+    injected.requests = Some(1);
+    injected.connections = 1;
+    injected.headers = vec![("X-Test".to_string(), "yes\r\nX-Injected: 1".to_string())];
+    assert!(httpload::run_load(&injected).is_err());
+    injected.headers = vec![("X-Test\nEvil".to_string(), "yes".to_string())];
+    assert!(httpload::run_load(&injected).is_err());
+    injected.headers = vec![("X-Test".to_string(), "yes\0hidden".to_string())];
+    assert!(httpload::run_load(&injected).is_err());
+}
+
+#[test]
 fn rejects_bad_urls_and_limits() {
     let mut bad = req("ftp://example.com/".to_string());
     assert!(httpload::run_load(&bad).is_err());
