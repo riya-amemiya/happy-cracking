@@ -2602,6 +2602,32 @@ fn fd_filters_types_extensions_depth_size_time() {
 }
 
 #[test]
+fn fd_ignore_contain_rejects_path_components() {
+    let dir = fd_fixture("fd_ignore_contain");
+    let ok = hfd(&dir, &["--ignore-contain", "lib.rs"]);
+    assert_eq!(ok.code, 0, "{}", ok.stderr);
+    assert_eq!(sorted_lines(&ok.stdout).len(), 8);
+
+    for bad in [
+        "..",
+        ".",
+        "../lib.rs",
+        "/etc/passwd",
+        "src/lib.rs",
+        r"foo\bar",
+    ] {
+        let out = hfd(&dir, &["--ignore-contain", bad]);
+        assert_eq!(out.code, 1, "{bad} => {}", out.code);
+        assert!(
+            out.stderr.contains("single directory entry"),
+            "{bad}: {}",
+            out.stderr
+        );
+    }
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn fd_output_forms() {
     let dir = fd_fixture("fd_output");
     let nul = hfd(&dir, &["--max-buffer-time", "60000", "-0", "-e", "rs"]);

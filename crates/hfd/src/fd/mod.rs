@@ -12,7 +12,7 @@ mod when;
 use std::env;
 use std::ffi::OsString;
 use std::io::{self, IsTerminal, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
 use std::time::Duration;
@@ -292,6 +292,9 @@ fn build_pattern_regex(pattern: &str, opts: &Opts) -> Result<String> {
 }
 
 fn construct_config(mut opts: Opts, pattern_regexps: &[String]) -> Result<Config> {
+    for name in &opts.ignore_contain {
+        validate_ignore_contain_name(name)?;
+    }
     let flags = opts.flags;
     let case_sensitive = !flags.has(Flag::IgnoreCase)
         && (flags.has(Flag::CaseSensitive)
@@ -424,6 +427,18 @@ fn construct_config(mut opts: Opts, pattern_regexps: &[String]) -> Result<Config
     })
 }
 
+fn validate_ignore_contain_name(name: &str) -> Result<()> {
+    let mut parts = Path::new(name).components();
+    let single_entry = matches!(
+        (parts.next(), parts.next()),
+        (Some(Component::Normal(_)), None)
+    );
+    if !single_entry || name.contains('\\') {
+        bail!("--ignore-contain must be a single directory entry");
+    }
+    Ok(())
+}
+
 fn determine_ls_command(colored_output: bool) -> Result<Vec<&'static str>> {
     let gnu_ls = |command_name| {
         vec![
@@ -530,4 +545,36 @@ fn build_regex(pattern_regex: &str, case_sensitive: bool) -> Result<Regex> {
                  also use the '--glob' option to match on a glob pattern."
             )
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_ignore_contain_name;
+
+    #[test]
+    fn ignore_contain_accepts_a_single_directory_entry() {
+        assert!(validate_ignore_contain_name("lib.rs").is_ok());
+        assert!(validate_ignore_contain_name(".git").is_ok());
+        assert!(validate_ignore_contain_name("node_modules").is_ok());
+        assert!(validate_ignore_contain_name("CMakeLists.txt").is_ok());
+    }
+
+    #[test]
+    fn ignore_contain_rejects_path_components() {
+        for name in [
+            "",
+            ".",
+            "..",
+            "../lib.rs",
+            "./lib.rs",
+            "/etc/passwd",
+            "src/lib.rs",
+            "foo\\bar",
+        ] {
+            assert!(
+                validate_ignore_contain_name(name).is_err(),
+                "accepted {name:?}"
+            );
+        }
+    }
 }
