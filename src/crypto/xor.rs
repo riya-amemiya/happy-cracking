@@ -1,5 +1,5 @@
 use crate::crypto::hex as hc_hex;
-use anyhow::{Context, Result};
+use anyhow::Result;
 use clap::Subcommand;
 
 #[derive(Subcommand)]
@@ -132,7 +132,7 @@ fn invalid_xor_hex<T>(hex_str: &str) -> Result<T> {
 
 pub fn decode_xor_hex_with_limit(hex_str: &str, max_bytes: usize) -> Result<Vec<u8>> {
     let hex_str = bounded_xor_hex(hex_str, max_bytes)?;
-    hex::decode(hex_str).context("Failed to decode input hex")
+    hc_hex::decode_hex_with_limit(hex_str, max_bytes).or_else(|_| invalid_xor_hex(hex_str))
 }
 
 pub fn xor_hex(input_hex: &str, key: &[u8]) -> Result<(String, Vec<u8>)> {
