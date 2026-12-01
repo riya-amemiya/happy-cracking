@@ -333,20 +333,22 @@ pub fn parse_header_line(line: &str) -> Result<(String, String)> {
         .context("header must look like 'Name: value'")?;
     let name = name.trim();
     let value = value.trim();
-    if name.is_empty()
-        || name.len() > MAX_HEADER_NAME
-        || value.len() > MAX_HEADER_VALUE
-        || name
-            .bytes()
-            .any(|b| b == b'\r' || b == b'\n' || b == b' ' || b == b':')
-        || value.bytes().any(|b| b == b'\r' || b == b'\n')
-    {
+    if header_name_illegal(name) || header_value_illegal(value) {
         bail!("invalid header '{line}'");
     }
-    if !name.bytes().all(|b| b.is_ascii() && !b.is_ascii_control()) {
-        bail!("invalid header name '{name}'");
-    }
     Ok((name.to_string(), value.to_string()))
+}
+
+fn header_name_illegal(name: &str) -> bool {
+    name.is_empty()
+        || name.len() > MAX_HEADER_NAME
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii() && !b.is_ascii_control() && b != b' ' && b != b':')
+}
+
+fn header_value_illegal(value: &str) -> bool {
+    value.len() > MAX_HEADER_VALUE || value.bytes().any(|b| b.is_ascii_control() && b != b'\t')
 }
 
 pub(crate) struct Prepared {
@@ -469,6 +471,9 @@ pub(crate) fn build_request(
     let mut has_content_length = false;
     let mut has_auth = false;
     for (name, value) in headers {
+        if header_name_illegal(name) || header_value_illegal(value) {
+            bail!("invalid HTTP header");
+        }
         if name.eq_ignore_ascii_case("host") {
             has_host = true;
         } else if name.eq_ignore_ascii_case("connection") {
