@@ -5,6 +5,7 @@ use happy_cracking::crypto::portscan::{
 use std::fs;
 use std::io::Cursor;
 use std::path::PathBuf;
+use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn scratch_file(tag: &str) -> PathBuf {
@@ -198,6 +199,38 @@ fn validate_nmap_extra_args_rejects_file_and_script_flags() {
         assert!(
             portscan::validate_nmap_extra_args(args).is_err(),
             "expected {args:?} to be rejected"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn nmap_wrapper_env_is_visible_before_strip() {
+    let mut cmd = Command::new("printenv");
+    cmd.arg("NMAP_ARGS");
+    cmd.env("NMAP_ARGS", "injected");
+    let out = cmd.output().expect("printenv");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "injected");
+}
+
+#[cfg(unix)]
+#[test]
+fn strip_nmap_wrapper_env_drops_nmap_args_and_nmapdir() {
+    for var in portscan::NMAP_WRAPPER_ENV_DENYLIST {
+        let mut cmd = Command::new("printenv");
+        cmd.arg(var);
+        cmd.env(*var, "injected");
+        portscan::strip_nmap_wrapper_env(&mut cmd);
+        let out = cmd.output().expect("printenv");
+        assert!(
+            out.stdout.is_empty(),
+            "{var} should be unset, stdout={:?}",
+            String::from_utf8_lossy(&out.stdout)
+        );
+        assert!(
+            !out.status.success(),
+            "{var} should be unset, status={:?}",
+            out.status
         );
     }
 }
