@@ -2792,6 +2792,13 @@ fn fd_errors_match_fd_wording() {
         "{}",
         size.stderr
     );
+    let overflow = hfd(&dir, &["-S", "+18446744073709552k"]);
+    assert_eq!(overflow.code, 2);
+    assert!(
+        overflow.stderr.contains("is not a valid size constraint"),
+        "{}",
+        overflow.stderr
+    );
     let bogus = hfd(&dir, &["--bogus"]);
     assert_eq!(bogus.code, 2);
     assert!(

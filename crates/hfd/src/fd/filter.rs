@@ -42,7 +42,7 @@ impl SizeFilter {
             [b't', ..] => 1_000_000_000_000,
             _ => 1,
         };
-        let size = quantity.wrapping_mul(multiplier);
+        let size = quantity.checked_mul(multiplier)?;
         match captures.get(1)?.as_str() {
             "+" => Some(SizeFilter::Min(size)),
             "-" => Some(SizeFilter::Max(size)),
@@ -233,11 +233,28 @@ mod tests {
             ("+1t", SizeFilter::Min(1_000_000_000_000)),
             ("-1TIB", SizeFilter::Max(1_099_511_627_776)),
             ("10b", SizeFilter::Equals(10)),
+            (
+                "+18446744073709551k",
+                SizeFilter::Min(18_446_744_073_709_551_000),
+            ),
         ] {
             assert_eq!(SizeFilter::from_string(text).unwrap(), expected, "{text}");
         }
         for bad in [
-            "+g", "+18", "$10M", "badval", "9999", "+50a", "-10v", "+1Mv", "+1bib", "+1bb",
+            "+g",
+            "+18",
+            "$10M",
+            "badval",
+            "9999",
+            "+50a",
+            "-10v",
+            "+1Mv",
+            "+1bib",
+            "+1bb",
+            "+18446744073709552k",
+            "-18446744073709552k",
+            "18446744073709552k",
+            "+10000000000000g",
         ] {
             assert!(SizeFilter::from_string(bad).is_err(), "{bad}");
         }
