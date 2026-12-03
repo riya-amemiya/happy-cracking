@@ -178,6 +178,88 @@ pub fn extract_ascii(data: &[u8], min_len: usize) -> Result<Vec<String>> {
     extract_ascii_with_count_limit(data, min_len, MAX_EXTRACTED_STRINGS)
 }
 
+#[inline]
+fn is_printable_ascii(b: u8) -> bool {
+    (0x20..=0x7E).contains(&b)
+}
+
+fn skip_non_printable(data: &[u8], mut i: usize) -> usize {
+    #[cfg(target_arch = "x86_64")]
+    {
+        if is_x86_feature_detected!("sse2") {
+            return unsafe { skip_non_printable_sse2(data, i) };
+        }
+    }
+    while i < data.len() && !is_printable_ascii(data[i]) {
+        i += 1;
+    }
+    i
+}
+
+fn skip_printable(data: &[u8], mut i: usize) -> usize {
+    #[cfg(target_arch = "x86_64")]
+    {
+        if is_x86_feature_detected!("sse2") {
+            return unsafe { skip_printable_sse2(data, i) };
+        }
+    }
+    while i < data.len() && is_printable_ascii(data[i]) {
+        i += 1;
+    }
+    i
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "sse2")]
+fn printable_mask16(ptr: *const u8) -> u16 {
+    use std::arch::x86_64::{
+        _mm_cmpeq_epi8, _mm_loadu_si128, _mm_min_epu8, _mm_movemask_epi8, _mm_set1_epi8,
+        _mm_sub_epi8,
+    };
+    unsafe {
+        let v = _mm_loadu_si128(ptr.cast());
+        let t = _mm_sub_epi8(v, _mm_set1_epi8(0x20));
+        let printable = _mm_cmpeq_epi8(_mm_min_epu8(t, _mm_set1_epi8(0x5E)), t);
+        _mm_movemask_epi8(printable) as u16
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "sse2")]
+fn skip_non_printable_sse2(data: &[u8], mut i: usize) -> usize {
+    while i + 16 <= data.len() {
+        let mask = unsafe { printable_mask16(data.as_ptr().add(i)) };
+        if mask != 0 {
+            return i + mask.trailing_zeros() as usize;
+        }
+        i += 16;
+    }
+    while i < data.len() && !is_printable_ascii(data[i]) {
+        i += 1;
+    }
+    i
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "sse2")]
+fn skip_printable_sse2(data: &[u8], mut i: usize) -> usize {
+    while i + 16 <= data.len() {
+        let mask = unsafe { printable_mask16(data.as_ptr().add(i)) };
+        if mask != 0xFFFF {
+            return i + mask.trailing_ones() as usize;
+        }
+        i += 16;
+    }
+    while i < data.len() && is_printable_ascii(data[i]) {
+        i += 1;
+    }
+    i
+}
+
+fn ascii_run_to_string(run: &[u8]) -> String {
+    String::from_utf8(run.to_vec()).expect("printable ASCII is valid UTF-8")
+}
+
 pub fn extract_ascii_with_count_limit(
     data: &[u8],
     min_len: usize,
@@ -188,28 +270,21 @@ pub fn extract_ascii_with_count_limit(
     }
 
     let mut results = Vec::new();
-    let mut current = Vec::new();
-
-    for &b in data {
-        if (0x20..=0x7E).contains(&b) {
-            current.push(b);
-        } else if !current.is_empty() {
-            if current.len() >= min_len {
-                push_extracted(
-                    &mut results,
-                    String::from_utf8_lossy(&current).into_owned(),
-                    max_count,
-                )?;
-            }
-            current.clear();
+    let mut i = 0;
+    while i < data.len() {
+        i = skip_non_printable(data, i);
+        if i >= data.len() {
+            break;
         }
-    }
-    if current.len() >= min_len {
-        push_extracted(
-            &mut results,
-            String::from_utf8_lossy(&current).into_owned(),
-            max_count,
-        )?;
+        let start = i;
+        i = skip_printable(data, i);
+        if i - start >= min_len {
+            push_extracted(
+                &mut results,
+                ascii_run_to_string(&data[start..i]),
+                max_count,
+            )?;
+        }
     }
 
     Ok(results)
