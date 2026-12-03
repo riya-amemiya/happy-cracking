@@ -267,6 +267,62 @@ fn extract_ascii_with_count_limit_accepts_at_limit() {
     assert_eq!(found, vec!["AAAA".to_string(), "BBBB".to_string()]);
 }
 
+fn extract_ascii_scalar(data: &[u8], min_len: usize) -> Vec<String> {
+    let mut results = Vec::new();
+    let mut current = Vec::new();
+    for &b in data {
+        if (0x20..=0x7E).contains(&b) {
+            current.push(b);
+        } else if !current.is_empty() {
+            if current.len() >= min_len {
+                results.push(String::from_utf8(current.clone()).unwrap());
+            }
+            current.clear();
+        }
+    }
+    if current.len() >= min_len {
+        results.push(String::from_utf8(current).unwrap());
+    }
+    results
+}
+
+#[test]
+fn extract_ascii_matches_scalar_for_simd_tails_and_alignments() {
+    let mut patterns: Vec<Vec<u8>> =
+        vec![Vec::new(), b"Hello".to_vec(), vec![0; 40], vec![b'A'; 40]];
+    for n in 0..=40 {
+        let mut sparse = vec![0u8; n];
+        if n >= 8 {
+            let run = b"flag{x}";
+            let start = n % 7;
+            if start + run.len() <= n {
+                sparse[start..start + run.len()].copy_from_slice(run);
+            }
+        }
+        patterns.push(sparse);
+        let mut mixed = Vec::new();
+        while mixed.len() < n {
+            mixed.extend_from_slice(b"Hi!\x00\x7f~ ");
+        }
+        mixed.truncate(n);
+        patterns.push(mixed);
+        let mut edges = vec![0x1F, 0x20, 0x7E, 0x7F];
+        edges.resize(n, 0x00);
+        if n >= 4 {
+            edges[n - 4..].copy_from_slice(b"end!");
+        }
+        patterns.push(edges);
+    }
+    for data in patterns {
+        let got = strings::extract_ascii(&data, 4).unwrap();
+        let want = extract_ascii_scalar(&data, 4);
+        assert_eq!(got, want, "len={}", data.len());
+        let got1 = strings::extract_ascii(&data, 1).unwrap();
+        let want1 = extract_ascii_scalar(&data, 1);
+        assert_eq!(got1, want1, "min_len=1 len={}", data.len());
+    }
+}
+
 #[test]
 fn extract_utf16le_with_count_limit_rejects_over_cap() {
     let data = [
