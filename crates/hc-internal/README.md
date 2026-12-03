@@ -6,7 +6,7 @@ The shared walker, search, printer, regex, encoding, and filesystem library behi
 
 ```toml
 [dependencies]
-hc-internal = "1.4.0"
+hc-internal = "1.4.1"
 ```
 
 The crate is imported as `hc_internal`. It is released together with `hrg`, `hfd`, and `happy-cracking`, and all four crates share one version number.
