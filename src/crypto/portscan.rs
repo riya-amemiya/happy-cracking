@@ -141,6 +141,14 @@ const MAX_NMAP_TARGET_LEN: usize = 1024;
 /// Max length of the `--args` string forwarded to nmap.
 const MAX_NMAP_EXTRA_ARGS_LEN: usize = 4096;
 
+pub const NMAP_WRAPPER_ENV_DENYLIST: &[&str] = &["NMAP_ARGS", "NMAPDIR"];
+
+pub fn strip_nmap_wrapper_env(cmd: &mut Command) {
+    for var in NMAP_WRAPPER_ENV_DENYLIST {
+        cmd.env_remove(*var);
+    }
+}
+
 /// nmap flags that read/write files or load NSE scripts when passed via `--args`.
 const DANGEROUS_NMAP_FLAGS: &[&str] = &[
     "-iL",
@@ -219,6 +227,7 @@ pub fn run_nmap(target: &str, extra_args: Option<&str>) -> Result<String> {
         validate_nmap_extra_args(extra)?;
     }
     let mut cmd = Command::new("nmap");
+    strip_nmap_wrapper_env(&mut cmd);
     // Default to a fast common-port focused scan; user may override via --args.
     if let Some(extra) = extra_args {
         for tok in extra.split_whitespace() {
