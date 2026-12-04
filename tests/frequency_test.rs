@@ -93,3 +93,17 @@ fn test_analyze_counts_whitespace() {
     assert_eq!(space.1, 1);
     assert_eq!(newline.1, 1);
 }
+
+#[test]
+fn display_char_label_escapes_control_characters() {
+    assert_eq!(frequency::display_char_label(' '), "SPACE");
+    assert_eq!(frequency::display_char_label('\n'), "\\n");
+    assert_eq!(frequency::display_char_label('\t'), "\\t");
+    assert_eq!(frequency::display_char_label('\r'), "\\r");
+    assert_eq!(frequency::display_char_label('\0'), "U+0000");
+    assert_eq!(frequency::display_char_label('\u{1b}'), "U+001B");
+    assert_eq!(frequency::display_char_label('\u{7f}'), "U+007F");
+    assert_eq!(frequency::display_char_label('A'), "A");
+    assert!(!frequency::display_char_label('\r').contains('\r'));
+    assert!(!frequency::display_char_label('\u{1b}').contains('\u{1b}'));
+}

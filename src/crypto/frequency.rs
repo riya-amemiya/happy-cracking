@@ -224,16 +224,20 @@ fn print_analysis(result: &FrequencyResult) {
             .find(|(ch, _)| *ch == c.to_ascii_uppercase())
             .map_or_else(String::new, |(_, f)| format!("{f:.1}%"));
 
-        let display_char = if *c == ' ' {
-            "SPACE".to_string()
-        } else if *c == '\n' {
-            "\\n".to_string()
-        } else if *c == '\t' {
-            "\\t".to_string()
-        } else {
-            c.to_string()
-        };
+        let display_char = display_char_label(*c);
 
         println!("{display_char:<6} {count:>6} {percentage:>7.1}%   {english_freq}");
+    }
+}
+
+#[must_use]
+pub fn display_char_label(c: char) -> String {
+    match c {
+        ' ' => "SPACE".to_string(),
+        '\n' => "\\n".to_string(),
+        '\t' => "\\t".to_string(),
+        '\r' => "\\r".to_string(),
+        c if c.is_control() => format!("U+{:04X}", u32::from(c)),
+        c => c.to_string(),
     }
 }
