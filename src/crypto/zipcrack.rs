@@ -2,6 +2,7 @@ use crate::crypto::wordgen;
 use anyhow::{Context, Result};
 use clap::Subcommand;
 use rayon::prelude::*;
+use std::fmt::Write as _;
 use std::io::{self, Cursor, Read};
 use std::path::{Path, PathBuf};
 
@@ -175,7 +176,10 @@ pub fn run(action: ZipcrackAction) -> Result<()> {
             for entry in list_entries(&bytes)? {
                 println!(
                     "{}  size={}  encrypted={}  method={}",
-                    entry.name, entry.size, entry.encrypted, entry.method
+                    display_entry_name(&entry.name),
+                    entry.size,
+                    entry.encrypted,
+                    entry.method
                 );
             }
         }
@@ -188,6 +192,23 @@ pub struct EntryInfo {
     pub size: u64,
     pub encrypted: bool,
     pub method: String,
+}
+
+#[must_use]
+pub fn display_entry_name(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    for c in name.chars() {
+        match c {
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            c if c.is_control() => {
+                let _ = write!(out, "U+{:04X}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 #[must_use]
