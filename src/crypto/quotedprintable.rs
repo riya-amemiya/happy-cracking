@@ -109,8 +109,7 @@ pub fn decode(s: &str) -> Result<Vec<u8>> {
     let mut i = 0;
 
     while i < bytes.len() {
-        let b = bytes[i];
-        if b == b'=' {
+        if bytes[i] == b'=' {
             if i + 1 < bytes.len() && bytes[i + 1] == b'\n' {
                 i += 2;
                 continue;
@@ -128,8 +127,12 @@ pub fn decode(s: &str) -> Result<Vec<u8>> {
             result.push((hi << 4) | lo);
             i += 3;
         } else {
-            result.push(b);
+            let start = i;
             i += 1;
+            while i < bytes.len() && bytes[i] != b'=' {
+                i += 1;
+            }
+            result.extend_from_slice(&bytes[start..i]);
         }
     }
 
