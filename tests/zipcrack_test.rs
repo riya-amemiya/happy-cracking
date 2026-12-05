@@ -217,6 +217,22 @@ fn list_entries_reports_encrypted() {
     assert!(entries[0].encrypted);
 }
 
+#[test]
+fn display_entry_name_escapes_control_characters() {
+    assert_eq!(zipcrack::display_entry_name("flag.txt"), "flag.txt");
+    assert_eq!(zipcrack::display_entry_name("a\nb"), "a\\nb");
+    assert_eq!(zipcrack::display_entry_name("a\tb"), "a\\tb");
+    assert_eq!(zipcrack::display_entry_name("a\rb"), "a\\rb");
+    assert_eq!(zipcrack::display_entry_name("a\0b"), "aU+0000b");
+    assert_eq!(
+        zipcrack::display_entry_name("a\u{1b}[31mb.txt"),
+        "aU+001B[31mb.txt"
+    );
+    assert_eq!(zipcrack::display_entry_name("a\u{7f}b"), "aU+007Fb");
+    assert!(!zipcrack::display_entry_name("a\rb").contains('\r'));
+    assert!(!zipcrack::display_entry_name("a\u{1b}b").contains('\u{1b}'));
+}
+
 fn make_encrypted_zip_files(raw: &str, files: &[(&str, &str)]) -> Vec<u8> {
     let secret = String::new() + raw;
     let mut buf = Cursor::new(Vec::new());
@@ -466,6 +482,41 @@ fn zipcrack_brute_cli_recovers_enumerated_password() {
         String::from_utf8(output.stdout).unwrap(),
         "Found password: 042\n"
     );
+}
+
+#[test]
+fn list_entries_keeps_raw_control_characters_in_names() {
+    let name = "a\r\u{1b}[31mb.txt";
+    let bytes = make_encrypted_zip_files("pw", &[(name, "x")]);
+    let entries = zipcrack::list_entries(&bytes).unwrap();
+    assert_eq!(entries[0].name, name);
+}
+
+#[test]
+fn zipcrack_info_cli_escapes_control_characters_in_names() {
+    let path = scratch_file("cli_info_ctrl");
+    let name = "a\r\u{1b}[31mb.txt";
+    fs::write(&path, make_encrypted_zip_files("pw", &[(name, "x")])).unwrap();
+    let output = run_zipcrack(&["zipcrack", "info", "--file", path.to_str().unwrap()]);
+    let _ = fs::remove_file(&path);
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(!stdout.contains('\r'), "{stdout:?}");
+    assert!(!stdout.contains('\u{1b}'), "{stdout:?}");
+    assert!(stdout.contains("a\\rU+001B[31mb.txt"), "{stdout:?}");
+    assert!(stdout.contains("encrypted=true"), "{stdout:?}");
+}
+
+#[test]
+fn zipcrack_info_cli_prints_plain_entry_name() {
+    let path = scratch_file("cli_info_plain");
+    fs::write(&path, make_encrypted_zip("pw", "flag{zip_cracked}")).unwrap();
+    let output = run_zipcrack(&["zipcrack", "info", "--file", path.to_str().unwrap()]);
+    let _ = fs::remove_file(&path);
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("flag.txt"), "{stdout:?}");
+    assert!(stdout.contains("encrypted=true"), "{stdout:?}");
 }
 
 #[test]
