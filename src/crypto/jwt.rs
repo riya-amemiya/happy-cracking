@@ -3,6 +3,7 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use clap::Subcommand;
 use rayon::prelude::*;
 use sha2::{Digest, Sha256, Sha384, Sha512};
+use std::fmt::Write as _;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -60,15 +61,18 @@ pub fn run(action: JwtAction) -> Result<()> {
     match action {
         JwtAction::Decode { token } => {
             let parts = decode(&token)?;
-            println!("Header:    {}", parts.header);
-            println!("Payload:   {}", parts.payload);
+            println!("Header:    {}", display_jwt_text(&parts.header));
+            println!("Payload:   {}", display_jwt_text(&parts.payload));
             println!("Signature: {}", parts.signature_hex);
         }
         JwtAction::Analyze { token } => {
             let parts = decode(&token)?;
-            println!("Header:    {}", parts.header);
-            println!("Payload:   {}", parts.payload);
-            println!("Algorithm: {}", extract_algorithm(&parts.header));
+            println!("Header:    {}", display_jwt_text(&parts.header));
+            println!("Payload:   {}", display_jwt_text(&parts.payload));
+            println!(
+                "Algorithm: {}",
+                display_jwt_text(&extract_algorithm(&parts.header))
+            );
             println!();
             let warnings = find_vulnerabilities(&parts.header);
             if warnings.is_empty() {
@@ -76,7 +80,7 @@ pub fn run(action: JwtAction) -> Result<()> {
             } else {
                 println!("Potential vulnerabilities:");
                 for w in &warnings {
-                    println!("  [!] {w}");
+                    println!("  [!] {}", display_jwt_text(w));
                 }
             }
         }
@@ -108,6 +112,23 @@ pub struct JwtParts {
     pub header: String,
     pub payload: String,
     pub signature_hex: String,
+}
+
+#[must_use]
+pub fn display_jwt_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            c if c.is_control() => {
+                let _ = write!(out, "U+{:04X}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 pub const MAX_JWT_LEN: usize = 64 * 1024;
