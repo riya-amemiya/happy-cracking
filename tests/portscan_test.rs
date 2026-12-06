@@ -321,3 +321,63 @@ fn read_nmap_file_with_limit_bounds_device_without_eof() {
     let err = read_nmap_file_with_limit(std::path::Path::new("/dev/zero"), 64).unwrap_err();
     assert!(err.to_string().contains("Denial of Service"));
 }
+
+#[test]
+fn display_scan_text_escapes_control_characters() {
+    assert_eq!(portscan::display_scan_text("http"), "http");
+    assert_eq!(portscan::display_scan_text("a\nb"), "a\\nb");
+    assert_eq!(portscan::display_scan_text("a\tb"), "a\\tb");
+    assert_eq!(portscan::display_scan_text("a\rb"), "a\\rb");
+    assert_eq!(portscan::display_scan_text("a\0b"), "aU+0000b");
+    assert_eq!(
+        portscan::display_scan_text("http\u{1b}[31m"),
+        "httpU+001B[31m"
+    );
+    assert_eq!(portscan::display_scan_text("a\u{7f}b"), "aU+007Fb");
+    assert!(!portscan::display_scan_text("a\rb").contains('\r'));
+    assert!(!portscan::display_scan_text("a\u{1b}b").contains('\u{1b}'));
+}
+
+#[test]
+fn parse_nmap_output_keeps_raw_control_characters_in_service() {
+    let text = "Host: 127.0.0.1 ()  Ports: 12345/open/tcp//http\r\u{1b}[31m///\n";
+    let ports = parse_nmap_output(text);
+    assert_eq!(ports.len(), 1);
+    assert_eq!(ports[0].service, "http\r\u{1b}[31m");
+}
+
+fn run_portscan(args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_happy-cracking"))
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn portscan_parse_cli_escapes_control_characters_in_service() {
+    let path = scratch_file("cli_parse_ctrl");
+    fs::write(
+        &path,
+        "Host: 127.0.0.1 ()  Ports: 12345/open/tcp//http\r\u{1b}[31m///\n",
+    )
+    .unwrap();
+    let output = run_portscan(&["portscan", "parse", path.to_str().unwrap(), "--all"]);
+    let _ = fs::remove_file(&path);
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(!stdout.contains('\r'), "{stdout:?}");
+    assert!(!stdout.contains('\u{1b}'), "{stdout:?}");
+    assert!(stdout.contains("http\\rU+001B[31m"), "{stdout:?}");
+}
+
+#[test]
+fn portscan_parse_cli_prints_plain_service_name() {
+    let path = scratch_file("cli_parse_plain");
+    fs::write(&path, "22/tcp   open  ssh\n").unwrap();
+    let output = run_portscan(&["portscan", "parse", path.to_str().unwrap(), "--all"]);
+    let _ = fs::remove_file(&path);
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("ssh"), "{stdout:?}");
+    assert!(stdout.contains("22"), "{stdout:?}");
+}

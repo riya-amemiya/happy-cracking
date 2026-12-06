@@ -1,6 +1,7 @@
 use anyhow::{Context, Result};
 use clap::Subcommand;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -406,6 +407,23 @@ fn extract_xml_attr<'a>(line: &'a str, name: &str) -> Option<&'a str> {
     Some(&rest[..end])
 }
 
+#[must_use]
+pub fn display_scan_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            c if c.is_control() => {
+                let _ = write!(out, "U+{:04X}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 fn print_ports(ports: &[OpenPort], show_all: bool) {
     let filtered: Vec<&OpenPort> = if show_all {
         ports.iter().collect()
@@ -450,7 +468,11 @@ fn print_ports(ports: &[OpenPort], show_all: bool) {
         let mark = if p.is_common { " *" } else { "" };
         println!(
             "{:>5}  {:<8}  {:<10}  {}{}",
-            p.port, p.protocol, p.state, service, mark
+            p.port,
+            display_scan_text(&p.protocol),
+            display_scan_text(&p.state),
+            display_scan_text(&service),
+            mark
         );
     }
     if !show_all {
