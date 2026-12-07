@@ -341,3 +341,82 @@ fn extract_utf16le_with_count_limit_accepts_at_limit() {
     let found = strings::extract_utf16le_with_count_limit(&data, 4, 2).unwrap();
     assert_eq!(found, vec!["AAAA".to_string(), "BBBB".to_string()]);
 }
+
+fn extract_utf16le_scalar(data: &[u8], min_len: usize) -> Vec<String> {
+    let mut results = Vec::new();
+    let mut current = Vec::new();
+    let mut i = 0;
+    while i + 1 < data.len() {
+        let lo = data[i];
+        let hi = data[i + 1];
+        if (0x20..=0x7E).contains(&lo) && hi == 0x00 {
+            current.push(lo);
+            i += 2;
+        } else {
+            if current.len() >= min_len {
+                results.push(String::from_utf8(current.clone()).unwrap());
+            }
+            current.clear();
+            i += 1;
+        }
+    }
+    if current.len() >= min_len {
+        results.push(String::from_utf8(current).unwrap());
+    }
+    results
+}
+
+#[test]
+fn extract_utf16le_matches_scalar_for_simd_tails_and_alignments() {
+    let mut patterns: Vec<Vec<u8>> = vec![
+        Vec::new(),
+        vec![0x48, 0x00, 0x65, 0x00, 0x6C, 0x00, 0x6C, 0x00, 0x6F, 0x00],
+        vec![0; 40],
+        {
+            let mut dense = Vec::new();
+            for _ in 0..20 {
+                dense.push(b'A');
+                dense.push(0);
+            }
+            dense
+        },
+    ];
+    for n in 0..=40 {
+        let mut sparse = vec![0u8; n];
+        if n >= 16 {
+            let run = [b'f', 0, b'l', 0, b'a', 0, b'g', 0];
+            let start = n % 7;
+            if start + run.len() <= n {
+                sparse[start..start + run.len()].copy_from_slice(&run);
+            }
+        }
+        patterns.push(sparse);
+        let mut mixed = Vec::new();
+        while mixed.len() < n {
+            mixed.extend_from_slice(&[b'H', 0, b'i', 0, b'!', 0, 0x00, 0x7F, b'~', 0, b' ', 0]);
+        }
+        mixed.truncate(n);
+        patterns.push(mixed);
+        let mut edges = vec![0x1F, 0x00, 0x20, 0x00, 0x7E, 0x00, 0x7F, 0x00];
+        edges.resize(n, 0x00);
+        if n >= 8 {
+            edges[n - 8..].copy_from_slice(&[b'e', 0, b'n', 0, b'd', 0, b'!', 0]);
+        }
+        patterns.push(edges);
+        let mut odd = vec![0xFF];
+        for _ in 0..n / 2 {
+            odd.push(b'Z');
+            odd.push(0);
+        }
+        odd.truncate(n);
+        patterns.push(odd);
+    }
+    for data in patterns {
+        let got = strings::extract_utf16le(&data, 4).unwrap();
+        let want = extract_utf16le_scalar(&data, 4);
+        assert_eq!(got, want, "len={}", data.len());
+        let got1 = strings::extract_utf16le(&data, 1).unwrap();
+        let want1 = extract_utf16le_scalar(&data, 1);
+        assert_eq!(got1, want1, "min_len=1 len={}", data.len());
+    }
+}
