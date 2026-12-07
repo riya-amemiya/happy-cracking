@@ -1,6 +1,10 @@
 use std::fs;
+#[cfg(unix)]
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+#[cfg(unix)]
+use std::process::Stdio;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -316,5 +320,37 @@ fn hg_gitdir_commondir_rejects_device_without_eof() {
         out.stderr
     );
     assert_eq!(rels(&out.stdout, &work), ["keep.md"]);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn hrg_search_zip_reads_dash_prefixed_gz() {
+    let dir = scratch("dash_gz");
+    let mut child = Command::new("gzip")
+        .arg("-c")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("gzip");
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"needle-from-gz\n")
+        .unwrap();
+    let gz = child.wait_with_output().unwrap();
+    assert!(gz.status.success(), "{gz:?}");
+    put(&dir, "-n.gz", &gz.stdout);
+    let mut cmd = hrg();
+    cmd.current_dir(&dir);
+    let out = run(cmd, &["--search-zip", "needle-from-gz", "--", "-n.gz"]);
+    assert_eq!(out.code, 0, "stderr {:?}", out.stderr);
+    assert!(
+        out.stdout.contains("needle-from-gz"),
+        "stdout {:?}",
+        out.stdout
+    );
     fs::remove_dir_all(&dir).unwrap();
 }
