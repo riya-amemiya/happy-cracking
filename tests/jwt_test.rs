@@ -1,9 +1,19 @@
 use happy_cracking::crypto::jwt;
+use std::process::Command;
 use std::time::Instant;
 
 // Test token: {"alg":"HS256","typ":"JWT"}.{"sub":"1234567890","name":"John Doe","iat":1516239022}.signature
 // Generated from jwt.io with secret "secret"
 const TEST_TOKEN: &str = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c";
+const CTRL_PAYLOAD_TOKEN: &str = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJ4IjoiYQ0bWzMxbWIifQ.";
+const CTRL_PAYLOAD: &str = "{\"x\":\"a\r\u{1b}[31mb\"}";
+
+fn run_jwt(args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_happy-cracking"))
+        .args(args)
+        .output()
+        .unwrap()
+}
 
 #[test]
 fn decode_valid_jwt() {
@@ -12,6 +22,54 @@ fn decode_valid_jwt() {
     assert!(parts.header.contains("JWT"));
     assert!(parts.payload.contains("1234567890"));
     assert!(parts.payload.contains("John Doe"));
+}
+
+#[test]
+fn display_jwt_text_escapes_control_characters() {
+    assert_eq!(jwt::display_jwt_text("flag{jwt}"), "flag{jwt}");
+    assert_eq!(jwt::display_jwt_text("a\nb"), "a\\nb");
+    assert_eq!(jwt::display_jwt_text("a\tb"), "a\\tb");
+    assert_eq!(jwt::display_jwt_text("a\rb"), "a\\rb");
+    assert_eq!(jwt::display_jwt_text("a\0b"), "aU+0000b");
+    assert_eq!(jwt::display_jwt_text("a\u{1b}[31mb"), "aU+001B[31mb");
+    assert_eq!(jwt::display_jwt_text("a\u{7f}b"), "aU+007Fb");
+    assert!(!jwt::display_jwt_text("a\rb").contains('\r'));
+    assert!(!jwt::display_jwt_text("a\u{1b}b").contains('\u{1b}'));
+}
+
+#[test]
+fn decode_keeps_raw_control_characters_in_payload() {
+    let parts = jwt::decode(CTRL_PAYLOAD_TOKEN).unwrap();
+    assert_eq!(parts.payload, CTRL_PAYLOAD);
+}
+
+#[test]
+fn jwt_decode_cli_escapes_control_characters_in_payload() {
+    let output = run_jwt(&["jwt", "decode", CTRL_PAYLOAD_TOKEN]);
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(!stdout.contains('\r'), "{stdout:?}");
+    assert!(!stdout.contains('\u{1b}'), "{stdout:?}");
+    assert!(stdout.contains("a\\rU+001B[31mb"), "{stdout:?}");
+}
+
+#[test]
+fn jwt_decode_cli_prints_plain_payload() {
+    let output = run_jwt(&["jwt", "decode", TEST_TOKEN]);
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("John Doe"), "{stdout:?}");
+    assert!(stdout.contains("HS256"), "{stdout:?}");
+}
+
+#[test]
+fn jwt_analyze_cli_escapes_control_characters_in_payload() {
+    let output = run_jwt(&["jwt", "analyze", CTRL_PAYLOAD_TOKEN]);
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(!stdout.contains('\r'), "{stdout:?}");
+    assert!(!stdout.contains('\u{1b}'), "{stdout:?}");
+    assert!(stdout.contains("a\\rU+001B[31mb"), "{stdout:?}");
 }
 
 #[test]
