@@ -337,6 +337,7 @@ fn zero_mask16(ptr: *const u8) -> u16 {
     }
 }
 
+#[cfg(target_arch = "x86_64")]
 #[inline]
 fn pack_even_bits16(even: u16) -> u8 {
     let mut x = u32::from(even);
