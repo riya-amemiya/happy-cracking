@@ -294,6 +294,141 @@ pub fn extract_utf16le(data: &[u8], min_len: usize) -> Result<Vec<String>> {
     extract_utf16le_with_count_limit(data, min_len, MAX_EXTRACTED_STRINGS)
 }
 
+#[inline]
+fn is_printable_utf16le_unit(lo: u8, hi: u8) -> bool {
+    (0x20..=0x7E).contains(&lo) && hi == 0
+}
+
+fn skip_non_utf16le_unit(data: &[u8], mut i: usize) -> usize {
+    #[cfg(target_arch = "x86_64")]
+    {
+        if is_x86_feature_detected!("sse2") {
+            return unsafe { skip_non_utf16le_unit_sse2(data, i) };
+        }
+    }
+    while i + 1 < data.len() && !is_printable_utf16le_unit(data[i], data[i + 1]) {
+        i += 1;
+    }
+    i
+}
+
+fn skip_utf16le_units(data: &[u8], mut i: usize) -> usize {
+    #[cfg(target_arch = "x86_64")]
+    {
+        if is_x86_feature_detected!("sse2") {
+            return unsafe { skip_utf16le_units_sse2(data, i) };
+        }
+    }
+    while i + 1 < data.len() && is_printable_utf16le_unit(data[i], data[i + 1]) {
+        i += 2;
+    }
+    i
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "sse2")]
+fn zero_mask16(ptr: *const u8) -> u16 {
+    use std::arch::x86_64::{
+        _mm_cmpeq_epi8, _mm_loadu_si128, _mm_movemask_epi8, _mm_setzero_si128,
+    };
+    unsafe {
+        let v = _mm_loadu_si128(ptr.cast());
+        _mm_movemask_epi8(_mm_cmpeq_epi8(v, _mm_setzero_si128())) as u16
+    }
+}
+
+#[inline]
+fn pack_even_bits16(even: u16) -> u8 {
+    let mut x = u32::from(even);
+    x = (x | (x >> 1)) & 0x3333;
+    x = (x | (x >> 2)) & 0x0F0F;
+    x = (x | (x >> 4)) & 0x00FF;
+    x as u8
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "sse2")]
+fn skip_non_utf16le_unit_sse2(data: &[u8], mut i: usize) -> usize {
+    while i + 17 <= data.len() {
+        let lo = unsafe { printable_mask16(data.as_ptr().add(i)) };
+        let hi = unsafe { zero_mask16(data.as_ptr().add(i + 1)) };
+        let valid = lo & hi;
+        if valid != 0 {
+            return i + valid.trailing_zeros() as usize;
+        }
+        i += 16;
+    }
+    while i + 1 < data.len() && !is_printable_utf16le_unit(data[i], data[i + 1]) {
+        i += 1;
+    }
+    i
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "sse2")]
+fn skip_utf16le_units_sse2(data: &[u8], mut i: usize) -> usize {
+    while i + 16 <= data.len() {
+        let printable = unsafe { printable_mask16(data.as_ptr().add(i)) };
+        let zeros = unsafe { zero_mask16(data.as_ptr().add(i)) };
+        let units = pack_even_bits16((printable & 0x5555) & (zeros >> 1));
+        if units == 0 {
+            break;
+        }
+        if units != 0xFF {
+            return i + 2 * units.trailing_ones() as usize;
+        }
+        i += 16;
+    }
+    while i + 1 < data.len() && is_printable_utf16le_unit(data[i], data[i + 1]) {
+        i += 2;
+    }
+    i
+}
+
+fn pack_utf16le_lo(run: &[u8], out: &mut [u8]) {
+    debug_assert_eq!(run.len(), out.len() * 2);
+    #[cfg(target_arch = "x86_64")]
+    {
+        if is_x86_feature_detected!("sse2") {
+            unsafe {
+                pack_utf16le_lo_sse2(run, out);
+            }
+            return;
+        }
+    }
+    pack_utf16le_lo_scalar(run, out);
+}
+
+fn pack_utf16le_lo_scalar(run: &[u8], out: &mut [u8]) {
+    for (j, slot) in out.iter_mut().enumerate() {
+        *slot = run[j * 2];
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "sse2")]
+fn pack_utf16le_lo_sse2(run: &[u8], out: &mut [u8]) {
+    use std::arch::x86_64::{__m128i, _mm_loadu_si128, _mm_packus_epi16};
+    let mut i = 0;
+    let mut j = 0;
+    while i + 16 <= run.len() {
+        unsafe {
+            let v = _mm_loadu_si128(run.as_ptr().add(i).cast());
+            let packed = std::mem::transmute::<__m128i, [u8; 16]>(_mm_packus_epi16(v, v));
+            out[j..j + 8].copy_from_slice(&packed[..8]);
+        }
+        i += 16;
+        j += 8;
+    }
+    pack_utf16le_lo_scalar(&run[i..], &mut out[j..]);
+}
+
+fn utf16le_run_to_string(run: &[u8]) -> String {
+    let mut out = vec![0u8; run.len() / 2];
+    pack_utf16le_lo(run, &mut out);
+    String::from_utf8(out).expect("printable ASCII is valid UTF-8")
+}
+
 pub fn extract_utf16le_with_count_limit(
     data: &[u8],
     min_len: usize,
@@ -304,33 +439,21 @@ pub fn extract_utf16le_with_count_limit(
     }
 
     let mut results = Vec::new();
-    let mut current = Vec::new();
     let mut i = 0;
-
     while i + 1 < data.len() {
-        let lo = data[i];
-        let hi = data[i + 1];
-        if (0x20..=0x7E).contains(&lo) && hi == 0x00 {
-            current.push(lo);
-            i += 2;
-        } else {
-            if current.len() >= min_len {
-                push_extracted(
-                    &mut results,
-                    String::from_utf8_lossy(&current).into_owned(),
-                    max_count,
-                )?;
-            }
-            current.clear();
-            i += 1;
+        i = skip_non_utf16le_unit(data, i);
+        if i + 1 >= data.len() {
+            break;
         }
-    }
-    if current.len() >= min_len {
-        push_extracted(
-            &mut results,
-            String::from_utf8_lossy(&current).into_owned(),
-            max_count,
-        )?;
+        let start = i;
+        i = skip_utf16le_units(data, i);
+        if (i - start) / 2 >= min_len {
+            push_extracted(
+                &mut results,
+                utf16le_run_to_string(&data[start..i]),
+                max_count,
+            )?;
+        }
     }
 
     Ok(results)
