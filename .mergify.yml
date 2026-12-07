@@ -20,6 +20,7 @@ merge_protections:
   - name: Maintainer review
     if:
       - author != riya-amemiya
+      - author != dependabot[bot]
     success_conditions:
       - approved-reviews-by = riya-amemiya
 
