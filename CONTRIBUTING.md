@@ -55,7 +55,9 @@ requests through its merge queue once CI passes. Pull requests from
 contributors also need an approving review from `riya-amemiya`; the
 maintainer's own pull requests enter the queue when they carry the `approve`
 label. Dependabot pull requests enter the queue once CI passes, without a
-review.
+review, as long as every commit is verified, authored by Dependabot or
+Mergify, and committed by `noreply@github.com`. A commit pushed by anyone
+else makes the pull request wait for a review again.
 
 ## Releases
 
