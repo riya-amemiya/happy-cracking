@@ -1,4 +1,15 @@
 use happy_cracking::crypto::xor;
+use std::process::Command;
+
+const CTRL_PLAIN: &str = "a\r\u{1b}[31mb";
+const CTRL_HEX: &str = "610d1b5b33316d62";
+
+fn run_xor(args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_happy-cracking"))
+        .args(args)
+        .output()
+        .unwrap()
+}
 
 #[test]
 fn xor_bytes_single_key() {
@@ -301,4 +312,65 @@ fn xor_hex_rejects_oversized() {
 fn xor_hex_4k_matches_library_path() {
     let data: Vec<u8> = (0u8..=255).cycle().take(4096).collect();
     xor_hex_matches_decode_xor_encode(&hex::encode(&data), b"KEY");
+}
+
+#[test]
+fn display_xor_text_escapes_control_characters() {
+    assert_eq!(xor::display_xor_text("flag{xor}"), "flag{xor}");
+    assert_eq!(xor::display_xor_text("a\nb"), "a\\nb");
+    assert_eq!(xor::display_xor_text("a\tb"), "a\\tb");
+    assert_eq!(xor::display_xor_text("a\rb"), "a\\rb");
+    assert_eq!(xor::display_xor_text("a\0b"), "aU+0000b");
+    assert_eq!(xor::display_xor_text("a\u{1b}[31mb"), "aU+001B[31mb");
+    assert_eq!(xor::display_xor_text("a\u{7f}b"), "aU+007Fb");
+    assert!(!xor::display_xor_text("a\rb").contains('\r'));
+    assert!(!xor::display_xor_text("a\u{1b}b").contains('\u{1b}'));
+}
+
+#[test]
+fn xor_hex_keeps_raw_control_characters() {
+    let (_, plain) = xor::xor_hex(CTRL_HEX, &[0x00]).unwrap();
+    assert_eq!(plain, CTRL_PLAIN.as_bytes());
+    assert!(std::str::from_utf8(&plain).unwrap().contains('\r'));
+    assert!(std::str::from_utf8(&plain).unwrap().contains('\u{1b}'));
+}
+
+#[test]
+fn xor_cipher_cli_escapes_control_characters() {
+    let output = run_xor(&["xor", "cipher", CTRL_HEX, "--key", "00"]);
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(!stdout.contains('\r'), "{stdout:?}");
+    assert!(!stdout.contains('\u{1b}'), "{stdout:?}");
+    assert!(stdout.contains("a\\rU+001B[31mb"), "{stdout:?}");
+}
+
+#[test]
+fn xor_cipher_cli_prints_plain_ascii() {
+    let output = run_xor(&["xor", "cipher", "48656c6c6f", "--key", "00"]);
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("ASCII: Hello"), "{stdout:?}");
+}
+
+#[test]
+fn xor_bruteforce_cli_escapes_control_characters() {
+    let output = run_xor(&["xor", "bruteforce", CTRL_HEX]);
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(!stdout.contains('\r'), "{stdout:?}");
+    assert!(!stdout.contains('\u{1b}'), "{stdout:?}");
+    assert!(stdout.contains("a\\rU+001B[31mb"), "{stdout:?}");
+}
+
+#[test]
+fn xor_crack_cli_escapes_newlines_in_plaintext() {
+    let plain = b"Burning 'em, if you ain't quick and nimble\nI go crazy when I hear a cymbal";
+    let ct = xor::xor_bytes(plain, b"ICE");
+    let hex = hex::encode(&ct);
+    let output = run_xor(&["xor", "crack", &hex, "--key-length", "3", "--max-len", "10"]);
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("nimble\\nI go crazy"), "{stdout:?}");
+    assert!(!stdout.contains("nimble\nI go crazy"), "{stdout:?}");
 }
