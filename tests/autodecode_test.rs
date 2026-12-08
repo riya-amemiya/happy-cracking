@@ -51,6 +51,178 @@ fn test_detect_morse() {
 }
 
 #[test]
+fn test_detect_base91() {
+    let results = autodecode::detect_and_decode(">OwJh>A");
+    assert!(
+        results
+            .iter()
+            .any(|(enc, dec)| *enc == "Base91" && dec == "Hello")
+    );
+}
+
+#[test]
+fn test_detect_base91_flag() {
+    let encoded = happy_cracking::crypto::base91::encode("flag{base91_test}").unwrap();
+    let results = autodecode::detect_and_decode(&encoded);
+    assert!(
+        results
+            .iter()
+            .any(|(enc, dec)| *enc == "Base91" && dec == "flag{base91_test}")
+    );
+}
+
+#[test]
+fn test_detect_base85() {
+    let results = autodecode::detect_and_decode("87cURDZ");
+    assert!(
+        results
+            .iter()
+            .any(|(enc, dec)| *enc == "Base85" && dec == "Hello")
+    );
+}
+
+#[test]
+fn test_detect_base62() {
+    let encoded = happy_cracking::crypto::base62::encode("flag{b62}");
+    let results = autodecode::detect_and_decode(&encoded);
+    assert!(
+        results
+            .iter()
+            .any(|(enc, dec)| *enc == "Base62" && dec == "flag{b62}")
+    );
+}
+
+#[test]
+fn test_detect_base45() {
+    let results = autodecode::detect_and_decode("BB8");
+    assert!(
+        results
+            .iter()
+            .any(|(enc, dec)| *enc == "Base45" && dec == "AB")
+    );
+}
+
+#[test]
+fn test_detect_uuencode() {
+    let results = autodecode::detect_and_decode("begin 644 data\n(9FQA9WMU=7T \n`\nend\n");
+    assert!(
+        results
+            .iter()
+            .any(|(enc, dec)| *enc == "UUencode" && dec == "flag{uu}")
+    );
+}
+
+#[test]
+fn test_detect_tapcode() {
+    let results = autodecode::detect_and_decode(".. ...   . .....   ... .   ... .   ... ....");
+    assert!(
+        results
+            .iter()
+            .any(|(enc, dec)| *enc == "Tap code" && dec == "HELLO")
+    );
+}
+
+#[test]
+fn test_detect_semaphore() {
+    let results = autodecode::detect_and_decode("2-3 1-6 3-2 3-2 3-6");
+    assert!(
+        results
+            .iter()
+            .any(|(enc, dec)| *enc == "Semaphore" && dec == "HELLO")
+    );
+}
+
+#[test]
+fn test_detect_baudot() {
+    let results = autodecode::detect_and_decode("10100 00001 10010 10010 11000");
+    assert!(
+        results
+            .iter()
+            .any(|(enc, dec)| *enc == "Baudot" && dec == "HELLO")
+    );
+}
+
+#[test]
+fn test_detect_phone() {
+    let results = autodecode::detect_and_decode("44 33 555-555 666");
+    assert!(
+        results
+            .iter()
+            .any(|(enc, dec)| *enc == "Phone keypad" && dec == "HELLO")
+    );
+}
+
+#[test]
+fn test_detect_baconian() {
+    let results = autodecode::detect_and_decode("AABBB AABAA ABABA ABABA ABBAB");
+    assert!(
+        results
+            .iter()
+            .any(|(enc, dec)| *enc == "Baconian" && dec == "HELLO")
+    );
+}
+
+#[test]
+fn test_detect_a1z26() {
+    let results = autodecode::detect_and_decode("8-5-12-12-15");
+    assert!(
+        results
+            .iter()
+            .any(|(enc, dec)| *enc == "A1Z26" && dec == "HELLO")
+    );
+}
+
+#[test]
+fn test_detect_quoted_printable() {
+    let results = autodecode::detect_and_decode("caf=C3=A9=3D");
+    assert!(
+        results
+            .iter()
+            .any(|(enc, dec)| *enc == "Quoted-Printable" && dec == "caf\u{e9}=")
+    );
+}
+
+#[test]
+fn test_detect_nato() {
+    let results = autodecode::detect_and_decode("HOTEL ECHO LIMA LIMA OSCAR");
+    assert!(
+        results
+            .iter()
+            .any(|(enc, dec)| *enc == "NATO" && dec == "HELLO")
+    );
+}
+
+#[test]
+fn test_detect_braille() {
+    let results = autodecode::detect_and_decode("\u{2813}\u{2811}\u{2807}\u{2807}\u{2815}");
+    assert!(
+        results
+            .iter()
+            .any(|(enc, dec)| *enc == "Braille" && dec == "HELLO")
+    );
+}
+
+#[test]
+fn test_semaphore_not_detected_as_a1z26() {
+    let results = autodecode::detect_and_decode("2-3 1-6 3-2 3-2 3-6");
+    assert!(results.iter().all(|(enc, _)| *enc != "A1Z26"));
+}
+
+#[test]
+fn test_plain_text_not_detected() {
+    for input in [
+        "Hello",
+        "Khoor",
+        "flag{hello}",
+        "hello world",
+        "password123",
+    ] {
+        let results = autodecode::detect_and_decode(input);
+        assert!(results.is_empty(), "{input} -> {results:?}");
+    }
+}
+
+#[test]
 fn test_check_decode_depth_rejects_excessive() {
     use std::time::Instant;
 
