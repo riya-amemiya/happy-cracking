@@ -51,6 +51,72 @@ fn test_detect_morse() {
 }
 
 #[test]
+fn test_detect_base91() {
+    let results = autodecode::detect_and_decode(">OwJh>A");
+    assert!(
+        results
+            .iter()
+            .any(|(enc, dec)| *enc == "Base91" && dec == "Hello")
+    );
+}
+
+#[test]
+fn test_detect_base91_flag() {
+    let encoded = happy_cracking::crypto::base91::encode("flag{base91_test}").unwrap();
+    let results = autodecode::detect_and_decode(&encoded);
+    assert!(
+        results
+            .iter()
+            .any(|(enc, dec)| *enc == "Base91" && dec == "flag{base91_test}")
+    );
+}
+
+#[test]
+fn test_detect_base85() {
+    let results = autodecode::detect_and_decode("87cURDZ");
+    assert!(
+        results
+            .iter()
+            .any(|(enc, dec)| *enc == "Base85" && dec == "Hello")
+    );
+}
+
+#[test]
+fn test_detect_base62() {
+    let encoded = happy_cracking::crypto::base62::encode("flag{b62}");
+    let results = autodecode::detect_and_decode(&encoded);
+    assert!(
+        results
+            .iter()
+            .any(|(enc, dec)| *enc == "Base62" && dec == "flag{b62}")
+    );
+}
+
+#[test]
+fn test_detect_base45() {
+    let results = autodecode::detect_and_decode("BB8");
+    assert!(
+        results
+            .iter()
+            .any(|(enc, dec)| *enc == "Base45" && dec == "AB")
+    );
+}
+
+#[test]
+fn test_plain_text_not_detected() {
+    for input in [
+        "Hello",
+        "Khoor",
+        "flag{hello}",
+        "hello world",
+        "password123",
+    ] {
+        let results = autodecode::detect_and_decode(input);
+        assert!(results.is_empty(), "{input} -> {results:?}");
+    }
+}
+
+#[test]
 fn test_check_decode_depth_rejects_excessive() {
     use std::time::Instant;
 

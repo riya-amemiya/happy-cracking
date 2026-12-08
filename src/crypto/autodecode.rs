@@ -2,7 +2,7 @@ use anyhow::Result;
 use clap::Subcommand;
 use std::collections::{HashSet, VecDeque};
 
-use super::{base32, base58, base64, binary, hex, morse, url};
+use super::{base32, base45, base58, base62, base64, base85, base91, binary, hex, morse, url};
 
 pub const MAX_TREE_NODES: usize = 256;
 const MAX_OUTPUT_CHARS: usize = 1_000_000;
@@ -109,6 +109,35 @@ pub fn detect_and_decode(input: &str) -> Vec<(&'static str, String)> {
         results.push(("Base58", decoded));
     }
 
+    if looks_like_base62(input)
+        && let Ok(decoded) = base62::decode(input)
+        && is_printable_ascii(&decoded)
+    {
+        results.push(("Base62", decoded));
+    }
+
+    if looks_like_base45(input)
+        && let Ok(bytes) = base45::decode(input)
+        && let Ok(decoded) = String::from_utf8(bytes)
+        && is_printable_ascii(&decoded)
+    {
+        results.push(("Base45", decoded));
+    }
+
+    if looks_like_base85(input)
+        && let Ok(decoded) = base85::decode(input)
+        && is_printable_ascii(&decoded)
+    {
+        results.push(("Base85", decoded));
+    }
+
+    if looks_like_base91(input)
+        && let Ok(decoded) = base91::decode(input)
+        && is_printable_ascii(&decoded)
+    {
+        results.push(("Base91", decoded));
+    }
+
     if looks_like_hex(input)
         && let Ok(decoded) = hex::decode(input)
         && is_printable(&decoded)
@@ -193,6 +222,12 @@ fn decode_recursive(
 fn is_printable(s: &str) -> bool {
     s.chars()
         .all(|c| !c.is_control() || c == '\n' || c == '\t' || c == '\r')
+}
+
+fn is_printable_ascii(s: &str) -> bool {
+    !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_ascii_graphic() || matches!(c, ' ' | '\n' | '\t' | '\r'))
 }
 
 fn looks_like_flag(s: &str) -> bool {
@@ -340,6 +375,30 @@ fn looks_like_base58(s: &str) -> bool {
     // Base58 excludes 0, O, I, l
     s.chars()
         .all(|c| c.is_ascii_alphanumeric() && !matches!(c, '0' | 'O' | 'I' | 'l'))
+}
+
+fn looks_like_base62(s: &str) -> bool {
+    s.len() >= 2 && s.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+fn looks_like_base45(s: &str) -> bool {
+    s.len() >= 2
+        && s.len() % 3 != 1
+        && s.chars().all(|c| {
+            c.is_ascii_digit()
+                || c.is_ascii_uppercase()
+                || matches!(c, ' ' | '$' | '%' | '*' | '+' | '-' | '.' | '/' | ':')
+        })
+}
+
+fn looks_like_base85(s: &str) -> bool {
+    s.len() >= 2 && s.bytes().all(|b| (b'!'..=b'u').contains(&b) || b == b'z')
+}
+
+fn looks_like_base91(s: &str) -> bool {
+    s.len() >= 2
+        && s.bytes()
+            .all(|b| b.is_ascii_graphic() && !matches!(b, b'-' | b'\'' | b'\\'))
 }
 
 fn looks_like_hex(s: &str) -> bool {
