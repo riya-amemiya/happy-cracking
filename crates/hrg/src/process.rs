@@ -260,6 +260,11 @@ impl DecompressionMatcher {
     }
 }
 
+fn add_input_path(cmd: &mut Command, path: &Path) {
+    cmd.arg("--");
+    cmd.arg(path);
+}
+
 #[derive(Debug)]
 pub(crate) enum DecompressionReader {
     Command(CommandReader),
@@ -274,7 +279,7 @@ impl DecompressionReader {
         let Some(mut cmd) = matcher.command(path) else {
             return File::open(path).map(DecompressionReader::Passthru);
         };
-        cmd.arg(path);
+        add_input_path(&mut cmd, path);
         match CommandReader::new(&mut cmd) {
             Ok(reader) => Ok(DecompressionReader::Command(reader)),
             Err(_) => File::open(path).map(DecompressionReader::Passthru),
@@ -301,6 +306,8 @@ impl Read for DecompressionReader {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    use std::io::Write;
 
     #[test]
     fn decompression_suffixes_match_known_extensions() {
@@ -371,5 +378,108 @@ mod tests {
         let err = reader.read_to_string(&mut out).unwrap_err();
         assert!(out.is_empty());
         assert!(err.to_string().contains("Denial of Service"));
+    }
+
+    #[test]
+    fn add_input_path_puts_end_of_options_before_path() {
+        let mut cmd = Command::new("gzip");
+        cmd.args(["-d", "-c"]);
+        add_input_path(&mut cmd, Path::new("-n.gz"));
+        let debug = format!("{cmd:?}");
+        assert!(
+            debug.contains("\"--\"") && debug.contains("\"-n.gz\""),
+            "{debug}"
+        );
+        let dashdash = debug.find("\"--\"").unwrap();
+        let path = debug.find("\"-n.gz\"").unwrap();
+        assert!(dashdash < path, "{debug}");
+    }
+
+    #[cfg(unix)]
+    fn gzip_stdout(data: &[u8]) -> Option<Vec<u8>> {
+        let mut child = Command::new("gzip")
+            .arg("-c")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()?;
+        child.stdin.take()?.write_all(data).ok()?;
+        let out = child.wait_with_output().ok()?;
+        out.status.success().then_some(out.stdout)
+    }
+
+    #[cfg(unix)]
+    fn write_dash_gz(tag: &str, payload: &[u8]) -> Option<std::path::PathBuf> {
+        let gz = gzip_stdout(payload)?;
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("hgrep_decomp_{tag}_{}_{nanos}", std::process::id()));
+        std::fs::create_dir_all(&dir).ok()?;
+        std::fs::write(dir.join("-n.gz"), gz).ok()?;
+        Some(dir)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn gzip_treats_dash_prefixed_name_as_flags_without_end_of_options() {
+        let Some(dir) = write_dash_gz("flags", b"needle-from-gz\n") else {
+            return;
+        };
+        let out = Command::new("gzip")
+            .args(["-d", "-c", "-n.gz"])
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!out.status.success(), "{out:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn add_input_path_lets_gzip_read_dash_prefixed_name() {
+        let Some(dir) = write_dash_gz("endopt", b"needle-from-gz\n") else {
+            return;
+        };
+        let mut cmd = Command::new("gzip");
+        cmd.args(["-d", "-c"]);
+        cmd.current_dir(&dir);
+        add_input_path(&mut cmd, Path::new("-n.gz"));
+        let out = cmd.output().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(out.stdout, b"needle-from-gz\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn decompression_reader_reads_gz_with_end_of_options() {
+        let matcher = DecompressionMatcher::new();
+        if !matcher.has_command(Path::new("x.gz")) {
+            return;
+        }
+        let Some(gz) = gzip_stdout(b"needle-from-gz\n") else {
+            return;
+        };
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "hgrep_decomp_reader_{}_{nanos}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("ok.gz");
+        std::fs::write(&path, gz).unwrap();
+        let mut reader = DecompressionReader::new(&matcher, &path).unwrap();
+        let mut got = String::new();
+        reader.read_to_string(&mut got).unwrap();
+        reader.close().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(got, "needle-from-gz\n");
     }
 }
