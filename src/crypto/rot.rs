@@ -3,18 +3,64 @@ pub fn rot13(input: &str) -> String {
     rotate(input, 13)
 }
 
-// ROT47: shifts ASCII 33('!') through 126('~') by 47 positions
 #[must_use]
 pub fn rot47(input: &str) -> String {
     let mut bytes = input.as_bytes().to_vec();
+    rot47_bytes(&mut bytes);
+    String::from_utf8(bytes).expect("rot47: only ASCII bytes were modified")
+}
 
-    for b in &mut bytes {
+fn rot47_scalar(bytes: &mut [u8]) {
+    for b in bytes {
         if (33..=126).contains(b) {
-            *b = (*b - 33 + 47) % 94 + 33;
+            let x = *b + 47;
+            *b = if x > 126 { x - 94 } else { x };
         }
     }
+}
 
-    String::from_utf8(bytes).expect("rot47: only ASCII bytes were modified")
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "sse2")]
+fn rot47_sse2(bytes: &mut [u8]) {
+    use std::arch::x86_64::{
+        __m128i, _mm_add_epi8, _mm_and_si128, _mm_andnot_si128, _mm_cmpgt_epi8, _mm_or_si128,
+        _mm_set1_epi8, _mm_sub_epi8,
+    };
+    unsafe {
+        let lo = _mm_set1_epi8(32);
+        let hi = _mm_set1_epi8(127);
+        let add = _mm_set1_epi8(47);
+        let sub94 = _mm_set1_epi8(94);
+        let wrap_cap = _mm_set1_epi8(79);
+        let mut i = 0;
+        while i + 16 <= bytes.len() {
+            let mut chunk = [0u8; 16];
+            chunk.copy_from_slice(&bytes[i..i + 16]);
+            let v = std::mem::transmute::<[u8; 16], __m128i>(chunk);
+            let in_range = _mm_and_si128(_mm_cmpgt_epi8(v, lo), _mm_cmpgt_epi8(hi, v));
+            let rotated = _mm_add_epi8(v, add);
+            let wrap = _mm_and_si128(in_range, _mm_cmpgt_epi8(v, wrap_cap));
+            let adjusted = _mm_sub_epi8(rotated, _mm_and_si128(wrap, sub94));
+            let out = _mm_or_si128(
+                _mm_and_si128(in_range, adjusted),
+                _mm_andnot_si128(in_range, v),
+            );
+            bytes[i..i + 16].copy_from_slice(&std::mem::transmute::<__m128i, [u8; 16]>(out));
+            i += 16;
+        }
+        rot47_scalar(&mut bytes[i..]);
+    }
+}
+
+fn rot47_bytes(bytes: &mut [u8]) {
+    #[cfg(target_arch = "x86_64")]
+    unsafe {
+        rot47_sse2(bytes);
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        rot47_scalar(bytes);
+    }
 }
 
 const fn rot_luts() -> [[u8; 256]; 26] {
