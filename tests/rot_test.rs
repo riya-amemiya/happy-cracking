@@ -87,6 +87,53 @@ fn rot47_preserves_control_chars() {
     assert!(result.contains('\0'));
 }
 
+fn rot47_ref(input: &str) -> String {
+    let mut bytes = input.as_bytes().to_vec();
+    for b in &mut bytes {
+        if (33..=126).contains(b) {
+            *b = (*b - 33 + 47) % 94 + 33;
+        }
+    }
+    String::from_utf8(bytes).expect("ref rot47 preserves UTF-8")
+}
+
+#[test]
+fn rot47_empty() {
+    assert_eq!(rot::rot47(""), "");
+}
+
+#[test]
+fn rot47_preserves_unicode() {
+    let input = "café Hello こんにちは";
+    assert_eq!(rot::rot47(input), rot47_ref(input));
+}
+
+#[test]
+fn rot47_printable_ascii_roundtrip() {
+    let printable: String = (33u8..=126).map(char::from).collect();
+    assert_eq!(rot::rot47(&rot::rot47(&printable)), printable);
+    assert_eq!(rot::rot47(&printable), rot47_ref(&printable));
+}
+
+#[test]
+fn rot47_simd_tails_match_ref() {
+    let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz 0123!";
+    for len in 0..=40usize {
+        let raw = &alphabet[..len.min(alphabet.len())];
+        let s = std::str::from_utf8(raw).unwrap();
+        assert_eq!(rot::rot47(s), rot47_ref(s), "len={len}");
+    }
+}
+
+#[test]
+fn rot47_long_ascii_roundtrip() {
+    let pangram = "The quick brown fox jumps over the lazy dog. ";
+    let long = pangram.repeat(200);
+    let shifted = rot::rot47(&long);
+    assert_eq!(rot::rot47(&shifted), long);
+    assert_eq!(shifted, rot47_ref(&long));
+}
+
 fn rotate_ref(input: &str, shift: u8) -> String {
     let mut bytes = input.as_bytes().to_vec();
     for b in &mut bytes {
