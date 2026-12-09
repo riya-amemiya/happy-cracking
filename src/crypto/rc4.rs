@@ -1,5 +1,6 @@
 use anyhow::{Context, Result};
 use clap::Subcommand;
+use std::fmt::Write as _;
 
 #[derive(Subcommand)]
 pub enum Rc4Action {
@@ -127,15 +128,15 @@ pub fn run(action: Rc4Action) -> Result<()> {
             let key_bytes = decode_rc4_hex_with_limit(&key, MAX_RC4_BYTES)?;
             let (hex_out, plain) = rc4_hex(&input, &key_bytes)?;
             println!("Hex: {hex_out}");
-            if let Ok(s) = String::from_utf8(plain) {
-                println!("ASCII: {s}");
+            if let Ok(s) = std::str::from_utf8(&plain) {
+                println!("ASCII: {}", display_rc4_text(s));
             }
         }
         Rc4Action::CipherAscii { input, key } => {
             let result = cipher_ascii_with_limit(&input, &key, MAX_RC4_BYTES)?;
             println!("Hex: {}", hex::encode(&result));
-            if let Ok(s) = String::from_utf8(result) {
-                println!("ASCII: {s}");
+            if let Ok(s) = std::str::from_utf8(&result) {
+                println!("ASCII: {}", display_rc4_text(s));
             }
         }
         Rc4Action::Sbox { key } => {
@@ -145,6 +146,23 @@ pub fn run(action: Rc4Action) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[must_use]
+pub fn display_rc4_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            c if c.is_control() => {
+                let _ = write!(out, "U+{:04X}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 fn ksa(key: &[u8]) -> [u8; 256] {
