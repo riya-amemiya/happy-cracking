@@ -1,6 +1,7 @@
 use crate::crypto::hex as hc_hex;
 use anyhow::Result;
 use clap::Subcommand;
+use std::fmt::Write as _;
 
 #[derive(Subcommand)]
 pub enum XorAction {
@@ -179,6 +180,23 @@ pub fn ascii_key_bytes_with_limit(key: &str, max_bytes: usize) -> Result<Vec<u8>
     Ok(key.as_bytes().to_vec())
 }
 
+#[must_use]
+pub fn display_xor_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            c if c.is_control() => {
+                let _ = write!(out, "U+{:04X}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 fn run_cipher(input: &str, key: &str, ascii_key: bool) -> Result<()> {
     bounded_xor_hex(input, MAX_XOR_BYTES)?;
 
@@ -192,7 +210,7 @@ fn run_cipher(input: &str, key: &str, ascii_key: bool) -> Result<()> {
     println!("Hex: {hex_out}");
 
     if let Ok(s) = std::str::from_utf8(&plain) {
-        println!("ASCII: {s}");
+        println!("ASCII: {}", display_xor_text(s));
     }
 
     Ok(())
@@ -208,7 +226,7 @@ fn run_bruteforce(input: &str, printable_only: bool) -> Result<()> {
             }
             let result = xor_bytes(&input_bytes, &[key]);
             if let Ok(s) = std::str::from_utf8(&result) {
-                println!("Key 0x{key:02x}: {s}");
+                println!("Key 0x{key:02x}: {}", display_xor_text(s));
             }
         }
         return Ok(());
@@ -216,7 +234,7 @@ fn run_bruteforce(input: &str, printable_only: bool) -> Result<()> {
 
     for (key, result) in single_byte_xor_bruteforce(&input_bytes) {
         if let Ok(s) = std::str::from_utf8(&result) {
-            println!("Key 0x{key:02x}: {s}");
+            println!("Key 0x{key:02x}: {}", display_xor_text(s));
         }
     }
 
@@ -372,7 +390,7 @@ fn run_crack(input: &str, max_len: usize, top: usize, key_length: Option<usize>)
             println!("Key (ascii): {s}");
         }
         if let Ok(s) = std::str::from_utf8(&cand.plaintext) {
-            println!("Plaintext:   {s}");
+            println!("Plaintext:   {}", display_xor_text(s));
         } else {
             println!("Plaintext (hex): {}", hex::encode(&cand.plaintext));
         }
