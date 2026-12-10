@@ -1,4 +1,5 @@
 use happy_cracking::crypto::autodecode;
+use std::process::Command;
 
 #[test]
 fn test_detect_base64() {
@@ -295,6 +296,62 @@ fn recursive_node_cap_clamps_to_max_tree_nodes() {
         start.elapsed().as_millis() < 1000,
         "recursive decode must honor the node cap instead of expanding without bound"
     );
+}
+
+fn run_auto(args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_happy-cracking"))
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn display_autodecode_text_escapes_control_characters() {
+    assert_eq!(
+        autodecode::display_autodecode_text("flag{auto}"),
+        "flag{auto}"
+    );
+    assert_eq!(autodecode::display_autodecode_text("a\nb"), "a\nb");
+    assert_eq!(autodecode::display_autodecode_text("a\tb"), "a\tb");
+    assert_eq!(autodecode::display_autodecode_text("a\rb"), "a\\rb");
+    assert_eq!(autodecode::display_autodecode_text("a\0b"), "aU+0000b");
+    assert_eq!(
+        autodecode::display_autodecode_text("a\u{1b}[31mb"),
+        "aU+001B[31mb"
+    );
+    assert!(!autodecode::display_autodecode_text("a\rb").contains('\r'));
+    assert!(!autodecode::display_autodecode_text("a\u{1b}b").contains('\u{1b}'));
+}
+
+#[test]
+fn detect_and_decode_keeps_raw_control_characters() {
+    let results = autodecode::detect_and_decode("a%0D%1B[31mb");
+    let url = results
+        .iter()
+        .find(|(enc, _)| *enc == "URL")
+        .map(|(_, dec)| dec.as_str())
+        .expect("URL decode candidate");
+    assert_eq!(url, "a\r\u{1b}[31mb");
+    assert!(url.contains('\r'));
+    assert!(url.contains('\u{1b}'));
+}
+
+#[test]
+fn auto_decode_cli_escapes_control_characters() {
+    let output = run_auto(&["auto", "decode", "a%0D%1B[31mb"]);
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(!stdout.contains('\r'), "{stdout:?}");
+    assert!(!stdout.contains('\u{1b}'), "{stdout:?}");
+    assert!(stdout.contains("a\\rU+001B[31mb"), "{stdout:?}");
+}
+
+#[test]
+fn auto_decode_cli_keeps_newlines_and_tabs() {
+    let output = run_auto(&["auto", "decode", "a%0Ab%09c"]);
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("a\nb\tc"), "{stdout:?}");
 }
 
 #[test]
