@@ -1,4 +1,14 @@
 use happy_cracking::crypto::rc4;
+use std::process::Command;
+
+const CTRL_PLAIN: &str = "a\r\u{1b}[31mb";
+
+fn run_rc4(args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_happy-cracking"))
+        .args(args)
+        .output()
+        .unwrap()
+}
 
 #[test]
 fn test_rc4_roundtrip() {
@@ -202,4 +212,67 @@ fn rc4_hex_rejects_oversized() {
 fn rc4_hex_4k_matches_library_path() {
     let data: Vec<u8> = (0u8..=255).cycle().take(4096).collect();
     rc4_hex_matches_decode_rc4_encode(&hex::encode(&data), b"Key");
+}
+
+#[test]
+fn display_rc4_text_escapes_control_characters() {
+    assert_eq!(rc4::display_rc4_text("flag{rc4}"), "flag{rc4}");
+    assert_eq!(rc4::display_rc4_text("a\nb"), "a\\nb");
+    assert_eq!(rc4::display_rc4_text("a\tb"), "a\\tb");
+    assert_eq!(rc4::display_rc4_text("a\rb"), "a\\rb");
+    assert_eq!(rc4::display_rc4_text("a\0b"), "aU+0000b");
+    assert_eq!(rc4::display_rc4_text("a\u{1b}[31mb"), "aU+001B[31mb");
+    assert_eq!(rc4::display_rc4_text("a\u{7f}b"), "aU+007Fb");
+    assert!(!rc4::display_rc4_text("a\rb").contains('\r'));
+    assert!(!rc4::display_rc4_text("a\u{1b}b").contains('\u{1b}'));
+}
+
+#[test]
+fn rc4_hex_keeps_raw_control_characters() {
+    let ct = rc4::rc4(CTRL_PLAIN.as_bytes(), b"Key").unwrap();
+    let (_, plain) = rc4::rc4_hex(&hex::encode(&ct), b"Key").unwrap();
+    assert_eq!(plain, CTRL_PLAIN.as_bytes());
+    assert!(std::str::from_utf8(&plain).unwrap().contains('\r'));
+    assert!(std::str::from_utf8(&plain).unwrap().contains('\u{1b}'));
+}
+
+#[test]
+fn cipher_ascii_keeps_raw_control_characters() {
+    let data = rc4::cipher_ascii_with_limit(CTRL_PLAIN, "Key", rc4::MAX_RC4_BYTES).unwrap();
+    let roundtrip = rc4::rc4(&data, b"Key").unwrap();
+    assert_eq!(roundtrip, CTRL_PLAIN.as_bytes());
+    assert!(std::str::from_utf8(&roundtrip).unwrap().contains('\r'));
+    assert!(std::str::from_utf8(&roundtrip).unwrap().contains('\u{1b}'));
+}
+
+#[test]
+fn rc4_cipher_cli_escapes_control_characters() {
+    let ct = rc4::rc4(CTRL_PLAIN.as_bytes(), b"Key").unwrap();
+    let hex_in = hex::encode(&ct);
+    let key_hex = hex::encode(b"Key");
+    let output = run_rc4(&["rc4", "cipher", &hex_in, "--key", &key_hex]);
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(!stdout.contains('\r'), "{stdout:?}");
+    assert!(!stdout.contains('\u{1b}'), "{stdout:?}");
+    assert!(stdout.contains("a\\rU+001B[31mb"), "{stdout:?}");
+}
+
+#[test]
+fn rc4_cipher_cli_prints_plain_ascii() {
+    let ct = rc4::rc4(b"Hello", b"Key").unwrap();
+    let hex_in = hex::encode(&ct);
+    let key_hex = hex::encode(b"Key");
+    let output = run_rc4(&["rc4", "cipher", &hex_in, "--key", &key_hex]);
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("ASCII: Hello"), "{stdout:?}");
+}
+
+#[test]
+fn rc4_cipher_ascii_cli_prints_known_vector_hex() {
+    let output = run_rc4(&["rc4", "cipher-ascii", "Plaintext", "--key", "Key"]);
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("Hex: bbf316e8d940af0ad3"), "{stdout:?}");
 }
