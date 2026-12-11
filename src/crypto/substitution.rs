@@ -79,17 +79,25 @@ fn validate_alphabet(alphabet: &str) -> Result<[u8; 26]> {
     Ok(mapping)
 }
 
-pub fn encode(input: &str, alphabet: &str) -> Result<String> {
-    let mapping = validate_alphabet(alphabet)?;
+fn apply_letter_map(input: &str, mapping: &[u8; 26]) -> String {
+    let mut lut = [0u8; 256];
+    for (i, slot) in lut.iter_mut().enumerate() {
+        *slot = i as u8;
+    }
+    for (i, &m) in mapping.iter().enumerate() {
+        lut[usize::from(b'A') + i] = m;
+        lut[usize::from(b'a') + i] = m - b'A' + b'a';
+    }
     let mut bytes = input.as_bytes().to_vec();
     for b in &mut bytes {
-        if b.is_ascii_uppercase() {
-            *b = mapping[(*b - b'A') as usize];
-        } else if b.is_ascii_lowercase() {
-            *b = mapping[(*b - b'a') as usize] - b'A' + b'a';
-        }
+        *b = lut[usize::from(*b)];
     }
-    Ok(String::from_utf8(bytes).expect("substitution of ASCII alphabetic bytes preserves UTF-8"))
+    String::from_utf8(bytes).expect("substitution of ASCII alphabetic bytes preserves UTF-8")
+}
+
+pub fn encode(input: &str, alphabet: &str) -> Result<String> {
+    let mapping = validate_alphabet(alphabet)?;
+    Ok(apply_letter_map(input, &mapping))
 }
 
 pub fn decode(input: &str, alphabet: &str) -> Result<String> {
@@ -98,15 +106,7 @@ pub fn decode(input: &str, alphabet: &str) -> Result<String> {
     for (i, &m) in mapping.iter().enumerate() {
         reverse[(m - b'A') as usize] = b'A' + i as u8;
     }
-    let mut bytes = input.as_bytes().to_vec();
-    for b in &mut bytes {
-        if b.is_ascii_uppercase() {
-            *b = reverse[(*b - b'A') as usize];
-        } else if b.is_ascii_lowercase() {
-            *b = reverse[(*b - b'a') as usize] - b'A' + b'a';
-        }
-    }
-    Ok(String::from_utf8(bytes).expect("substitution of ASCII alphabetic bytes preserves UTF-8"))
+    Ok(apply_letter_map(input, &reverse))
 }
 
 // English letter frequencies (A-Z) used for scoring
