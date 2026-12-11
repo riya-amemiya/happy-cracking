@@ -1,6 +1,7 @@
 use anyhow::Result;
 use clap::Subcommand;
 use std::collections::{HashSet, VecDeque};
+use std::fmt::Write as _;
 
 use super::{
     a1z26, baconian, base32, base45, base58, base62, base64, base85, base91, baudot, binary,
@@ -19,6 +20,21 @@ pub fn check_decode_depth(max_depth: usize) -> Result<()> {
         );
     }
     Ok(())
+}
+
+#[must_use]
+pub fn display_autodecode_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\r' => out.push_str("\\r"),
+            c if c.is_control() && c != '\n' && c != '\t' => {
+                let _ = write!(out, "U+{:04X}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 #[derive(Subcommand)]
@@ -65,7 +81,7 @@ pub fn run(action: AutoDecodeAction) -> Result<()> {
                         } else {
                             ""
                         };
-                        println!("[{path}]{flag} {decoded}");
+                        println!("[{path}]{flag} {}", display_autodecode_text(&decoded));
                     }
                 }
             } else if recursive {
@@ -77,7 +93,7 @@ pub fn run(action: AutoDecodeAction) -> Result<()> {
                     println!("No encoding detected");
                 } else {
                     for (encoding, decoded) in results {
-                        println!("[{encoding}] {decoded}");
+                        println!("[{encoding}] {}", display_autodecode_text(&decoded));
                     }
                 }
             }
@@ -289,7 +305,7 @@ fn decode_recursive(
     }
 
     for (encoding, decoded) in results {
-        println!("{indent}[{encoding}] {decoded}");
+        println!("{indent}[{encoding}] {}", display_autodecode_text(&decoded));
 
         if decoded != input && !decoded.is_empty() {
             decode_recursive(&decoded, depth + 1, max_depth, max_nodes, expanded, seen);

@@ -1,6 +1,7 @@
 use anyhow::Result;
 use clap::Subcommand;
 use std::collections::HashSet;
+use std::fmt::Write as _;
 
 use super::{
     affine, atbash, autodecode, cipherid, frequency, railfence, rot, substitution, vigenere,
@@ -72,6 +73,21 @@ pub fn check_solve_top(top: usize) -> Result<()> {
         );
     }
     Ok(())
+}
+
+#[must_use]
+pub fn display_solve_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\r' => out.push_str("\\r"),
+            c if c.is_control() && c != '\n' && c != '\t' => {
+                let _ = write!(out, "U+{:04X}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 pub fn run(action: SolveAction) -> Result<()> {
@@ -355,7 +371,12 @@ fn print_results(results: &[SolveCandidate], top: usize) {
     if !flags.is_empty() {
         println!("=== Flag-like hits ===");
         for c in flags.iter().take(top) {
-            println!("[{:.1}] {} => {}", c.score, c.method, c.plaintext);
+            println!(
+                "[{:.1}] {} => {}",
+                c.score,
+                c.method,
+                display_solve_text(&c.plaintext)
+            );
         }
         println!();
     }
@@ -363,6 +384,12 @@ fn print_results(results: &[SolveCandidate], top: usize) {
     println!("=== Top candidates ===");
     for c in results.iter().take(top) {
         let mark = if c.is_flag { " FLAG" } else { "" };
-        println!("[{:.1}{}] {} => {}", c.score, mark, c.method, c.plaintext);
+        println!(
+            "[{:.1}{}] {} => {}",
+            c.score,
+            mark,
+            c.method,
+            display_solve_text(&c.plaintext)
+        );
     }
 }
