@@ -1,4 +1,14 @@
 use happy_cracking::crypto::vigenere;
+use std::process::Command;
+
+const CTRL_PLAIN: &str = "a\r\u{1b}[31mb";
+
+fn run_vigenere(args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_happy-cracking"))
+        .args(args)
+        .output()
+        .unwrap()
+}
 
 #[test]
 fn test_crack_with_known_key_length() {
@@ -158,4 +168,61 @@ fn encrypt_decrypt_accept_input_beyond_crack_cap() {
     let original = "A".repeat(vigenere::MAX_CRACK_BYTES + 8);
     let encrypted = vigenere::encrypt(&original, "KEY").unwrap();
     assert_eq!(vigenere::decrypt(&encrypted, "KEY").unwrap(), original);
+}
+
+#[test]
+fn display_vigenere_text_escapes_control_characters() {
+    assert_eq!(
+        vigenere::display_vigenere_text("flag{vigenere}"),
+        "flag{vigenere}"
+    );
+    assert_eq!(vigenere::display_vigenere_text("a\nb"), "a\\nb");
+    assert_eq!(vigenere::display_vigenere_text("a\tb"), "a\\tb");
+    assert_eq!(vigenere::display_vigenere_text("a\rb"), "a\\rb");
+    assert_eq!(vigenere::display_vigenere_text("a\0b"), "aU+0000b");
+    assert_eq!(
+        vigenere::display_vigenere_text("a\u{1b}[31mb"),
+        "aU+001B[31mb"
+    );
+    assert_eq!(vigenere::display_vigenere_text("a\u{7f}b"), "aU+007Fb");
+    assert!(!vigenere::display_vigenere_text("a\rb").contains('\r'));
+    assert!(!vigenere::display_vigenere_text("a\u{1b}b").contains('\u{1b}'));
+}
+
+#[test]
+fn decrypt_keeps_raw_control_characters() {
+    let encrypted = vigenere::encrypt(CTRL_PLAIN, "A").unwrap();
+    let plain = vigenere::decrypt(&encrypted, "A").unwrap();
+    assert_eq!(plain, CTRL_PLAIN);
+    assert!(plain.contains('\r'));
+    assert!(plain.contains('\u{1b}'));
+}
+
+#[test]
+fn vigenere_crack_cli_escapes_control_characters() {
+    let plaintext = format!(
+        "THEQUICKBROWNFOXJUMPSOVERTHELAZYDOG\
+         THEQUICKBROWNFOXJUMPSOVERTHELAZYDOG\
+         THEQUICKBROWNFOXJUMPSOVERTHELAZYDOG{CTRL_PLAIN}"
+    );
+    let ciphertext = vigenere::encrypt(&plaintext, "KEY").unwrap();
+    let output = run_vigenere(&["vigenere", "crack", &ciphertext, "--key-length", "3"]);
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(!stdout.contains('\r'), "{stdout:?}");
+    assert!(!stdout.contains('\u{1b}'), "{stdout:?}");
+    assert!(stdout.contains("a\\rU+001B[31mb"), "{stdout:?}");
+}
+
+#[test]
+fn vigenere_crack_cli_prints_plain_ascii() {
+    let plaintext = "THEQUICKBROWNFOXJUMPSOVERTHELAZYDOG\
+                     THEQUICKBROWNFOXJUMPSOVERTHELAZYDOG\
+                     THEQUICKBROWNFOXJUMPSOVERTHELAZYDOG";
+    let ciphertext = vigenere::encrypt(plaintext, "KEY").unwrap();
+    let output = run_vigenere(&["vigenere", "crack", &ciphertext, "--key-length", "3"]);
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("Key: KEY"), "{stdout:?}");
+    assert!(stdout.contains("Plaintext: THEQUICKBROWNFOX"), "{stdout:?}");
 }

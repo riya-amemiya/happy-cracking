@@ -1,6 +1,7 @@
 use anyhow::{Context, Result};
 use clap::Subcommand;
 use std::collections::HashMap;
+use std::fmt::Write as _;
 
 #[derive(Subcommand)]
 pub enum VigenereAction {
@@ -57,7 +58,7 @@ pub fn run(action: VigenereAction) -> Result<()> {
             let key = recover_key(&input, key_len)?;
             let plaintext = decrypt(&input, &key)?;
             println!("Key: {key}");
-            println!("Plaintext: {plaintext}");
+            println!("Plaintext: {}", display_vigenere_text(&plaintext));
         }
         VigenereAction::KeyLength { input, max_length } => {
             check_crack_input_len(&input, MAX_CRACK_BYTES)?;
@@ -184,6 +185,23 @@ fn kasiski_examination(input: &str, max_key_len: usize) -> HashMap<usize, usize>
 pub const MAX_KEY_LENGTH: usize = 256;
 
 pub const MAX_CRACK_BYTES: usize = 64 * 1024;
+
+#[must_use]
+pub fn display_vigenere_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            c if c.is_control() => {
+                let _ = write!(out, "U+{:04X}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
 
 pub fn check_crack_input_len(input: &str, max_bytes: usize) -> Result<()> {
     let max_bytes = max_bytes.min(MAX_CRACK_BYTES);
