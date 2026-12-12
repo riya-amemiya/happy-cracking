@@ -5,6 +5,10 @@ use hc_tls_provider::chacha20::{block, xor_stream};
 
 const PLAINTEXT: &[u8] = b"Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it.";
 
+fn nonce(hex: &str) -> [u8; 12] {
+    unhex(hex).try_into().unwrap()
+}
+
 fn key() -> [u8; 32] {
     std::array::from_fn(|i| i as u8)
 }
@@ -35,7 +39,7 @@ fn rfc8439_encryption() {
 
 #[test]
 fn roundtrip() {
-    let nonce = [7u8; 12];
+    let nonce = nonce("070707070707070707070707");
     let mut data = b"flag{chacha20}".to_vec();
     xor_stream(&key(), 1, &nonce, &mut data);
     assert_ne!(data, b"flag{chacha20}");
@@ -46,13 +50,13 @@ fn roundtrip() {
 #[test]
 fn empty_input() {
     let mut data = Vec::new();
-    xor_stream(&key(), 1, &[0u8; 12], &mut data);
+    xor_stream(&key(), 1, &nonce("000000000000000000000000"), &mut data);
     assert_eq!(data, Vec::<u8>::new());
 }
 
 #[test]
 fn stream_continues_across_blocks() {
-    let nonce = [3u8; 12];
+    let nonce = nonce("030303030303030303030303");
     let mut data = vec![0u8; 130];
     xor_stream(&key(), 5, &nonce, &mut data);
     let expected: Vec<u8> = (5..8)

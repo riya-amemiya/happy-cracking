@@ -129,7 +129,7 @@ fn chacha20_poly1305_matches_reference() {
 
 #[test]
 fn aes_gcm_rejects_bad_key_length() {
-    assert!(Aead::aes_gcm(&[0u8; 24]).is_none());
+    assert!(Aead::aes_gcm(&unhex("000000000000000000000000000000000000000000000000")).is_none());
     assert!(Aead::aes_gcm(&[]).is_none());
 }
 
@@ -177,8 +177,8 @@ fn tampered_tag_or_aad_is_rejected() {
 
 #[test]
 fn wrong_nonce_is_rejected() {
+    let other = nonce("000000000000000000000000");
     let nonce = nonce(GCM_NONCE);
-    let other = [0u8; 12];
     for aead in all_aeads() {
         let mut buf = b"flag{nonce}".to_vec();
         let tag = aead.seal(&nonce, b"", &mut buf);

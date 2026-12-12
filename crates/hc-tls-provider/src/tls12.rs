@@ -134,9 +134,13 @@ impl MessageDecrypter for GcmDecrypter {
         if payload_len < GCM_EXPLICIT_NONCE_LEN + TAG_LEN {
             return Err(Error::DecryptError);
         }
-        let mut nonce = [0u8; NONCE_LEN];
-        nonce[..4].copy_from_slice(&self.salt);
-        nonce[4..].copy_from_slice(&msg.payload[..GCM_EXPLICIT_NONCE_LEN]);
+        let nonce: [u8; NONCE_LEN] = std::array::from_fn(|i| {
+            if i < self.salt.len() {
+                self.salt[i]
+            } else {
+                msg.payload[i - self.salt.len()]
+            }
+        });
         let aad = make_tls12_aad(
             seq,
             msg.typ,
