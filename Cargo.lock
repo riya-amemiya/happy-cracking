@@ -471,6 +471,7 @@ dependencies = [
  "cipher",
  "clap",
  "des",
+ "hc-tls-provider",
  "hdrhistogram",
  "hex",
  "httparse",
@@ -512,6 +513,17 @@ dependencies = [
  "serde",
  "serde_json",
  "unicode-normalization",
+]
+
+[[package]]
+name = "hc-tls-provider"
+version = "1.4.1"
+dependencies = [
+ "aes",
+ "num-bigint",
+ "rand",
+ "rustls",
+ "sha2",
 ]
 
 [[package]]
@@ -1020,7 +1032,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
 dependencies = [
  "once_cell",
- "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",

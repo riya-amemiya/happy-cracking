@@ -536,7 +536,6 @@ struct TlsSetup {
 }
 
 fn tls_setup(prep: &Prepared) -> Result<TlsSetup> {
-    ensure_provider();
     let host = prep.url.host_str().context("URL is missing a host")?;
     let name = match prep.url.host() {
         Some(url::Host::Ipv4(ip)) => {
@@ -547,29 +546,23 @@ fn tls_setup(prep: &Prepared) -> Result<TlsSetup> {
         }
         _ => ServerName::try_from(host.to_string()).context("invalid TLS server name")?,
     };
+    let builder = ClientConfig::builder_with_provider(Arc::new(hc_tls_provider::provider()))
+        .with_safe_default_protocol_versions()
+        .context("failed to configure TLS protocol versions")?;
     let config = if prep.insecure {
-        ClientConfig::builder()
+        builder
             .dangerous()
             .with_custom_certificate_verifier(Arc::new(NoVerify))
             .with_no_client_auth()
     } else {
         let mut roots = rustls::RootCertStore::empty();
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        ClientConfig::builder()
-            .with_root_certificates(roots)
-            .with_no_client_auth()
+        builder.with_root_certificates(roots).with_no_client_auth()
     };
     Ok(TlsSetup {
         config: Arc::new(config),
         name,
     })
-}
-
-fn ensure_provider() {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-    });
 }
 
 struct TlsConn {
@@ -623,7 +616,7 @@ impl ServerCertVerifier for NoVerify {
             message,
             cert,
             dss,
-            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
+            &hc_tls_provider::verify::SUPPORTED_SIG_ALGS,
         )
     }
 
@@ -637,14 +630,12 @@ impl ServerCertVerifier for NoVerify {
             message,
             cert,
             dss,
-            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
+            &hc_tls_provider::verify::SUPPORTED_SIG_ALGS,
         )
     }
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        rustls::crypto::ring::default_provider()
-            .signature_verification_algorithms
-            .supported_schemes()
+        hc_tls_provider::verify::SUPPORTED_SIG_ALGS.supported_schemes()
     }
 }
 
