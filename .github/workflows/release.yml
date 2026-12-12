@@ -27,17 +27,6 @@ on:
         description: Run cargo publish --dry-run without uploading
         type: boolean
         default: true
-      package:
-        description: Package to publish
-        type: choice
-        default: workspace
-        options:
-          - workspace
-          - happy-cracking
-          - hc-internal
-          - hc-tls-provider
-          - hrg
-          - hfd
 
 permissions:
   contents: read
@@ -89,16 +78,10 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
-          PACKAGE: ${{ inputs.package || 'workspace' }}
         run: |
           set -euo pipefail
           extra=()
           if [ "${DRY_RUN}" = "true" ]; then
             extra+=(--dry-run)
           fi
-          if [ "${PACKAGE}" = "workspace" ]; then
-            extra+=(--workspace)
-          else
-            extra+=(--package "${PACKAGE}")
-          fi
-          cargo publish --locked "${extra[@]}"
+          cargo publish --workspace --locked "${extra[@]}"
