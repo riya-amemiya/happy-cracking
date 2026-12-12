@@ -11,6 +11,7 @@ happy-cracking/
 ├── Cargo.toml            # Workspace root and happy-cracking package
 ├── crates/
 │   ├── hc-internal/      # Shared walker, search, printer, regex, encoding, and fs helpers
+│   ├── hc-tls-provider/  # Pure Rust rustls CryptoProvider used by httpload in place of ring
 │   ├── hrg/              # GNU grep + ripgrep compatible searcher, binaries hrg, hgrep, hg (argv0 picks colliding flag meanings)
 │   └── hfd/              # find + fd compatible walker, binaries hfd, hfind
 ├── src/
@@ -655,7 +656,7 @@ pub fn my_function(input: &str) -> Result<String> {
 
 ### Testing Conventions
 
-Integration tests go in `tests/` directory; tests for the companion binaries live in `crates/hrg/tests/` and `crates/hfd/tests/`. Test files follow `{module}_test.rs` naming. Include empty string tests, roundtrip tests, error case tests, and CTF-style test data (e.g., `flag{...}` format). Include security regression tests (e.g., `tests/ec_dos.rs`, `tests/rsa_dos.rs`, `tests/railfence_dos.rs`) to prevent performance regressions or DoS vulnerabilities.
+Integration tests go in `tests/` directory; tests for the companion binaries live in `crates/hrg/tests/` and `crates/hfd/tests/`, and tests for the TLS provider live in `crates/hc-tls-provider/tests/`. Test files follow `{module}_test.rs` naming. Include empty string tests, roundtrip tests, error case tests, and CTF-style test data (e.g., `flag{...}` format). Include security regression tests (e.g., `tests/ec_dos.rs`, `tests/rsa_dos.rs`, `tests/railfence_dos.rs`) to prevent performance regressions or DoS vulnerabilities.
 
 ### Security & Robustness Guidelines
 
@@ -674,7 +675,7 @@ The GitHub Actions workflow (`.github/workflows/static-check.yml`) runs on PRs a
 
 All checks must pass before merging.
 
-`.github/workflows/release.yml` runs when a version tag such as `1.3.0` is pushed. It checks that the tag matches `version` in `[workspace.package]` and publishes `happy-cracking`, `hc-internal`, `hrg`, and `hfd` to crates.io with `cargo publish --workspace` through Trusted Publishing. The `cflite_*.yml` workflows run ClusterFuzzLite on pull requests and on a schedule.
+`.github/workflows/release.yml` runs when a version tag such as `1.3.0` is pushed. It checks that the tag matches `version` in `[workspace.package]` and publishes `happy-cracking`, `hc-internal`, `hc-tls-provider`, `hrg`, and `hfd` to crates.io with `cargo publish --workspace` through Trusted Publishing. The `cflite_*.yml` workflows run ClusterFuzzLite on pull requests and on a schedule.
 
 ## Dependencies
 
@@ -696,7 +697,7 @@ All checks must pass before merging.
 | `num-traits` | Numeric traits |
 | `rand` | Random sampling for `wordgen` and `zipcrack` |
 | `rayon` | Parallel search in `hashcrack`, `zipcrack`, `jwt`, and `enigma` |
-| `rustls` / `webpki-roots` | TLS for `httpload` |
+| `rustls` / `webpki-roots` | TLS for `httpload`, with crypto from `hc-tls-provider` |
 | `serde` / `serde_json` | JSON for `jwt` and `httpload` output |
 | `sha1` | SHA1 hash generation |
 | `sha2` | SHA256/SHA512 hash generation |
@@ -718,7 +719,7 @@ All checks must pass before merging.
 6. Add integration tests in `tests/`
 7. Run `cargo fmt` and `cargo clippy --workspace -- -D warnings` before committing
 
-Companion binaries ship from separate workspace packages: `cargo install hrg` installs `hrg`, `hgrep`, and `hg`, and `cargo install hfd` installs `hfd` and `hfind`. `cargo install happy-cracking` installs only `happy-cracking`. Shared walker, search, printer, regex, encoding, and filesystem helpers live in the public `hc-internal` library at `crates/hc-internal/`, which other crates can depend on. Each crate under `crates/` has its own `README.md`, which crates.io shows on the crate page. Every package takes its version from `[workspace.package]`, and `hc-internal` is pinned with `=` in `[workspace.dependencies]`, so bump both together; the release workflow publishes all four packages from one tag.
+Companion binaries ship from separate workspace packages: `cargo install hrg` installs `hrg`, `hgrep`, and `hg`, and `cargo install hfd` installs `hfd` and `hfind`. `cargo install happy-cracking` installs only `happy-cracking`. Shared walker, search, printer, regex, encoding, and filesystem helpers live in the public `hc-internal` library at `crates/hc-internal/`, which other crates can depend on. Each crate under `crates/` has its own `README.md`, which crates.io shows on the crate page. `httpload` builds its rustls configs with `hc_tls_provider::provider()` from `crates/hc-tls-provider/`, a pure Rust `CryptoProvider` that replaces the deprecated `ring` provider; it verifies servers only and refuses private keys. Every package takes its version from `[workspace.package]`, and `hc-internal` and `hc-tls-provider` are pinned with `=` in `[workspace.dependencies]`, so bump them together; the release workflow publishes all five packages from one tag.
 
 ## Notes for AI Assistants
 

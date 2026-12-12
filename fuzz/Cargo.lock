@@ -469,6 +469,7 @@ dependencies = [
  "cipher",
  "clap",
  "des",
+ "hc-tls-provider",
  "hdrhistogram",
  "hex",
  "httparse",
@@ -505,6 +506,17 @@ name = "hashbrown"
 version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
+
+[[package]]
+name = "hc-tls-provider"
+version = "1.4.1"
+dependencies = [
+ "aes",
+ "num-bigint",
+ "rand",
+ "rustls",
+ "sha2",
+]
 
 [[package]]
 name = "hdrhistogram"
@@ -980,7 +992,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
 dependencies = [
  "once_cell",
- "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",

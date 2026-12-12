@@ -1,0 +1,17 @@
+[package]
+edition.workspace = true
+name = "hc-tls-provider"
+version.workspace = true
+description = "Pure Rust rustls CryptoProvider with AES-GCM, ChaCha20-Poly1305, X25519, P-256, P-384, ECDSA, Ed25519, and RSA written for happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+aes.workspace = true
+num-bigint.workspace = true
+rand.workspace = true
+rustls.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true
