@@ -732,3 +732,4 @@ Companion binaries ship from separate workspace packages: `cargo install hrg` in
 - The `chain` module references other crypto modules via `crate::crypto::*`
 - Math and primes modules use `u128` for number representation, with Montgomery optimization for odd moduli
 - Security regression tests in `tests/` (like `ec_dos.rs`) ensure robustness against DoS attacks
+- Do only what the user's words name and say only what the user asked: no inputs, options, files, or behavior the request does not name (an option description you wrote in a question is not the user's requirement), and no closing summaries, caveats, or status lines about what was or was not done
