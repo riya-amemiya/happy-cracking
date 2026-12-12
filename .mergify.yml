@@ -3,6 +3,14 @@ shared:
     - check-success = build
     - check-success = test
     - check-success = lint
+  queue_checks: &queue_checks
+    - check-success = build
+    - check-success = test
+    - check-success = lint
+    - check-success = CodeQL
+    - or:
+        - check-success = PR (address)
+        - -files ~= ^(src/|fuzz/|\.clusterfuzzlite/|Cargo\.toml$|Cargo\.lock$|\.github/workflows/cflite_.*\.yml$)
 
 merge_protections_settings:
   auto_merge_conditions:
@@ -32,6 +40,6 @@ queue_rules:
   - name: default
     merge_method: squash
     queue_conditions:
-      - and: *ci_checks
+      - and: *queue_checks
     merge_conditions:
-      - and: *ci_checks
+      - and: *queue_checks

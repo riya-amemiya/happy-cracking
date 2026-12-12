@@ -1,5 +1,9 @@
 # CLAUDE.md - AI Assistant Guide for happy-cracking
 
+## Reply Scope
+
+Do only what the user's words name: no inputs, options, files, or behavior the request does not name, and no question option that skips, defers, or contradicts what the user ordered. Reply text holds only direct answers to questions in the user's latest message, and every other sentence or filler token is deleted before sending. With no question, the reply has no text at all: not after the tool calls, and not in reply to a harness request for visible output. When the user says to be silent, write no text at all. Never write meaningless reports such as "pushed", "committed", or "edited". When the user demands prevention, make the prevention edit silently and commit and push it.
+
 ## Project Overview
 
 **happy-cracking** is a CTF (Capture The Flag) toolkit written in Rust, providing command-line utilities for cryptographic encoding/decoding, classic ciphers, hash operations, and analysis tools commonly used in security competitions. It emphasizes correctness, performance, and robustness against Denial of Service (DoS) attacks in its cryptographic implementations.
@@ -673,7 +677,7 @@ The GitHub Actions workflow (`.github/workflows/static-check.yml`) runs on PRs a
 2. **Test** - `cargo test --workspace --verbose`
 3. **Lint** - `cargo +nightly fmt --all -- --check`, `cargo +nightly clippy --workspace -- -D warnings`, and `cargo +nightly fmt --manifest-path fuzz/Cargo.toml -- --check`
 
-All checks must pass before merging.
+All checks must pass before merging. The Mergify merge queue in `.mergify.yml` also requires the `CodeQL` check, and the ClusterFuzzLite `PR (address)` check whenever the pull request touches a path that triggers `cflite_pr.yml`.
 
 `.github/workflows/release.yml` runs when a version tag such as `1.3.0` is pushed. It checks that the tag matches `version` in `[workspace.package]` and publishes `happy-cracking`, `hc-internal`, `hc-tls-provider`, `hrg`, and `hfd` to crates.io with `cargo publish --workspace` through Trusted Publishing. The `cflite_*.yml` workflows run ClusterFuzzLite on pull requests and on a schedule.
 
