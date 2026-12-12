@@ -2,7 +2,7 @@
 
 ## Reply Scope
 
-Do only what the user's words name: no inputs, options, files, or behavior the request does not name, and no question option that skips, defers, or contradicts what the user ordered. Reply text holds only direct answers to questions in the user's latest message, and every other sentence or filler token is deleted before sending. With no question, the reply has no text at all: not after the tool calls, and not in reply to a harness request for visible output. When the user demands prevention, make the prevention edit silently and commit and push it.
+Do only what the user's words name: no inputs, options, files, or behavior the request does not name, and no question option that skips, defers, or contradicts what the user ordered. Reply text holds only direct answers to questions in the user's latest message, and every other sentence or filler token is deleted before sending. With no question, the reply has no text at all: not after the tool calls, and not in reply to a harness request for visible output. When the user says to be silent, write no text at all. Never write meaningless reports such as "pushed", "committed", or "edited". When the user demands prevention, make the prevention edit silently and commit and push it.
 
 ## Project Overview
 
