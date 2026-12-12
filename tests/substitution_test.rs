@@ -1,4 +1,14 @@
 use happy_cracking::crypto::substitution::{self, MAX_SOLVE_BYTES, SubstitutionAction};
+use std::process::Command;
+
+const CTRL_PLAIN: &str = "123\r\u{1b}[31;456";
+
+fn run_substitution(args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_happy-cracking"))
+        .args(args)
+        .output()
+        .unwrap()
+}
 
 #[test]
 fn test_encode_atbash_alphabet() {
@@ -157,4 +167,60 @@ fn library_solve_stays_unbounded() {
     let (key, text, _) = substitution::solve(&input, 1).unwrap();
     assert_eq!(key.len(), 26);
     assert_eq!(text.len(), MAX_SOLVE_BYTES + 1);
+}
+
+#[test]
+fn display_substitution_text_escapes_control_characters() {
+    assert_eq!(
+        substitution::display_substitution_text("flag{substitution}"),
+        "flag{substitution}"
+    );
+    assert_eq!(substitution::display_substitution_text("a\nb"), "a\\nb");
+    assert_eq!(substitution::display_substitution_text("a\tb"), "a\\tb");
+    assert_eq!(substitution::display_substitution_text("a\rb"), "a\\rb");
+    assert_eq!(substitution::display_substitution_text("a\0b"), "aU+0000b");
+    assert_eq!(
+        substitution::display_substitution_text("a\u{1b}[31mb"),
+        "aU+001B[31mb"
+    );
+    assert_eq!(
+        substitution::display_substitution_text("a\u{7f}b"),
+        "aU+007Fb"
+    );
+    assert!(!substitution::display_substitution_text("a\rb").contains('\r'));
+    assert!(!substitution::display_substitution_text("a\u{1b}b").contains('\u{1b}'));
+}
+
+#[test]
+fn solve_keeps_raw_control_characters() {
+    let (_, text, _) = substitution::solve(&format!("HELLO{CTRL_PLAIN}"), 1).unwrap();
+    assert!(text.contains('\r'));
+    assert!(text.contains('\u{1b}'));
+    assert!(text.contains("123"));
+    assert!(text.contains("456"));
+}
+
+#[test]
+fn substitution_solve_cli_escapes_control_characters() {
+    let input = format!(
+        "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG THIS IS A LONGER TEXT TO HELP WITH FREQUENCY ANALYSIS{CTRL_PLAIN}"
+    );
+    let output = run_substitution(&["substitution", "solve", &input, "--iterations", "10"]);
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(!stdout.contains('\r'), "{stdout:?}");
+    assert!(!stdout.contains('\u{1b}'), "{stdout:?}");
+    assert!(stdout.contains("123\\rU+001B[31;456"), "{stdout:?}");
+}
+
+#[test]
+fn substitution_solve_cli_prints_plain_ascii() {
+    let plaintext = "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG THIS IS A LONGER TEXT TO HELP WITH FREQUENCY ANALYSIS";
+    let alphabet = "ZYXWVUTSRQPONMLKJIHGFEDCBA";
+    let ciphertext = substitution::encode(plaintext, alphabet).unwrap();
+    let output = run_substitution(&["substitution", "solve", &ciphertext, "--iterations", "10"]);
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("Best key: "), "{stdout:?}");
+    assert!(stdout.contains("Plaintext: "), "{stdout:?}");
 }
