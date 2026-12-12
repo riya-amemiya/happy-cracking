@@ -33,7 +33,11 @@ on:
         default: workspace
         options:
           - workspace
+          - happy-cracking
+          - hc-internal
           - hc-tls-provider
+          - hrg
+          - hfd
 
 permissions:
   contents: read

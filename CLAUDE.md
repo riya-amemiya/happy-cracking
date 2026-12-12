@@ -674,7 +674,7 @@ The GitHub Actions workflow (`.github/workflows/static-check.yml`) runs on PRs a
 
 All checks must pass before merging. The Mergify merge queue in `.mergify.yml` also requires the `CodeQL` check, and the ClusterFuzzLite `PR (address)` check whenever the pull request touches a path that triggers `cflite_pr.yml`.
 
-`.github/workflows/release.yml` runs when a version tag such as `1.3.0` is pushed. It checks that the tag matches `version` in `[workspace.package]` and publishes `happy-cracking`, `hc-internal`, `hrg`, and `hfd` to crates.io with `cargo publish --workspace` through Trusted Publishing. A manual `workflow_dispatch` run can set the `package` input to `hc-tls-provider` to publish only that crate. The `cflite_*.yml` workflows run ClusterFuzzLite on pull requests and on a schedule.
+`.github/workflows/release.yml` runs when a version tag such as `1.3.0` is pushed. It checks that the tag matches `version` in `[workspace.package]` and publishes `happy-cracking`, `hc-internal`, `hrg`, and `hfd` to crates.io with `cargo publish --workspace` through Trusted Publishing. A manual `workflow_dispatch` run can set the `package` input to one workspace package to publish only that crate. The `cflite_*.yml` workflows run ClusterFuzzLite on pull requests and on a schedule.
 
 ## Dependencies
 
