@@ -1,5 +1,6 @@
 use anyhow::Result;
 use clap::Subcommand;
+use std::fmt::Write as _;
 
 #[derive(Subcommand)]
 pub enum SubstitutionAction {
@@ -48,7 +49,7 @@ pub fn run(action: SubstitutionAction) -> Result<()> {
             let (key, plaintext, score) = solve(&input, iterations)?;
             println!("Best key: {key}");
             println!("Score: {score:.2}");
-            println!("Plaintext: {plaintext}");
+            println!("Plaintext: {}", display_substitution_text(&plaintext));
         }
     }
     Ok(())
@@ -254,6 +255,23 @@ impl SimpleRng {
 }
 
 pub const MAX_SOLVE_BYTES: usize = 64 * 1024;
+
+#[must_use]
+pub fn display_substitution_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            c if c.is_control() => {
+                let _ = write!(out, "U+{:04X}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
 
 pub fn check_solve_input_len(input: &str, max_bytes: usize) -> Result<()> {
     let max_bytes = max_bytes.min(MAX_SOLVE_BYTES);
