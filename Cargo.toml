@@ -7,6 +7,7 @@ members = [
     "crates/hc-tls-provider",
     "crates/hfd",
     "crates/hrg",
+    "crates/search/charset",
     "crates/tools/crack",
     "crates/tools/net",
 ]
@@ -18,6 +19,7 @@ license = "MIT"
 repository = "https://github.com/riya-amemiya/happy-cracking"
 
 [workspace.dependencies]
+hc-charset = { path = "crates/search/charset", version = "=1.6.0" }
 hc-crack = { path = "crates/tools/crack", version = "=1.6.0" }
 hc-encoding = { path = "crates/crypto/encoding", version = "=1.6.0" }
 hc-hash = { path = "crates/crypto/hash", version = "=1.6.0" }

@@ -1,0 +1,12 @@
+[package]
+edition.workspace = true
+name = "hc-charset"
+version.workspace = true
+description = "Character encoding detection and streaming decoding to UTF-8 written for hrg"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true
