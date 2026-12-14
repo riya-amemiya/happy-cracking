@@ -1,4 +1,4 @@
-use happy_cracking::crypto::strings::{self, MAX_EXTRACTED_STRINGS, StringEncoding, StringsAction};
+use hc_analysis::strings::{self, MAX_EXTRACTED_STRINGS, StringEncoding, StringsAction};
 use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};

@@ -1,4 +1,4 @@
-use happy_cracking::crypto::entropy;
+use hc_analysis::entropy;
 
 #[test]
 fn test_empty_string() {

@@ -1,4 +1,4 @@
-use happy_cracking::crypto::hexdump;
+use hc_analysis::hexdump;
 
 #[test]
 fn test_dump_hello() {

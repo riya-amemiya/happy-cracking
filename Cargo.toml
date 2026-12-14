@@ -16,6 +16,7 @@ members = [
     "crates/search/pcre",
     "crates/search/re",
     "crates/search/walker",
+    "crates/tools/analysis",
     "crates/tools/crack",
     "crates/tools/net",
 ]
@@ -27,6 +28,7 @@ license = "MIT"
 repository = "https://github.com/riya-amemiya/happy-cracking"
 
 [workspace.dependencies]
+hc-analysis = { path = "crates/tools/analysis", version = "=1.6.0" }
 hc-charset = { path = "crates/search/charset", version = "=1.6.0" }
 hc-cipher = { path = "crates/crypto/cipher", version = "=1.6.0" }
 hc-crack = { path = "crates/tools/crack", version = "=1.6.0" }
@@ -97,6 +99,7 @@ sha1 = "0.11.0"
 sha2.workspace = true
 num-bigint.workspace = true
 num-traits = "0.2.19"
+hc-analysis.workspace = true
 hc-cipher.workspace = true
 hc-encoding.workspace = true
 hc-hash.workspace = true

@@ -1,0 +1,16 @@
+[package]
+edition.workspace = true
+name = "hc-analysis"
+version.workspace = true
+description = "Encoding identification, entropy, file type, frequency, hex dump, and string extraction tools written for happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+hc-encoding.workspace = true
+hex = "0.4.3"
+
+[lints]
+workspace = true

@@ -1,4 +1,4 @@
-use happy_cracking::crypto::frequency;
+use hc_analysis::frequency;
 
 #[test]
 fn test_analyze_basic() {
