@@ -1,4 +1,4 @@
-use happy_cracking::crypto::binary;
+use hc_encoding::binary;
 
 #[test]
 fn test_encode_basic() {

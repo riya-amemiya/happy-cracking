@@ -1,4 +1,4 @@
-use happy_cracking::crypto::tapcode;
+use hc_encoding::tapcode;
 
 #[test]
 fn test_encode_basic() {

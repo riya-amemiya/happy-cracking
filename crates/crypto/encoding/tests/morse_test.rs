@@ -1,4 +1,4 @@
-use happy_cracking::crypto::morse;
+use hc_encoding::morse;
 
 #[test]
 fn test_encode_sos() {

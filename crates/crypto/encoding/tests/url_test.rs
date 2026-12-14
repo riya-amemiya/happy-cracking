@@ -1,4 +1,4 @@
-use happy_cracking::crypto::url;
+use hc_encoding::url;
 
 #[test]
 fn test_encode_basic() {

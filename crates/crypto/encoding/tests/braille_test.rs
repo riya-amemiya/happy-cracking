@@ -1,4 +1,4 @@
-use happy_cracking::crypto::braille;
+use hc_encoding::braille;
 
 #[test]
 fn test_encode_basic() {

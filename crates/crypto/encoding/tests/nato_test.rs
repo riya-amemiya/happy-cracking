@@ -1,4 +1,4 @@
-use happy_cracking::crypto::nato;
+use hc_encoding::nato;
 
 #[test]
 fn test_encode_basic() {

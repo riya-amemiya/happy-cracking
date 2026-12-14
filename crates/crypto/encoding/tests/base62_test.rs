@@ -1,4 +1,4 @@
-use happy_cracking::crypto::base62::{self, Base62Action, MAX_BASE62_BYTES};
+use hc_encoding::base62::{self, Base62Action, MAX_BASE62_BYTES};
 
 #[test]
 fn test_encode_basic() {

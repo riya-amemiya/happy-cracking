@@ -1,4 +1,4 @@
-use happy_cracking::crypto::base45;
+use hc_encoding::base45;
 
 #[test]
 fn encode_known_vector_ab() {

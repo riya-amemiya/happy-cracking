@@ -1,4 +1,4 @@
-use happy_cracking::crypto::semaphore;
+use hc_encoding::semaphore;
 
 #[test]
 fn test_encode_basic() {
