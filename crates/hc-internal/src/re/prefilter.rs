@@ -438,7 +438,7 @@ pub(crate) fn build(hir: &Hir) -> Option<Prefilter> {
     }
 }
 
-const RARE: u32 = 60;
+pub(crate) const RARE: u32 = 60;
 
 pub(crate) fn frequency(byte: u8) -> u32 {
     match byte {

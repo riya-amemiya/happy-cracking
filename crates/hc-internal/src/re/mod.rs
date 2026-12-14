@@ -503,14 +503,17 @@ impl Inner {
                 earliest,
                 Jump(|i| Ok(pf.find(hay, i, memo))),
             ),
-            (None, Some(inner), Some(cache)) => self.fwd.find_fwd(
-                &self.nfa,
-                fwd,
-                hay,
-                at,
-                earliest,
-                Jump(|i| inner.next(cache, hay, i)),
-            ),
+            (None, Some(inner), Some(cache)) => {
+                let mut last = None;
+                self.fwd.find_fwd(
+                    &self.nfa,
+                    fwd,
+                    hay,
+                    at,
+                    earliest,
+                    Jump(|i| inner.next(cache, hay, i, &mut last)),
+                )
+            }
             _ => self.fwd.find_fwd(&self.nfa, fwd, hay, at, earliest, NoSkip),
         }
     }
