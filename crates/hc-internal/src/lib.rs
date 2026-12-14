@@ -7,6 +7,7 @@ pub mod grep;
 pub mod ignore;
 pub mod nfc;
 pub mod pcre;
+pub mod re;
 
 #[cfg(unix)]
 pub mod unixhome;

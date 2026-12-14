@@ -1,0 +1,329 @@
+use super::{Regex, RegexBuilder};
+
+fn spans_ours(re: &Regex, hay: &[u8]) -> Vec<(usize, usize)> {
+    re.find_iter(hay).map(|m| (m.start(), m.end())).collect()
+}
+
+fn spans_theirs(re: &regex::bytes::Regex, hay: &[u8]) -> Vec<(usize, usize)> {
+    re.find_iter(hay).map(|m| (m.start(), m.end())).collect()
+}
+
+fn check(pattern: &str, hays: &[&[u8]]) {
+    let theirs = regex::bytes::Regex::new(pattern);
+    let ours = Regex::new(pattern);
+    match (&theirs, &ours) {
+        (Ok(t), Ok(o)) => {
+            for hay in hays {
+                assert_eq!(
+                    spans_ours(o, hay),
+                    spans_theirs(t, hay),
+                    "pattern {pattern:?} hay {:?}",
+                    String::from_utf8_lossy(hay)
+                );
+                assert_eq!(
+                    o.is_match(hay),
+                    t.is_match(hay),
+                    "is_match {pattern:?} hay {hay:?}"
+                );
+                let mut ol = o.capture_locations();
+                let mut tl = t.capture_locations();
+                let om = o.captures_read(&mut ol, hay).map(|m| (m.start(), m.end()));
+                let tm = t.captures_read(&mut tl, hay).map(|m| (m.start(), m.end()));
+                assert_eq!(om, tm, "captures {pattern:?} hay {hay:?}");
+                for i in 0..tl.len() {
+                    assert_eq!(ol.get(i), tl.get(i), "group {i} of {pattern:?} hay {hay:?}");
+                }
+            }
+        }
+        (Err(_), Err(_)) => {}
+        (t, o) => panic!(
+            "pattern {pattern:?}: regex {:?} ours {:?}",
+            t.as_ref().err(),
+            o.as_ref().err()
+        ),
+    }
+}
+
+const HAYS: &[&[u8]] = &[
+    b"",
+    b"a",
+    b"abc",
+    b"foo bar baz",
+    b"xxaxxbxxabcabc\nfoo\r\nbar\n",
+    b"Hello, World! hello world HELLO",
+    b"line one\nline two\n\nline four",
+    b"\r\n\r\n",
+    b"_word_ boundary-test 123 456.789",
+    b"https://example.com/path?q=1 and ftp://x.y",
+    b"caf\xc3\xa9 na\xc3\xafve \xce\xb1\xce\xb2\xce\xb3 \xe6\x97\xa5\xe6\x9c\xac \xf0\x9f\x98\x80",
+    b"\xff\xfe invalid \xc3 utf8 \x80",
+    b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
+    b"KELVIN \xe2\x84\xaa sign and \xc5\xbf long s",
+];
+
+#[test]
+fn matches_agree_with_the_regex_crate() {
+    let patterns = [
+        "a",
+        "abc",
+        "a|b",
+        "ab|a",
+        "a|ab",
+        "a*",
+        "a+",
+        "a?",
+        "a*?",
+        "a+?",
+        "a??",
+        "a{2}",
+        "a{2,}",
+        "a{2,3}",
+        "a{2,3}?",
+        "(a)(b)?",
+        "(a|ab)(c|bcd)?",
+        "x*",
+        "",
+        "^",
+        "$",
+        "^$",
+        "(?m)^",
+        "(?m)$",
+        "(?m)^$",
+        "(?m)^line",
+        "(?m)two$",
+        "(?mR)^$",
+        "(?mR)$",
+        "(?R)$",
+        r"\b",
+        r"\B",
+        r"\bfoo\b",
+        r"\w+",
+        r"\W+",
+        r"\d+",
+        r"\D",
+        r"\s+",
+        r"\S+",
+        r"(?-u)\w+",
+        r"(?-u)\b",
+        r"(?-u:\xff)",
+        r"(?-u)[\x80-\xff]+",
+        r"(?-u).",
+        ".",
+        "(?s).",
+        ".+",
+        "(?s).+",
+        "[a-c]+",
+        "[^a-c]+",
+        "[[:alpha:]]+",
+        "[[:^alpha:]]+",
+        "[a-z&&[^aeiou]]+",
+        "[a-z--[b-y]]+",
+        "[a-c~~b-d]+",
+        r"\p{Greek}+",
+        r"\p{L}+",
+        r"\pN",
+        r"\P{L}+",
+        r"\p{Han}",
+        r"(?i)hello",
+        r"(?i)k",
+        r"(?i)s",
+        r"(?i)[a-z]+",
+        r"(?i)\p{Lu}",
+        r"(?-u:(?i)hello)",
+        "(?U)a+",
+        "(?U)a+?",
+        "(?x) a b c # comment",
+        r"(?x)a\ b",
+        r"(?P<name>\w+)\s(?<other>\w+)",
+        r"(\w+)@(\w+)\.com",
+        r"(?:https?|ftp|file)://[^\s<>]+",
+        r#"(?:https?|ftp|file)://[^\s<>"'`\\^{}|]+"#,
+        r"\b{start}\w",
+        r"\w\b{end}",
+        r"\b{start-half}foo",
+        r"o\b{end-half}",
+        r"\<\w+\>",
+        r"\Aabc",
+        r"abc\z",
+        r"\A",
+        r"\z",
+        r"(a*)*",
+        r"(a*)+",
+        r"(a|b)*c",
+        r"(a+|b+)*",
+        r"((a)|b)+",
+        r"(?i)caf\u{e9}",
+        r"\x{1F600}",
+        r"\u00e9",
+        r"[\u{3b1}-\u{3b3}]+",
+        r"\.",
+        r"\d{3}",
+        r"[0-9]{3}\.[0-9]+",
+        r"a.c",
+        r"a.*c",
+        r"a.*?c",
+        r"o+",
+        r"\n",
+        r"\r\n",
+        r"[\r\n]+",
+        r"(?m)^\s*$",
+        r"(foo|bar|baz)",
+        r"ba[rz]",
+        r"(?i)world",
+        "Hello|World",
+        r"[^\n]*",
+        "a**",
+        "(?i)",
+        r"\b\w",
+        r"\w\b",
+        r"(?-u)\B",
+        r"\Bo",
+        r"\.\d",
+        "(",
+        ")",
+        "[",
+        "a{",
+        r"\1",
+        "(?i",
+        "a{3,2}",
+        r"\p{Bogus}",
+        "[z-a]",
+        r"(?-u)[\u{e9}]",
+        "x{2}{3}",
+        r"\b{2}",
+        "[]a]",
+        "[^]a]",
+        "[a-]",
+        "[-a]",
+        r"[\-\]]",
+        r"\_\%",
+        r"[a&&b]",
+        r"(?s:.)\z",
+        r"(?m:.)$",
+        r"(?-u)\u{e9}",
+        r"(?-u)[\x{e9}]",
+        r"(?-u)\x{e9}",
+        r"(?-u)[\xe9]",
+        r"(.*?)+\p{Greek}",
+        r"(?:)",
+        "(?i-u)K",
+        r"(?i)\u{212a}",
+        r"[\p{Greek}&&\p{Lu}]+",
+        r"\p{gc=Lu}",
+        r"\p{sc=Greek}",
+        r"\p{scx=Greek}",
+        r"\p{Lowercase_Letter}",
+        r"\p{Alphabetic}+",
+        r"\p{White_Space}",
+    ];
+    for p in patterns {
+        check(p, HAYS);
+    }
+}
+
+#[test]
+fn find_at_uses_bytes_before_the_start_as_context() {
+    let ours = Regex::new(r"\bfoo").unwrap();
+    let theirs = regex::bytes::Regex::new(r"\bfoo").unwrap();
+    let hay = b"xfoo foo";
+    for at in 0..=hay.len() {
+        assert_eq!(
+            ours.find_at(hay, at).map(|m| m.range()),
+            theirs.find_at(hay, at).map(|m| m.range())
+        );
+    }
+}
+
+#[test]
+fn builder_flags_agree_with_the_regex_crate() {
+    let hay: &[u8] = b"Foo\nfoo\r\nFOO bar";
+    for (ci, ml, dot, crlf) in [
+        (true, false, false, false),
+        (false, true, false, false),
+        (false, true, false, true),
+        (false, false, true, false),
+        (true, true, true, true),
+    ] {
+        for pattern in ["foo", "^foo$", ".+", "o$"] {
+            let ours = RegexBuilder::new(pattern)
+                .case_insensitive(ci)
+                .multi_line(ml)
+                .dot_matches_new_line(dot)
+                .crlf(crlf)
+                .build()
+                .unwrap();
+            let theirs = regex::bytes::RegexBuilder::new(pattern)
+                .case_insensitive(ci)
+                .multi_line(ml)
+                .dot_matches_new_line(dot)
+                .crlf(crlf)
+                .build()
+                .unwrap();
+            assert_eq!(
+                spans_ours(&ours, hay),
+                spans_theirs(&theirs, hay),
+                "{pattern} {ci} {ml} {dot} {crlf}"
+            );
+        }
+    }
+}
+
+#[test]
+fn random_patterns_agree_with_the_regex_crate() {
+    let atoms = [
+        "a",
+        "b",
+        "ab",
+        ".",
+        r"\w",
+        r"\d",
+        r"\s",
+        "[ab]",
+        "[^a]",
+        "^",
+        "$",
+        r"\b",
+        r"\B",
+        "(?m:^)",
+        "(?m:$)",
+        "é",
+        r"\p{Greek}",
+        "(?i:A)",
+        "x",
+    ];
+    let reps = ["", "*", "+", "?", "{2}", "{1,3}", "*?", "+?", "??"];
+    let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
+    let mut next = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n as u64) as usize
+    };
+    let hays: &[&[u8]] = &[
+        b"ab ba aab x\nxa\xc3\xa9b 12 \xce\xb1\xce\xb2 A",
+        b"aaaa bbbb abab",
+        b"\n\nb a\n",
+    ];
+    for _ in 0..3000 {
+        let mut pattern = String::new();
+        let terms = 1 + next(4);
+        for t in 0..terms {
+            if t > 0 && next(4) == 0 {
+                pattern.push('|');
+            }
+            let group = next(5) == 0;
+            if group {
+                pattern.push('(');
+            }
+            for _ in 0..=next(3) {
+                pattern.push_str(atoms[next(atoms.len())]);
+                pattern.push_str(reps[next(reps.len())]);
+            }
+            if group {
+                pattern.push(')');
+                pattern.push_str(reps[next(reps.len())]);
+            }
+        }
+        check(&pattern, hays);
+    }
+}

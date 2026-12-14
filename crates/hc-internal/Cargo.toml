@@ -22,3 +22,7 @@ unicode-normalization.workspace = true
 
 [lints]
 workspace = true
+
+[[bench]]
+name = "re"
+harness = false
