@@ -62,8 +62,8 @@ impl RegexSetBuilder {
         }
         let limit = self.options.size_limit;
         let reverse = hirs.iter().all(anchored_end);
-        let nfa =
-            nfa::compile_set(&hirs, reverse, limit).map_err(|_| Error::CompiledTooBig(limit))?;
+        let nfa = nfa::compile_set(&hirs, reverse, self.options.options.line_terminator, limit)
+            .map_err(|_| Error::CompiledTooBig(limit))?;
         let dfa = Dfa::set(
             &nfa,
             reverse || hirs.iter().all(anchored_start),

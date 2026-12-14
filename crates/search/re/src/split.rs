@@ -129,6 +129,7 @@ impl Split {
     pub(crate) fn build(
         hir: &Hir,
         groups: usize,
+        term: u8,
         size_limit: usize,
         dfa_limit: usize,
     ) -> Option<Split> {
@@ -166,7 +167,7 @@ impl Split {
         let Hir::Literal(lit) = &items[k] else {
             return None;
         };
-        let nfa = nfa::compile(&prefix, groups, true, size_limit).ok()?;
+        let nfa = nfa::compile(&prefix, groups, true, term, size_limit).ok()?;
         let dfa = Dfa::new(&nfa, true, true, false, dfa_limit);
         Some(Split {
             finder: Finder::new(lit).into_owned(),

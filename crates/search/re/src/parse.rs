@@ -31,6 +31,7 @@ pub(crate) struct Options {
     pub(crate) flags: Flags,
     pub(crate) octal: bool,
     pub(crate) nest_limit: u32,
+    pub(crate) line_terminator: u8,
 }
 
 pub(crate) struct Parsed {
@@ -46,6 +47,7 @@ pub(crate) fn parse(pattern: &str, options: Options) -> Result<Parsed, String> {
         flags: options.flags,
         octal: options.octal,
         nest_limit: options.nest_limit,
+        term: options.line_terminator,
         depth: 0,
         names: vec![None],
     };
@@ -77,6 +79,7 @@ struct Parser<'p> {
     flags: Flags,
     octal: bool,
     nest_limit: u32,
+    term: u8,
     depth: u32,
     names: Vec<Option<String>>,
 }
@@ -118,7 +121,11 @@ fn utf8(c: u32) -> Vec<u8> {
 
 impl Parser<'_> {
     fn error(&self, msg: &str) -> String {
-        let column = self.chars[..self.pos.min(self.chars.len())].len();
+        self.error_at(self.pos, msg)
+    }
+
+    fn error_at(&self, pos: usize, msg: &str) -> String {
+        let column = self.chars[..pos.min(self.chars.len())].len();
         format!(
             "regex parse error:\n    {}\n    {}^\nerror: {msg}",
             self.pattern,
@@ -442,7 +449,7 @@ impl Parser<'_> {
             return Err(self.error("unexpected end of pattern"));
         };
         Ok(match c {
-            '.' => self.dot(),
+            '.' => self.dot()?,
             '^' => Hir::Look(
                 match (
                     self.flags.has(Flags::MULTI_LINE),
@@ -473,21 +480,24 @@ impl Parser<'_> {
         })
     }
 
-    fn dot(&self) -> Hir {
-        let max = if self.flags.has(Flags::UNICODE) {
-            MAX
-        } else {
-            0xff
-        };
+    fn dot(&self) -> Result<Hir, String> {
+        let unicode = self.flags.has(Flags::UNICODE);
+        let max = if unicode { MAX } else { 0xff };
+        let term = u32::from(self.term);
         let ranges = match (
             self.flags.has(Flags::DOT_MATCHES_NEW_LINE),
             self.flags.has(Flags::CRLF),
         ) {
             (true, _) => vec![(0, max)],
-            (false, false) => vec![(0, 9), (11, max)],
+            (false, false) if unicode && !self.term.is_ascii() => {
+                return Err(self.error_at(self.pos - 1, "invalid line terminator, must be ASCII"));
+            }
+            (false, false) if term == 0 => vec![(1, max)],
+            (false, false) if term == max => vec![(0, max - 1)],
+            (false, false) => vec![(0, term - 1), (term + 1, max)],
             (false, true) => vec![(0, 9), (11, 12), (14, max)],
         };
-        self.class(ranges)
+        Ok(self.class(ranges))
     }
 
     fn class(&self, ranges: Vec<(u32, u32)>) -> Hir {

@@ -98,6 +98,7 @@ impl RegexBuilder {
                 flags: Flags(Flags::UNICODE),
                 octal: false,
                 nest_limit: 250,
+                line_terminator: b'\n',
             },
             size_limit: 10 * (1 << 20),
             dfa_size_limit: 2 * (1 << 20),
@@ -129,6 +130,14 @@ impl RegexBuilder {
     /// Sets the initial value of the `s` flag.
     pub fn dot_matches_new_line(&mut self, yes: bool) -> &mut RegexBuilder {
         self.options.flags.set(Flags::DOT_MATCHES_NEW_LINE, yes);
+        self
+    }
+
+    /// Sets the byte that ends a line for `(?m:^)`, `(?m:$)`, and `.`, which
+    /// is `\n` unless set. Where the `R` flag is on, `\r` and `\n` end lines
+    /// instead.
+    pub fn line_terminator(&mut self, byte: u8) -> &mut RegexBuilder {
+        self.options.line_terminator = byte;
         self
     }
 
@@ -647,8 +656,9 @@ impl Regex {
         let parsed = parse::parse(pattern, options).map_err(Error::Syntax)?;
         let groups = parsed.names.len();
         let too_big = |_| Error::CompiledTooBig(size_limit);
-        let nfa = nfa::compile(&parsed.hir, groups, false, size_limit).map_err(too_big)?;
-        let rnfa = nfa::compile(&parsed.hir, groups, true, size_limit).map_err(too_big)?;
+        let term = options.line_terminator;
+        let nfa = nfa::compile(&parsed.hir, groups, false, term, size_limit).map_err(too_big)?;
+        let rnfa = nfa::compile(&parsed.hir, groups, true, term, size_limit).map_err(too_big)?;
         let anchored = anchored_start(&parsed.hir);
         let prefilter = if anchored {
             None
@@ -660,7 +670,13 @@ impl Regex {
         let split = if anchored || exact {
             None
         } else {
-            split::Split::build(&parsed.hir, groups, size_limit, dfa_limit)
+            split::Split::build(
+                &parsed.hir,
+                groups,
+                options.line_terminator,
+                size_limit,
+                dfa_limit,
+            )
         };
         let prefilter = match (prefilter, &split) {
             (Some(pf), Some(inner)) if pf.score().is_some_and(|s| inner.score() < s) => None,

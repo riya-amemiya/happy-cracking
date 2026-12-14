@@ -94,14 +94,14 @@ fn word_after(hay: &[u8], at: usize) -> Result<bool, ()> {
     }
 }
 
-fn holds(look: Look, hay: &[u8], at: usize) -> bool {
+fn holds(look: Look, hay: &[u8], at: usize, term: u8) -> bool {
     if !look.is_unicode_word() {
         let prev = if at == 0 {
-            Kind::Edge
+            Kind::EDGE
         } else {
-            Kind::of(hay[at - 1])
+            Kind::of(hay[at - 1], term)
         };
-        let next = hay.get(at).map_or(Kind::Edge, |&b| Kind::of(b));
+        let next = hay.get(at).map_or(Kind::EDGE, |&b| Kind::of(b, term));
         return look.holds(prev, next);
     }
     let before = word_before(hay, at);
@@ -144,7 +144,7 @@ fn add(
                         }
                     }
                     State::Look { look, next } => {
-                        if holds(*look, hay, at) {
+                        if holds(*look, hay, at, nfa.term) {
                             stack.push(Frame::Explore(*next));
                         }
                     }
