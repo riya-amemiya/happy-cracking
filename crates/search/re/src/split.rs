@@ -38,12 +38,15 @@ use memchr::memmem::Finder;
 use super::dfa::{self, Dfa, GaveUp};
 use super::hir::{Class, Hir};
 use super::nfa::{self, Nfa};
-use super::prefilter::{RARE, frequency};
+use super::prefilter::{RARE, frequency, rate};
+
+const SPLIT_COST: u32 = 8;
 
 pub(crate) struct Split {
     finder: Finder<'static>,
     nfa: Nfa,
     dfa: Dfa,
+    score: u32,
 }
 
 fn strip(hir: &Hir) -> &Hir {
@@ -169,7 +172,12 @@ impl Split {
             finder: Finder::new(lit).into_owned(),
             nfa,
             dfa,
+            score: rate(lit).saturating_mul(SPLIT_COST),
         })
+    }
+
+    pub(crate) fn score(&self) -> u32 {
+        self.score
     }
 
     pub(crate) fn cache(&self) -> dfa::Cache {
