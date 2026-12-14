@@ -25,6 +25,11 @@ fn check(pattern: &str, hays: &[&[u8]]) {
                     t.is_match(hay),
                     "is_match {pattern:?} hay {hay:?}"
                 );
+                assert_eq!(
+                    o.find_iter(hay).count(),
+                    t.find_iter(hay).count(),
+                    "count {pattern:?} hay {hay:?}"
+                );
                 let mut ol = o.capture_locations();
                 let mut tl = t.capture_locations();
                 let om = o.captures_read(&mut ol, hay).map(|m| (m.start(), m.end()));

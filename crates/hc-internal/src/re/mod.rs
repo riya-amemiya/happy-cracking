@@ -533,6 +533,19 @@ impl Inner {
         }
     }
 
+    fn find_end(&self, cache: &mut Cache, hay: &[u8], at: usize) -> Option<usize> {
+        if self.literal.is_some() || self.prefilter.is_some() {
+            return self.find(cache, hay, at).map(|(_, end)| end);
+        }
+        if at > hay.len() || (self.anchored && at > 0) {
+            return None;
+        }
+        match self.forward(cache, hay, at, false) {
+            Ok(end) => end,
+            Err(dfa::GaveUp) => self.pike(cache, hay, at, false).map(|m| m.1),
+        }
+    }
+
     fn shortest(&self, cache: &mut Cache, hay: &[u8], at: usize) -> Option<usize> {
         if at > hay.len() {
             return None;
@@ -775,6 +788,26 @@ impl<'h> Iterator for Matches<'_, 'h> {
                 end,
             });
         }
+    }
+
+    /// Counts the remaining matches from their ends alone. A search from the
+    /// end of the previous match that ends there again found an empty match
+    /// at that end, which `next` skips too, so no start is needed and a
+    /// pattern searched with the forward and the reverse DFA skips the
+    /// reverse scan.
+    fn count(mut self) -> usize {
+        let inner = self.guard.inner;
+        let mut count = 0;
+        while let Some(end) = inner.find_end(self.guard.get(), self.hay, self.at) {
+            if Some(end) == self.last {
+                self.at += 1;
+                continue;
+            }
+            count += 1;
+            self.last = Some(end);
+            self.at = end;
+        }
+        count
     }
 }
 
