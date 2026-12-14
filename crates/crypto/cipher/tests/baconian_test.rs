@@ -1,4 +1,4 @@
-use happy_cracking::crypto::baconian;
+use hc_cipher::baconian;
 
 #[test]
 fn test_encode_basic() {

@@ -1,4 +1,4 @@
-use happy_cracking::crypto::rot;
+use hc_cipher::rot;
 
 #[test]
 fn rot13_hello() {

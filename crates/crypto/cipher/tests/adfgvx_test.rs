@@ -1,4 +1,4 @@
-use happy_cracking::crypto::adfgvx;
+use hc_cipher::adfgvx;
 
 #[test]
 fn test_encrypt_basic() {

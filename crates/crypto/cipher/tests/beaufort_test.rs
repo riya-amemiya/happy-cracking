@@ -1,4 +1,4 @@
-use happy_cracking::crypto::beaufort;
+use hc_cipher::beaufort;
 
 #[test]
 fn test_encrypt_basic() {

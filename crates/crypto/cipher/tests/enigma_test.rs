@@ -1,4 +1,4 @@
-use happy_cracking::crypto::enigma::{
+use hc_cipher::enigma::{
     self, EnigmaAction, MAX_CRACK_HITS, MAX_CRACK_LETTERS, crack, decrypt, encrypt, transform,
 };
 

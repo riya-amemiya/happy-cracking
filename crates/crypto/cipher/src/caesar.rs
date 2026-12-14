@@ -1,4 +1,4 @@
-use crate::crypto::rot;
+use crate::rot;
 use anyhow::Result;
 use clap::Subcommand;
 use std::fmt::Write as _;

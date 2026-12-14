@@ -1,7 +1,7 @@
 use anyhow::Result;
 use clap::Subcommand;
 
-use super::shared::column_order;
+use crate::shared::column_order;
 
 #[derive(Subcommand)]
 pub enum ColumnarAction {

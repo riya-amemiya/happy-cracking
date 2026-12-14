@@ -67,7 +67,7 @@ fn mod_inverse(a: i32, m: i32) -> Option<i32> {
 fn reduce_key(a: i32, b: i32) -> Result<(i32, i32)> {
     let a = a.rem_euclid(26);
     let b = b.rem_euclid(26);
-    if crate::crypto::mathtools::gcd(a as u128, 26) != 1 {
+    if hc_math::mathtools::gcd(a as u128, 26) != 1 {
         anyhow::bail!("'a' must be coprime with 26. Valid values: {VALID_A:?}");
     }
     Ok((a, b))

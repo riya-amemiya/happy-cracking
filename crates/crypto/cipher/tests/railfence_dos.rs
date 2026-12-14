@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use happy_cracking::crypto::railfence;
+    use hc_cipher::railfence;
 
     #[test]
     fn test_railfence_encrypt_dos_prevention() {

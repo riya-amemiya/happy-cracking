@@ -1,4 +1,4 @@
-use happy_cracking::crypto::vigenere;
+use hc_cipher::vigenere;
 
 #[test]
 fn test_encrypt_basic() {

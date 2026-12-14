@@ -1,0 +1,16 @@
+[package]
+edition.workspace = true
+name = "hc-cipher"
+version.workspace = true
+description = "Classic ciphers such as Caesar, Vigenere, Playfair, Hill, ADFGVX, and Enigma written for happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+hc-math.workspace = true
+rayon.workspace = true
+
+[lints]
+workspace = true

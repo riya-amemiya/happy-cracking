@@ -1,4 +1,4 @@
-use happy_cracking::crypto::atbash;
+use hc_cipher::atbash;
 
 fn atbash_ref(input: &str) -> String {
     let mut bytes = input.as_bytes().to_vec();

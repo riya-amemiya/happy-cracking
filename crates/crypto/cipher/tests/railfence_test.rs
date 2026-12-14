@@ -1,4 +1,4 @@
-use happy_cracking::crypto::railfence;
+use hc_cipher::railfence;
 
 #[test]
 fn test_encrypt_3_rails() {

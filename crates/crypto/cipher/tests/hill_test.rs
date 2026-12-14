@@ -1,4 +1,4 @@
-use happy_cracking::crypto::hill;
+use hc_cipher::hill;
 
 fn congruent(base: i64) -> i64 {
     let base = base.rem_euclid(26);
