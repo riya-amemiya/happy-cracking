@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/crypto/encoding",
+    "crates/crypto/hash",
     "crates/crypto/math",
     "crates/hc-internal",
     "crates/hc-tls-provider",
@@ -16,6 +17,7 @@ repository = "https://github.com/riya-amemiya/happy-cracking"
 
 [workspace.dependencies]
 hc-encoding = { path = "crates/crypto/encoding", version = "=1.6.0" }
+hc-hash = { path = "crates/crypto/hash", version = "=1.6.0" }
 hc-internal = { path = "crates/hc-internal", version = "=1.6.0" }
 hc-math = { path = "crates/crypto/math", version = "=1.6.0" }
 hc-tls-provider = { path = "crates/hc-tls-provider", version = "=1.6.0" }
@@ -79,6 +81,7 @@ num-traits = "0.2.19"
 hdrhistogram = { version = "7.6.0", default-features = false }
 httparse = "1.10.1"
 hc-encoding.workspace = true
+hc-hash.workspace = true
 hc-tls-provider.workspace = true
 hc-math.workspace = true
 rustls.workspace = true

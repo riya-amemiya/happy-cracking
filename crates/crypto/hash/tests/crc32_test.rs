@@ -1,4 +1,4 @@
-use happy_cracking::crypto::crc32::{self, Crc32Action, MAX_CRC32_CHECKSUM_HEX_LEN};
+use hc_hash::crc32::{self, Crc32Action, MAX_CRC32_CHECKSUM_HEX_LEN};
 
 #[test]
 fn test_known_vector() {
@@ -16,7 +16,7 @@ fn compute_bytes_matches_bytewise_across_remainders() {
         let data: Vec<u8> = (0..len).map(|i| (i * 31) as u8).collect();
         assert_eq!(
             crc32::compute_bytes(&data),
-            happy_cracking::crypto::crc32_forge::crc32_compute(&data),
+            hc_hash::crc32_forge::crc32_compute(&data),
             "len={len}"
         );
     }
