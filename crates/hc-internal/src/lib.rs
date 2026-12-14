@@ -11,4 +11,4 @@ pub mod re;
 
 #[cfg(unix)]
 pub mod unixhome;
-pub mod walker;
+pub use hc_walker as walker;
