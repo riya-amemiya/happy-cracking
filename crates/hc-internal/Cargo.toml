@@ -8,6 +8,7 @@ repository.workspace = true
 
 [dependencies]
 hc-charset.workspace = true
+hc-fs.workspace = true
 hc-gnu.workspace = true
 hc-walker.workspace = true
 memchr.workspace = true
@@ -16,9 +17,6 @@ rayon.workspace = true
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-
-[target.'cfg(target_os = "macos")'.dependencies]
-unicode-normalization.workspace = true
 
 [lints]
 workspace = true
