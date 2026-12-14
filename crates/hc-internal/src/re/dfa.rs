@@ -2,7 +2,6 @@ use std::collections::HashMap;
 
 use super::hir::Kind;
 use super::nfa::{Looks, Nfa, State};
-use super::prefilter::Prefilter;
 use super::sparse::SparseSet;
 
 const MATCH: u32 = 1 << 31;
@@ -13,6 +12,38 @@ const DEAD: u32 = 0;
 const CLEAR_LIMIT: usize = 16;
 
 pub(crate) struct GaveUp;
+
+/// Finds the next position at or after `at` where a match can start, so
+/// the forward scan can jump over input that a prefilter or an inner
+/// literal rules out. Each implementation gets its own copy of the scan,
+/// and `ACTIVE` lets the copy without a skip drop the calls entirely.
+pub(crate) trait Skip {
+    const ACTIVE: bool;
+
+    fn next(&mut self, at: usize) -> Result<Option<usize>, GaveUp>;
+}
+
+/// The scan that never skips.
+pub(crate) struct NoSkip;
+
+impl Skip for NoSkip {
+    const ACTIVE: bool = false;
+
+    fn next(&mut self, at: usize) -> Result<Option<usize>, GaveUp> {
+        Ok(Some(at))
+    }
+}
+
+/// A skip given as a closure.
+pub(crate) struct Jump<F>(pub(crate) F);
+
+impl<F: FnMut(usize) -> Result<Option<usize>, GaveUp>> Skip for Jump<F> {
+    const ACTIVE: bool = true;
+
+    fn next(&mut self, at: usize) -> Result<Option<usize>, GaveUp> {
+        (self.0)(at)
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct Key {
@@ -296,14 +327,27 @@ impl Dfa {
         hay: &[u8],
         at: usize,
         earliest: bool,
-        prefilter: Option<&Prefilter>,
+        skip: impl Skip,
     ) -> Result<Option<usize>, GaveUp> {
+        self.scan_fwd(nfa, cache, hay, at, earliest, skip)
+            .map(|(end, _)| end)
+    }
+
+    pub(crate) fn scan_fwd<S: Skip>(
+        &self,
+        nfa: &Nfa,
+        cache: &mut Cache,
+        hay: &[u8],
+        at: usize,
+        earliest: bool,
+        mut skip: S,
+    ) -> Result<(Option<usize>, usize), GaveUp> {
         cache.clears = 0;
         let quit_id = self.stride as u32;
         let mut i = at;
-        if let Some(pf) = prefilter {
-            match pf.find(hay, i) {
-                None => return Ok(None),
+        if S::ACTIVE {
+            match skip.next(i)? {
+                None => return Ok((None, hay.len())),
                 Some(c) => i = c,
             }
         }
@@ -327,23 +371,20 @@ impl Dfa {
             if t & MATCH != 0 {
                 last = Some(i);
                 if earliest {
-                    return Ok(last);
+                    return Ok((last, i));
                 }
             }
             let n = t & MASK;
             if n == DEAD {
-                return Ok(last);
+                return Ok((last, i));
             }
             if n == quit_id {
                 return Err(GaveUp);
             }
             i += 1;
-            if t & START != 0
-                && last.is_none()
-                && let Some(pf) = prefilter
-            {
-                match pf.find(hay, i) {
-                    None => return Ok(None),
+            if S::ACTIVE && t & START != 0 && last.is_none() {
+                match skip.next(i)? {
+                    None => return Ok((None, hay.len())),
                     Some(c) if c > i => {
                         i = c;
                         s = self.start_state(nfa, cache, self.context(Some(hay[c - 1]))?)?;
@@ -358,7 +399,7 @@ impl Dfa {
         if t & MATCH != 0 {
             last = Some(len);
         }
-        Ok(last)
+        Ok((last, len))
     }
 
     pub(crate) fn find_rev(

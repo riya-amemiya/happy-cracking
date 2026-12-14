@@ -2,13 +2,19 @@
 //! crate and returns the same leftmost-first matches.
 //!
 //! A pattern is parsed into a small HIR, compiled into a forward and a
-//! reverse Thompson NFA over bytes, and searched with a lazy DFA: the forward
-//! DFA finds where the match ends, and the reverse DFA, run back from there,
-//! finds where it starts. Literal prefixes skip ahead with `memchr`, and a
-//! pattern that is a plain literal is searched with `memmem` alone. A `PikeVM`
-//! resolves capture groups and takes over when the DFA gives up, which
-//! happens when its cache fills too often or when a Unicode word boundary
-//! meets a non-ASCII byte.
+//! reverse Thompson NFA over bytes, and searched with lazy DFAs. A pattern
+//! that is a plain literal is searched with `memmem` alone. When every match
+//! starts with one of a few literals, a prefilter finds the next place where
+//! one of them starts and an anchored forward DFA runs from there, so the
+//! start of the match is known without a reverse scan. A pattern that is only
+//! a set of literals, none of which starts another, returns the literal that
+//! the prefilter found. Otherwise the unanchored forward DFA finds where the
+//! match ends and the reverse DFA, run back from there, finds where it
+//! starts, and a literal that every match holds after its prefix lets the
+//! forward DFA jump to the next place where a match can start. A `PikeVM`
+//! resolves capture groups and takes over when a DFA gives up, which happens
+//! when its cache fills too often or when a Unicode word boundary meets a
+//! non-ASCII byte.
 
 mod dfa;
 mod hir;
@@ -17,17 +23,20 @@ mod parse;
 mod pike;
 mod prefilter;
 mod sparse;
+mod split;
 #[cfg(test)]
 mod tests;
 mod unicode;
 mod utf8;
 
+use std::cell::RefCell;
 use std::fmt;
-use std::ops::Range;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::ops::{Deref, DerefMut, Range};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use memchr::memmem::Finder;
 
+use dfa::{Jump, NoSkip};
 use hir::{Hir, Look};
 use parse::{Flags, Options};
 use prefilter::Prefilter;
@@ -235,12 +244,34 @@ impl CaptureLocations {
     }
 }
 
-struct Cache {
+struct Parts {
+    split: Option<dfa::Cache>,
     fwd: dfa::Cache,
+    afwd: dfa::Cache,
     rev: dfa::Cache,
     pike: pike::Cache,
     slots: Vec<Option<usize>>,
 }
+
+/// The search state of one thread, boxed so that the pool and the
+/// thread-local slot move a pointer instead of the caches themselves.
+struct Cache(Box<Parts>);
+
+impl Deref for Cache {
+    type Target = Parts;
+
+    fn deref(&self) -> &Parts {
+        &self.0
+    }
+}
+
+impl DerefMut for Cache {
+    fn deref_mut(&mut self) -> &mut Parts {
+        &mut self.0
+    }
+}
+
+const BUDGET: usize = 1024;
 
 struct Inner {
     pattern: String,
@@ -248,9 +279,12 @@ struct Inner {
     nfa: nfa::Nfa,
     rnfa: nfa::Nfa,
     fwd: dfa::Dfa,
+    afwd: dfa::Dfa,
     rev: dfa::Dfa,
     anchored: bool,
+    exact: bool,
     prefilter: Option<Prefilter>,
+    split: Option<split::Split>,
     literal: Option<Finder<'static>>,
     pool: Mutex<Vec<Cache>>,
 }
@@ -258,7 +292,9 @@ struct Inner {
 /// A compiled regex that searches byte slices.
 ///
 /// Clones share the compiled program and the pool of search caches, so a
-/// clone is cheap and every clone may search from its own thread.
+/// clone is cheap and every clone may search from its own thread. Each
+/// thread keeps the cache of one regex it searched with until that regex is
+/// dropped, so a thread that searches with one regex takes no lock.
 #[derive(Clone)]
 pub struct Regex {
     inner: Arc<Inner>,
@@ -276,8 +312,46 @@ impl fmt::Display for Regex {
     }
 }
 
+type Slot = Option<(Weak<Inner>, Option<Cache>)>;
+
+thread_local! {
+    static LOCAL: RefCell<Slot> = const { RefCell::new(None) };
+}
+
+fn take_local(inner: &Arc<Inner>) -> Option<Cache> {
+    LOCAL
+        .try_with(|slot| {
+            let mut slot = slot.try_borrow_mut().ok()?;
+            match &mut *slot {
+                Some((owner, cache)) if owner.as_ptr() == Arc::as_ptr(inner) => cache.take(),
+                _ => None,
+            }
+        })
+        .ok()
+        .flatten()
+}
+
+fn put_local(inner: &Arc<Inner>, cache: Cache) -> Option<Cache> {
+    let mut cache = Some(cache);
+    let _ = LOCAL.try_with(|slot| {
+        let Ok(mut slot) = slot.try_borrow_mut() else {
+            return;
+        };
+        match &mut *slot {
+            Some((owner, held)) if owner.as_ptr() == Arc::as_ptr(inner) => {
+                if held.is_none() {
+                    *held = cache.take();
+                }
+            }
+            Some((owner, _)) if owner.strong_count() > 0 => {}
+            _ => *slot = Some((Arc::downgrade(inner), cache.take())),
+        }
+    });
+    cache
+}
+
 struct Guard<'r> {
-    inner: &'r Inner,
+    inner: &'r Arc<Inner>,
     cache: Option<Cache>,
 }
 
@@ -289,7 +363,11 @@ impl Guard<'_> {
 
 impl Drop for Guard<'_> {
     fn drop(&mut self) {
-        if let Some(cache) = self.cache.take() {
+        if let Some(cache) = self
+            .cache
+            .take()
+            .and_then(|cache| put_local(self.inner, cache))
+        {
             self.inner
                 .pool
                 .lock()
@@ -312,12 +390,14 @@ fn anchored_start(hir: &Hir) -> bool {
 
 impl Inner {
     fn new_cache(&self) -> Cache {
-        Cache {
+        Cache(Box::new(Parts {
+            split: self.split.as_ref().map(split::Split::cache),
             fwd: self.fwd.cache(&self.nfa),
+            afwd: self.afwd.cache(&self.nfa),
             rev: self.rev.cache(&self.rnfa),
             pike: pike::Cache::new(&self.nfa),
             slots: vec![None; self.nfa.slots],
-        }
+        }))
     }
 
     fn pike(
@@ -327,7 +407,7 @@ impl Inner {
         at: usize,
         earliest: bool,
     ) -> Option<(usize, usize)> {
-        let Cache { pike, slots, .. } = cache;
+        let Parts { pike, slots, .. } = &mut **cache;
         slots.fill(None);
         let input = pike::Search {
             hay,
@@ -357,14 +437,79 @@ impl Inner {
         if self.anchored && at > 0 {
             return None;
         }
-        let end = match self.fwd.find_fwd(
-            &self.nfa,
-            &mut cache.fwd,
-            hay,
-            at,
-            false,
-            self.prefilter.as_ref(),
-        ) {
+        match &self.prefilter {
+            Some(pf) => self.find_prefixed(cache, pf, hay, at),
+            None => self.find_unanchored(cache, hay, at),
+        }
+    }
+
+    fn find_prefixed(
+        &self,
+        cache: &mut Cache,
+        pf: &Prefilter,
+        hay: &[u8],
+        at: usize,
+    ) -> Option<(usize, usize)> {
+        if self.exact {
+            let start = pf.find(hay, at)?;
+            return Some((start, start + pf.matched_len(hay, start)));
+        }
+        let mut budget = (hay.len() - at).saturating_mul(2).saturating_add(BUDGET);
+        let mut from = at;
+        loop {
+            let start = pf.find(hay, from)?;
+            match self
+                .afwd
+                .scan_fwd(&self.nfa, &mut cache.afwd, hay, start, false, NoSkip)
+            {
+                Ok((Some(end), _)) => return Some((start, end)),
+                Ok((None, reach)) => {
+                    let spent = reach - start + 1;
+                    if spent > budget {
+                        return self.find_unanchored(cache, hay, start + 1);
+                    }
+                    budget -= spent;
+                    from = start + 1;
+                }
+                Err(dfa::GaveUp) => return self.pike(cache, hay, start, false),
+            }
+        }
+    }
+
+    fn forward(
+        &self,
+        cache: &mut Cache,
+        hay: &[u8],
+        at: usize,
+        earliest: bool,
+    ) -> Result<Option<usize>, dfa::GaveUp> {
+        let Parts { fwd, split, .. } = &mut **cache;
+        match (&self.prefilter, &self.split, split) {
+            (Some(pf), _, _) => self.fwd.find_fwd(
+                &self.nfa,
+                fwd,
+                hay,
+                at,
+                earliest,
+                Jump(|i| Ok(pf.find(hay, i))),
+            ),
+            (None, Some(inner), Some(cache)) => self.fwd.find_fwd(
+                &self.nfa,
+                fwd,
+                hay,
+                at,
+                earliest,
+                Jump(|i| inner.next(cache, hay, i)),
+            ),
+            _ => self.fwd.find_fwd(&self.nfa, fwd, hay, at, earliest, NoSkip),
+        }
+    }
+
+    fn find_unanchored(&self, cache: &mut Cache, hay: &[u8], at: usize) -> Option<(usize, usize)> {
+        if at > hay.len() {
+            return None;
+        }
+        let end = match self.forward(cache, hay, at, false) {
             Ok(None) => return None,
             Ok(Some(end)) => end,
             Err(dfa::GaveUp) => return self.pike(cache, hay, at, false),
@@ -385,14 +530,7 @@ impl Inner {
         if self.anchored && at > 0 {
             return None;
         }
-        match self.fwd.find_fwd(
-            &self.nfa,
-            &mut cache.fwd,
-            hay,
-            at,
-            true,
-            self.prefilter.as_ref(),
-        ) {
+        match self.forward(cache, hay, at, true) {
             Ok(end) => end,
             Err(dfa::GaveUp) => self.pike(cache, hay, at, true).map(|m| m.1),
         }
@@ -448,7 +586,15 @@ impl Regex {
             prefilter::build(&parsed.hir)
         };
         let literal = prefilter::literal(&parsed.hir).map(|lit| Finder::new(&lit).into_owned());
-        let fwd = dfa::Dfa::new(&nfa, anchored, false, prefilter.is_some(), dfa_limit);
+        let exact = prefilter.is_some() && prefilter::exact(&parsed.hir);
+        let split = if anchored || prefilter.is_some() {
+            None
+        } else {
+            split::Split::build(&parsed.hir, groups, size_limit, dfa_limit)
+        };
+        let skips = prefilter.is_some() || split.is_some();
+        let fwd = dfa::Dfa::new(&nfa, anchored, false, skips, dfa_limit);
+        let afwd = dfa::Dfa::new(&nfa, true, false, false, dfa_limit);
         let rev = dfa::Dfa::new(&rnfa, true, true, false, dfa_limit);
         Ok(Regex {
             inner: Arc::new(Inner {
@@ -457,9 +603,12 @@ impl Regex {
                 nfa,
                 rnfa,
                 fwd,
+                afwd,
                 rev,
                 anchored,
+                exact,
                 prefilter,
+                split,
                 literal,
                 pool: Mutex::new(Vec::new()),
             }),
@@ -467,12 +616,13 @@ impl Regex {
     }
 
     fn guard(&self) -> Guard<'_> {
-        let cache = self
-            .inner
-            .pool
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .pop();
+        let cache = take_local(&self.inner).or_else(|| {
+            self.inner
+                .pool
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .pop()
+        });
         Guard {
             inner: &self.inner,
             cache,

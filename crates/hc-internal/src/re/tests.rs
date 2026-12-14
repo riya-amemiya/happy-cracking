@@ -327,3 +327,127 @@ fn random_patterns_agree_with_the_regex_crate() {
         check(&pattern, hays);
     }
 }
+
+#[test]
+fn literal_jumps_agree_with_the_regex_crate() {
+    let patterns = [
+        r"\w+@\w+\.com",
+        r"(?m)^\s*\d+ error",
+        r"\d+-\d+",
+        r"a+b",
+        r"x*y",
+        r"[a-z]+ing",
+        r"\s*error",
+        r"(?:ab|a)c",
+        r"\b\w+@",
+        r"\w+\b@x",
+        r"(?i)\w+@",
+        r"(\d+)\.(\d+)",
+        r"[^@]+@",
+        r"b*aab",
+        r"b*aa",
+        r"\w+é",
+        r"\p{Greek}+ x",
+        r"(?-u)\w+\x00",
+        "error|warning|failed",
+        "ab|abc",
+        "abc|ab",
+        "foo|bar|baz",
+        "a|b|c|d",
+        "[abc]",
+        "(?:foo|bar)",
+        "(foo)|(bar)",
+        r"(?:https?|ftp|file)://[^\s]+",
+        r"foo\w*",
+        r"\bfoo\w*",
+        "a[^z]*z",
+        "ab+c",
+        r"(?m)^ab|cd$",
+    ];
+    let long_a = "a".repeat(3000);
+    let long_az = format!("{long_a}z");
+    let words = "user@example.com a@b.com @@ x@.com bob@site.org ".repeat(40);
+    let mut hays: Vec<&[u8]> = HAYS.to_vec();
+    hays.extend([
+        &b"user@example.com a@b.com @@ x@.com bob@site.org"[..],
+        b"  12 error\n3 error\nx 4 error\n 5 errors\n\n6 error",
+        b"10-20 3- -4 5--6 7-8-9",
+        b"aaab ab b aab baab aaaab aaaaab",
+        b"xxy y yy xyxy",
+        b"testing sing ing RING",
+        b"abc ac aac abac abcabc",
+        b"error warning failed errorwarning failedfailed",
+        b"foo bar baz foobar barfoo",
+        b"1.2 33.44 .5 6. 7.8.9",
+        b"caf\xc3\xa9 \xce\xb1\xce\xb2 x \xce\xb3 xx w\xc3\xa9",
+        b"ab\x00 \x00 \xff\x00",
+        long_a.as_bytes(),
+        long_az.as_bytes(),
+        words.as_bytes(),
+    ]);
+    for pattern in patterns {
+        check(pattern, &hays);
+        let ours = Regex::new(pattern).unwrap();
+        let theirs = regex::bytes::Regex::new(pattern).unwrap();
+        for hay in hays.iter().filter(|hay| hay.len() <= 200) {
+            for at in 0..=hay.len() {
+                assert_eq!(
+                    ours.find_at(hay, at).map(|m| (m.start(), m.end())),
+                    theirs.find_at(hay, at).map(|m| (m.start(), m.end())),
+                    "find_at {pattern:?} {at} {hay:?}"
+                );
+                assert_eq!(
+                    ours.is_match_at(hay, at),
+                    theirs.is_match_at(hay, at),
+                    "is_match_at {pattern:?} {at} {hay:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn random_literal_jumps_agree_with_the_regex_crate() {
+    let parts = [
+        r"\w", r"\d", r"\s", "a", "b", "[^-]", ".", "(?m:^)", r"\b", "é", "(?:a|bb)",
+    ];
+    let lits = ["-", "@", "--", "-a", "@b", "a-", "x"];
+    let reps = ["", "*", "+", "?", "{2}", "{0,2}", "*?", "+?"];
+    let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+    let mut next = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n as u64) as usize
+    };
+    let hays: &[&[u8]] = &[
+        b"ab-cd a--b -a- @b a@bb 12-34 x-\n-x\xc3\xa9-a bb@",
+        b"--a-a- aa@@bb@ \xc3\xa9@\xc3\xa9 \n@\n- 9-9-9",
+    ];
+    for _ in 0..2000 {
+        let mut pattern = String::new();
+        for _ in 0..=next(2) {
+            pattern.push_str(parts[next(parts.len())]);
+            pattern.push_str(reps[next(reps.len())]);
+        }
+        pattern.push_str(lits[next(lits.len())]);
+        for _ in 0..next(3) {
+            pattern.push_str(parts[next(parts.len())]);
+            pattern.push_str(reps[next(reps.len())]);
+        }
+        check(&pattern, hays);
+        let (Ok(ours), Ok(theirs)) = (Regex::new(&pattern), regex::bytes::Regex::new(&pattern))
+        else {
+            continue;
+        };
+        for hay in hays {
+            for at in 0..=hay.len() {
+                assert_eq!(
+                    ours.find_at(hay, at).map(|m| (m.start(), m.end())),
+                    theirs.find_at(hay, at).map(|m| (m.start(), m.end())),
+                    "find_at {pattern:?} {at} {hay:?}"
+                );
+            }
+        }
+    }
+}
