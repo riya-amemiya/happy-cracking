@@ -8,6 +8,7 @@ repository.workspace = true
 
 [dependencies]
 hc-charset.workspace = true
+hc-gnu.workspace = true
 hc-walker.workspace = true
 memchr.workspace = true
 memmap2.workspace = true

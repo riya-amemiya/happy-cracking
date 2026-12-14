@@ -8,6 +8,7 @@ members = [
     "crates/hfd",
     "crates/hrg",
     "crates/search/charset",
+    "crates/search/gnu",
     "crates/search/walker",
     "crates/tools/crack",
     "crates/tools/net",
@@ -23,6 +24,7 @@ repository = "https://github.com/riya-amemiya/happy-cracking"
 hc-charset = { path = "crates/search/charset", version = "=1.6.0" }
 hc-crack = { path = "crates/tools/crack", version = "=1.6.0" }
 hc-encoding = { path = "crates/crypto/encoding", version = "=1.6.0" }
+hc-gnu = { path = "crates/search/gnu", version = "=1.6.0" }
 hc-hash = { path = "crates/crypto/hash", version = "=1.6.0" }
 hc-internal = { path = "crates/hc-internal", version = "=1.6.0" }
 hc-math = { path = "crates/crypto/math", version = "=1.6.0" }
