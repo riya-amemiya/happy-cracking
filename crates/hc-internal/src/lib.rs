@@ -1,6 +1,6 @@
 //! Shared filesystem, gitignore, and I/O helpers used by `hgrep` and `hfind`.
 
-pub mod encoding;
+pub use hc_charset as encoding;
 pub mod gitconfig;
 pub mod gnu;
 pub mod grep;

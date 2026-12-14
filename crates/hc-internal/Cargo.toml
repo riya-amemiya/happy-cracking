@@ -7,6 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+hc-charset.workspace = true
 memchr.workspace = true
 memmap2.workspace = true
 rayon.workspace = true
