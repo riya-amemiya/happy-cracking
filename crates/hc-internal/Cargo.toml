@@ -11,13 +11,9 @@ hc-charset.workspace = true
 hc-fs.workspace = true
 hc-gnu.workspace = true
 hc-grep.workspace = true
+hc-pcre.workspace = true
+hc-re.workspace = true
 hc-walker.workspace = true
-memchr.workspace = true
-regex.workspace = true
 
 [lints]
 workspace = true
-
-[[bench]]
-name = "re"
-harness = false

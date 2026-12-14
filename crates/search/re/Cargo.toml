@@ -1,0 +1,21 @@
+[package]
+edition.workspace = true
+name = "hc-re"
+version.workspace = true
+description = "Regular expression engine with the syntax of the regex crate written for happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+hc-pcre.workspace = true
+memchr.workspace = true
+
+[dev-dependencies]
+regex.workspace = true
+
+[lints]
+workspace = true
+
+[[bench]]
+name = "re"
+harness = false

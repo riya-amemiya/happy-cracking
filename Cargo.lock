@@ -578,9 +578,9 @@ dependencies = [
  "hc-fs",
  "hc-gnu",
  "hc-grep",
+ "hc-pcre",
+ "hc-re",
  "hc-walker",
- "memchr",
- "regex",
 ]
 
 [[package]]
@@ -611,6 +611,23 @@ dependencies = [
  "socket2",
  "url",
  "webpki-roots",
+]
+
+[[package]]
+name = "hc-pcre"
+version = "1.6.0"
+dependencies = [
+ "memchr",
+ "regex",
+]
+
+[[package]]
+name = "hc-re"
+version = "1.6.0"
+dependencies = [
+ "hc-pcre",
+ "memchr",
+ "regex",
 ]
 
 [[package]]
