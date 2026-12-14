@@ -1,0 +1,17 @@
+[package]
+edition.workspace = true
+name = "hc-fs"
+version.workspace = true
+description = "Ignore rules, git configuration, NFC name normalization, and home directory lookup for hrg and hfd"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+memchr.workspace = true
+regex.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+unicode-normalization.workspace = true
+
+[lints]
+workspace = true

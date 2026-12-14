@@ -8,9 +8,9 @@ use std::sync::atomic::AtomicBool;
 use memchr::memchr;
 use regex::bytes::{Regex, RegexBuilder};
 
-use super::ignore::{Ignore, glob_to_regex, load_ignore};
+use crate::ignore::{Ignore, glob_to_regex, load_ignore};
 #[cfg(unix)]
-use super::unixhome;
+use crate::unixhome;
 
 #[derive(Clone, Default)]
 struct GitConfig {
