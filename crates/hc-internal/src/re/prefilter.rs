@@ -5,6 +5,8 @@ use super::hir::{Class, Hir};
 const MAX_LITERALS: usize = 64;
 const MAX_LENGTH: usize = 16;
 const MAX_CLASS: u32 = 16;
+const MAX_SET: usize = 4;
+const MIN_SET_LENGTH: usize = 3;
 
 #[derive(Clone, Debug)]
 pub(crate) enum Prefilter {
@@ -13,6 +15,7 @@ pub(crate) enum Prefilter {
     Byte2(u8, u8),
     Byte3(u8, u8, u8),
     Multi(Box<Multi>),
+    Set(Box<[Finder<'static>]>),
     Rare {
         bytes: [u8; 3],
         count: usize,
@@ -21,11 +24,37 @@ pub(crate) enum Prefilter {
     },
 }
 
+/// What a [`Prefilter::Set`] learned during one search: for each literal,
+/// the position its last scan started from and the first occurrence it
+/// found there. The occurrence stays the first one at or after any later
+/// position up to it, so a search that moves forward scans each literal
+/// about once. A memo belongs to one haystack and is reset before every
+/// search call.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Memo(Vec<(usize, Option<usize>)>);
+
+impl Memo {
+    pub(crate) fn reset(&mut self) {
+        self.0.fill((usize::MAX, None));
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Multi {
     tables: [[u64; 256]; 3],
     lits: Vec<Vec<u8>>,
+    heads: Vec<(u64, u64)>,
     width: usize,
+}
+
+fn head(lit: &[u8]) -> (u64, u64) {
+    let mut value = [0u8; 8];
+    let mut mask = [0u8; 8];
+    for (k, &byte) in lit.iter().take(8).enumerate() {
+        value[k] = byte;
+        mask[k] = 0xff;
+    }
+    (u64::from_le_bytes(value), u64::from_le_bytes(mask))
 }
 
 impl Multi {
@@ -43,23 +72,43 @@ impl Multi {
                 }
             }
         }
+        let heads = lits.iter().map(|lit| head(lit)).collect();
         Multi {
             tables,
             lits,
+            heads,
             width,
         }
     }
 
     #[inline]
-    fn verify(&self, mut bits: u64, rest: &[u8]) -> bool {
+    fn hit(&self, mut bits: u64, rest: &[u8]) -> Option<usize> {
+        if let Some(word) = rest.first_chunk::<8>() {
+            let word = u64::from_le_bytes(*word);
+            while bits != 0 {
+                let i = bits.trailing_zeros() as usize;
+                let (value, mask) = self.heads[i];
+                let lit = &self.lits[i];
+                if word & mask == value && (lit.len() <= 8 || rest.starts_with(lit)) {
+                    return Some(i);
+                }
+                bits &= bits - 1;
+            }
+            return None;
+        }
         while bits != 0 {
             let i = bits.trailing_zeros() as usize;
             if rest.starts_with(&self.lits[i]) {
-                return true;
+                return Some(i);
             }
             bits &= bits - 1;
         }
-        false
+        None
+    }
+
+    #[inline]
+    fn verify(&self, bits: u64, rest: &[u8]) -> bool {
+        self.hit(bits, rest).is_some()
     }
 
     #[inline]
@@ -72,15 +121,8 @@ impl Multi {
     }
 
     fn matched_len(&self, rest: &[u8]) -> usize {
-        let mut bits = self.candidates(rest);
-        while bits != 0 {
-            let lit = &self.lits[bits.trailing_zeros() as usize];
-            if rest.starts_with(lit) {
-                return lit.len();
-            }
-            bits &= bits - 1;
-        }
-        0
+        self.hit(self.candidates(rest), rest)
+            .map_or(0, |i| self.lits[i].len())
     }
 
     #[inline]
@@ -134,10 +176,42 @@ impl Multi {
     }
 }
 
+fn find_set(finders: &[Finder<'static>], hay: &[u8], at: usize, memo: &mut Memo) -> Option<usize> {
+    let mut best: Option<usize> = None;
+    for (finder, slot) in finders.iter().zip(&mut memo.0) {
+        let (from, found) = *slot;
+        let next = if from <= at && found.is_none_or(|p| p >= at) {
+            found
+        } else {
+            let next = finder.find(&hay[at..]).map(|p| p + at);
+            *slot = (at, next);
+            next
+        };
+        if let Some(p) = next
+            && best.is_none_or(|b| p < b)
+        {
+            best = Some(p);
+        }
+    }
+    best
+}
+
 impl Prefilter {
+    pub(crate) fn memo(&self) -> Memo {
+        match self {
+            Prefilter::Set(finders) => Memo(vec![(usize::MAX, None); finders.len()]),
+            _ => Memo::default(),
+        }
+    }
+
     pub(crate) fn matched_len(&self, hay: &[u8], start: usize) -> usize {
         match self {
             Prefilter::Substring(f) => f.needle().len(),
+            Prefilter::Set(finders) => finders
+                .iter()
+                .map(Finder::needle)
+                .find(|needle| hay[start..].starts_with(needle))
+                .map_or(0, <[u8]>::len),
             Prefilter::Byte1(_) | Prefilter::Byte2(..) | Prefilter::Byte3(..) => 1,
             Prefilter::Multi(multi) | Prefilter::Rare { multi, .. } => {
                 multi.matched_len(&hay[start..])
@@ -146,10 +220,11 @@ impl Prefilter {
     }
 
     #[inline]
-    pub(crate) fn find(&self, hay: &[u8], at: usize) -> Option<usize> {
+    pub(crate) fn find(&self, hay: &[u8], at: usize, memo: &mut Memo) -> Option<usize> {
         let rest = hay.get(at..)?;
         let found = match self {
             Prefilter::Substring(f) => f.find(rest),
+            Prefilter::Set(finders) => return find_set(finders, hay, at, memo),
             Prefilter::Byte1(a) => memchr::memchr(*a, rest),
             Prefilter::Byte2(a, b) => memchr::memchr2(*a, *b, rest),
             Prefilter::Byte3(a, b, c) => memchr::memchr3(*a, *b, *c, rest),
@@ -343,7 +418,6 @@ pub(crate) fn build(hir: &Hir) -> Option<Prefilter> {
             best = Some((score, offset, bytes));
         }
     }
-    let multi = Box::new(Multi::new(lits));
     match best {
         Some((score, offset, bytes)) if score <= RARE => Some(Prefilter::Rare {
             bytes: [
@@ -353,9 +427,14 @@ pub(crate) fn build(hir: &Hir) -> Option<Prefilter> {
             ],
             count: bytes.len(),
             offset,
-            multi,
+            multi: Box::new(Multi::new(lits)),
         }),
-        _ => Some(Prefilter::Multi(multi)),
+        _ if lits.len() <= MAX_SET && shortest >= MIN_SET_LENGTH => Some(Prefilter::Set(
+            lits.iter()
+                .map(|lit| Finder::new(lit).into_owned())
+                .collect(),
+        )),
+        _ => Some(Prefilter::Multi(Box::new(Multi::new(lits)))),
     }
 }
 
