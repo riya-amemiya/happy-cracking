@@ -1,4 +1,4 @@
-use happy_cracking::crypto::strtools;
+use hc_analysis::strtools;
 
 #[test]
 fn test_reverse_basic() {

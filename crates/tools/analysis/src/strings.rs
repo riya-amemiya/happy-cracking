@@ -145,7 +145,8 @@ fn invalid_strings_hex<T>(hex_str: &str) -> Result<T> {
 
 pub fn decode_strings_hex_with_limit(hex_str: &str, max_bytes: usize) -> Result<Vec<u8>> {
     let hex_str = bounded_strings_hex(hex_str, max_bytes)?;
-    super::hex::decode_hex_with_limit(hex_str, max_bytes).or_else(|_| invalid_strings_hex(hex_str))
+    hc_encoding::hex::decode_hex_with_limit(hex_str, max_bytes)
+        .or_else(|_| invalid_strings_hex(hex_str))
 }
 
 pub fn extract_ascii_from_hex(hex_str: &str, min_len: usize) -> Result<Vec<String>> {

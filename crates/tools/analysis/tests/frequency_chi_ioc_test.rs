@@ -1,4 +1,4 @@
-use happy_cracking::crypto::frequency;
+use hc_analysis::frequency;
 
 #[test]
 fn chi_squared_english_text() {

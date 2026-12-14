@@ -1,7 +1,7 @@
 use anyhow::Result;
 use clap::Subcommand;
 
-use super::frequency;
+use crate::frequency;
 
 #[derive(Subcommand)]
 pub enum CipheridAction {

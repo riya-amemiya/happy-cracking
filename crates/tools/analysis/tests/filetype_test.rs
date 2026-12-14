@@ -1,4 +1,4 @@
-use happy_cracking::crypto::filetype;
+use hc_analysis::filetype;
 use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};

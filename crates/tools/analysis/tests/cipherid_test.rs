@@ -1,4 +1,4 @@
-use happy_cracking::crypto::cipherid;
+use hc_analysis::cipherid;
 
 fn confidence_of(candidates: &[cipherid::Candidate], needle: &str) -> Option<f64> {
     candidates
