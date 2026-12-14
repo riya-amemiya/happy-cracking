@@ -6,6 +6,7 @@ members = [
     "crates/hc-tls-provider",
     "crates/hfd",
     "crates/hrg",
+    "crates/search/walker",
 ]
 
 [workspace.package]
@@ -19,6 +20,7 @@ hc-encoding = { path = "crates/crypto/encoding", version = "=1.6.0" }
 hc-internal = { path = "crates/hc-internal", version = "=1.6.0" }
 hc-math = { path = "crates/crypto/math", version = "=1.6.0" }
 hc-tls-provider = { path = "crates/hc-tls-provider", version = "=1.6.0" }
+hc-walker = { path = "crates/search/walker", version = "=1.6.0" }
 aes = "0.9.4"
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }

@@ -517,11 +517,11 @@ dependencies = [
 name = "hc-internal"
 version = "1.6.0"
 dependencies = [
+ "hc-walker",
  "memchr",
  "memmap2",
  "rayon",
  "regex",
- "rustix",
  "serde",
  "serde_json",
  "unicode-normalization",
@@ -548,6 +548,15 @@ dependencies = [
  "rand",
  "rustls",
  "sha2",
+]
+
+[[package]]
+name = "hc-walker"
+version = "1.6.0"
+dependencies = [
+ "memchr",
+ "regex",
+ "rustix",
 ]
 
 [[package]]
