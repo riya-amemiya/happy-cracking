@@ -1,4 +1,4 @@
-use happy_cracking::crypto::base85;
+use hc_encoding::base85;
 
 #[test]
 fn encode_empty_string() {

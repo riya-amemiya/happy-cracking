@@ -1,4 +1,4 @@
-use happy_cracking::crypto::quotedprintable as qp;
+use hc_encoding::quotedprintable as qp;
 
 fn hex_digit(c: u8) -> Option<u8> {
     match c {

@@ -1,4 +1,4 @@
-use happy_cracking::crypto::baudot;
+use hc_encoding::baudot;
 
 #[test]
 fn test_encode_basic() {

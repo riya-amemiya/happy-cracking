@@ -1,4 +1,4 @@
-use happy_cracking::crypto::phone;
+use hc_encoding::phone;
 
 #[test]
 fn test_encode_basic() {

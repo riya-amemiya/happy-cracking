@@ -1,4 +1,4 @@
-use happy_cracking::crypto::hex;
+use hc_encoding::hex;
 
 #[test]
 fn encode_empty_string() {

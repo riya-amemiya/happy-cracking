@@ -1,4 +1,4 @@
-use happy_cracking::crypto::a1z26::{self, A1z26Action, MAX_A1Z26_DIGITS};
+use hc_encoding::a1z26::{self, A1z26Action, MAX_A1Z26_DIGITS};
 
 #[test]
 fn encode_empty_string() {

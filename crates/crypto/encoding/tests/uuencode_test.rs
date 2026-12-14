@@ -1,4 +1,4 @@
-use happy_cracking::crypto::uuencode;
+use hc_encoding::uuencode;
 
 #[test]
 fn encode_known_vector_cat() {
