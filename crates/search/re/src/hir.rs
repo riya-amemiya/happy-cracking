@@ -35,18 +35,22 @@ impl Look {
     }
 
     pub(crate) fn holds(self, prev: Kind, next: Kind) -> bool {
-        let wp = prev == Kind::Word;
-        let wn = next == Kind::Word;
+        let wp = prev.has(Kind::WORD);
+        let wn = next.has(Kind::WORD);
         match self {
-            Look::Start => prev == Kind::Edge,
-            Look::End => next == Kind::Edge,
-            Look::StartLf => matches!(prev, Kind::Edge | Kind::Lf),
-            Look::EndLf => matches!(next, Kind::Edge | Kind::Lf),
+            Look::Start => prev == Kind::EDGE,
+            Look::End => next == Kind::EDGE,
+            Look::StartLf => prev == Kind::EDGE || prev.has(Kind::TERM),
+            Look::EndLf => next == Kind::EDGE || next.has(Kind::TERM),
             Look::StartCrlf => {
-                matches!(prev, Kind::Edge | Kind::Lf) || (prev == Kind::Cr && next != Kind::Lf)
+                prev == Kind::EDGE
+                    || prev.has(Kind::LF)
+                    || (prev.has(Kind::CR) && !next.has(Kind::LF))
             }
             Look::EndCrlf => {
-                matches!(next, Kind::Edge | Kind::Cr) || (next == Kind::Lf && prev != Kind::Cr)
+                next == Kind::EDGE
+                    || next.has(Kind::CR)
+                    || (next.has(Kind::LF) && !prev.has(Kind::CR))
             }
             Look::Word { .. } => wp != wn,
             Look::NotWord { .. } => wp == wn,
@@ -58,23 +62,67 @@ impl Look {
     }
 }
 
+/// What an assertion sees on one side of a position: the edge of the
+/// haystack, or the set of properties of the byte there. A byte can have
+/// several, such as `\n` when it is also the line terminator.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum Kind {
-    Edge,
-    Lf,
-    Cr,
-    Word,
-    Other,
-}
+pub(crate) struct Kind(u8);
 
 impl Kind {
-    pub(crate) fn of(byte: u8) -> Kind {
-        match byte {
-            b'\n' => Kind::Lf,
-            b'\r' => Kind::Cr,
-            b if b.is_ascii_alphanumeric() || b == b'_' => Kind::Word,
-            _ => Kind::Other,
+    pub(crate) const OTHER: Kind = Kind(0);
+    pub(crate) const EDGE: Kind = Kind(1);
+    pub(crate) const WORD: u8 = 1 << 1;
+    pub(crate) const LF: u8 = 1 << 2;
+    pub(crate) const CR: u8 = 1 << 3;
+    pub(crate) const TERM: u8 = 1 << 4;
+    pub(crate) const COUNT: usize = 1 << 5;
+
+    /// The properties of each byte that hold whatever byte ends a line.
+    const FIXED: [u8; 256] = {
+        let mut bits = [0; 256];
+        let mut at = 0;
+        while at < 256 {
+            let byte = at as u8;
+            if byte.is_ascii_alphanumeric() || byte == b'_' {
+                bits[at] |= Kind::WORD;
+            }
+            if byte == b'\n' {
+                bits[at] |= Kind::LF;
+            }
+            if byte == b'\r' {
+                bits[at] |= Kind::CR;
+            }
+            at += 1;
         }
+        bits
+    };
+
+    /// The properties of `byte` when `term` ends a line for `(?m:^)`,
+    /// `(?m:$)`, and `.`.
+    pub(crate) fn of(byte: u8, term: u8) -> Kind {
+        let bits = Kind::FIXED[usize::from(byte)];
+        Kind(if byte == term {
+            bits | Kind::TERM
+        } else {
+            bits
+        })
+    }
+
+    pub(crate) fn has(self, bit: u8) -> bool {
+        self.0 & bit != 0
+    }
+
+    /// The context of every byte when `term` ends a line, without the
+    /// properties outside `keep`, so that bytes no assertion of the pattern
+    /// tells apart share one context.
+    pub(crate) fn table(term: u8, keep: u8) -> [Kind; 256] {
+        let mut kinds = Kind::FIXED.map(|bits| Kind(bits & keep));
+        kinds[usize::from(term)] = Kind(Kind::of(term, term).0 & keep);
+        kinds
+    }
+
+    pub(crate) fn index(self) -> usize {
+        usize::from(self.0)
     }
 }
 
