@@ -1,6 +1,6 @@
-use crate::crypto::hex as hc_hex;
 use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_encoding::hex as hc_hex;
 
 #[derive(Subcommand)]
 pub enum BitrotAction {

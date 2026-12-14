@@ -1,4 +1,4 @@
-use happy_cracking::crypto::aes_cipher;
+use hc_symmetric::aes_cipher;
 
 #[test]
 fn test_ecb_roundtrip() {

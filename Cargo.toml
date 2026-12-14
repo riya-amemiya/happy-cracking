@@ -4,6 +4,7 @@ members = [
     "crates/crypto/encoding",
     "crates/crypto/hash",
     "crates/crypto/math",
+    "crates/crypto/symmetric",
     "crates/hc-internal",
     "crates/hc-tls-provider",
     "crates/hfd",
@@ -39,6 +40,7 @@ hc-math = { path = "crates/crypto/math", version = "=1.6.0" }
 hc-net = { path = "crates/tools/net", version = "=1.6.0" }
 hc-pcre = { path = "crates/search/pcre", version = "=1.6.0" }
 hc-re = { path = "crates/search/re", version = "=1.6.0" }
+hc-symmetric = { path = "crates/crypto/symmetric", version = "=1.6.0" }
 hc-tls-provider = { path = "crates/hc-tls-provider", version = "=1.6.0" }
 hc-walker = { path = "crates/search/walker", version = "=1.6.0" }
 aes = "0.9.4"
@@ -85,12 +87,10 @@ name = "happy-cracking"
 path = "src/main.rs"
 
 [dependencies]
-aes.workspace = true
 anyhow = "1.0.105"
 base64 = "0.23.1"
 cipher = { version = "0.5.2", features = ["block-padding"] }
 clap = { version = "4.6.10", features = ["derive"] }
-des = "0.9.0"
 hex = "0.4.3"
 md-5 = "0.11.0"
 sha1 = "0.11.0"
@@ -102,6 +102,7 @@ hc-encoding.workspace = true
 hc-hash.workspace = true
 hc-math.workspace = true
 hc-net.workspace = true
+hc-symmetric.workspace = true
 serde_json = "1.0.157"
 rayon = "1.12.0"
 hc-crack.workspace = true

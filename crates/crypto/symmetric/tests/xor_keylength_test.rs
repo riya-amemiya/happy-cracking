@@ -1,4 +1,4 @@
-use happy_cracking::crypto::xor;
+use hc_symmetric::xor;
 
 #[test]
 fn detect_key_length_caps_excessive_max() {

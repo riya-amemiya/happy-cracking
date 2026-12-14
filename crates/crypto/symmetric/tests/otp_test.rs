@@ -1,4 +1,4 @@
-use happy_cracking::crypto::otp;
+use hc_symmetric::otp;
 
 #[test]
 fn test_encrypt_basic() {

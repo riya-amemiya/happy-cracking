@@ -83,7 +83,7 @@ pub fn hex_char_count(byte_len: usize) -> Result<usize> {
 
 pub fn encrypt(input: &str, hex_key: &str) -> Result<String> {
     let hex_key = bounded_otp_hex(hex_key, MAX_OTP_BYTES)?;
-    let mut key = super::hex::decode_hex_with_limit(hex_key, MAX_OTP_BYTES)
+    let mut key = hc_encoding::hex::decode_hex_with_limit(hex_key, MAX_OTP_BYTES)
         .or_else(|_| invalid_otp_hex(hex_key))?;
     let input_bytes = input.as_bytes();
     if key.len() < input_bytes.len() {
@@ -97,15 +97,15 @@ pub fn encrypt(input: &str, hex_key: &str) -> Result<String> {
     for (b, p) in used.iter_mut().zip(input_bytes) {
         *b ^= p;
     }
-    Ok(super::hex::encode_bytes(used))
+    Ok(hc_encoding::hex::encode_bytes(used))
 }
 
 pub fn decrypt(hex_input: &str, hex_key: &str) -> Result<String> {
     let hex_input = bounded_otp_hex(hex_input, MAX_OTP_BYTES)?;
     let hex_key = bounded_otp_hex(hex_key, MAX_OTP_BYTES)?;
-    let mut plain = super::hex::decode_hex_with_limit(hex_input, MAX_OTP_BYTES)
+    let mut plain = hc_encoding::hex::decode_hex_with_limit(hex_input, MAX_OTP_BYTES)
         .or_else(|_| invalid_otp_hex(hex_input))?;
-    let key = super::hex::decode_hex_with_limit(hex_key, MAX_OTP_BYTES)
+    let key = hc_encoding::hex::decode_hex_with_limit(hex_key, MAX_OTP_BYTES)
         .or_else(|_| invalid_otp_hex(hex_key))?;
     if key.len() < plain.len() {
         anyhow::bail!(

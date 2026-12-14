@@ -54,27 +54,34 @@ fn invalid_padding_hex<T>(hex_str: &str) -> Result<T> {
 
 pub fn decode_padding_hex_with_limit(hex_str: &str, max_bytes: usize) -> Result<Vec<u8>> {
     let hex_str = bounded_padding_hex(hex_str, max_bytes)?;
-    super::hex::decode_hex_with_limit(hex_str, max_bytes).or_else(|_| invalid_padding_hex(hex_str))
+    hc_encoding::hex::decode_hex_with_limit(hex_str, max_bytes)
+        .or_else(|_| invalid_padding_hex(hex_str))
 }
 
 pub fn pkcs7_pad_hex(input: &str, block_size: usize) -> Result<String> {
     let data = decode_padding_hex_with_limit(input, MAX_PADDING_BYTES)?;
-    Ok(super::hex::encode_bytes(&pkcs7_pad(&data, block_size)?))
+    Ok(hc_encoding::hex::encode_bytes(&pkcs7_pad(
+        &data, block_size,
+    )?))
 }
 
 pub fn pkcs7_unpad_hex(input: &str, block_size: usize) -> Result<String> {
     let data = decode_padding_hex_with_limit(input, MAX_PADDING_BYTES)?;
-    Ok(super::hex::encode_bytes(&pkcs7_unpad(&data, block_size)?))
+    Ok(hc_encoding::hex::encode_bytes(&pkcs7_unpad(
+        &data, block_size,
+    )?))
 }
 
 pub fn zero_pad_hex(input: &str, block_size: usize) -> Result<String> {
     let data = decode_padding_hex_with_limit(input, MAX_PADDING_BYTES)?;
-    Ok(super::hex::encode_bytes(&zero_pad(&data, block_size)?))
+    Ok(hc_encoding::hex::encode_bytes(&zero_pad(
+        &data, block_size,
+    )?))
 }
 
 pub fn zero_unpad_hex(input: &str) -> Result<String> {
     let data = decode_padding_hex_with_limit(input, MAX_PADDING_BYTES)?;
-    Ok(super::hex::encode_bytes(&zero_unpad(&data)))
+    Ok(hc_encoding::hex::encode_bytes(&zero_unpad(&data)))
 }
 
 pub fn run(action: PaddingAction) -> Result<()> {
