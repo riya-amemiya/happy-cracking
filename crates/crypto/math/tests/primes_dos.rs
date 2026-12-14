@@ -1,4 +1,4 @@
-use happy_cracking::crypto::primes;
+use hc_math::primes;
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;

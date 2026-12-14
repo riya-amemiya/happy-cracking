@@ -1,4 +1,4 @@
-use happy_cracking::crypto::mathtools;
+use hc_math::mathtools;
 
 #[test]
 fn test_gcd_basic() {

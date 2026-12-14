@@ -1,7 +1,7 @@
 use num_bigint::BigUint;
 use num_traits::One;
 
-use happy_cracking::crypto::rsa;
+use hc_math::rsa;
 
 #[test]
 fn auto_small_e_recovers_message() {
