@@ -8,6 +8,7 @@ members = [
     "crates/hfd",
     "crates/hrg",
     "crates/tools/crack",
+    "crates/tools/net",
 ]
 
 [workspace.package]
@@ -22,6 +23,7 @@ hc-encoding = { path = "crates/crypto/encoding", version = "=1.6.0" }
 hc-hash = { path = "crates/crypto/hash", version = "=1.6.0" }
 hc-internal = { path = "crates/hc-internal", version = "=1.6.0" }
 hc-math = { path = "crates/crypto/math", version = "=1.6.0" }
+hc-net = { path = "crates/tools/net", version = "=1.6.0" }
 hc-tls-provider = { path = "crates/hc-tls-provider", version = "=1.6.0" }
 aes = "0.9.4"
 anyhow = "1.0.105"
@@ -79,17 +81,10 @@ sha1 = "0.11.0"
 sha2.workspace = true
 num-bigint.workspace = true
 num-traits = "0.2.19"
-hdrhistogram = { version = "7.6.0", default-features = false }
-httparse = "1.10.1"
 hc-encoding.workspace = true
 hc-hash.workspace = true
-hc-tls-provider.workspace = true
 hc-math.workspace = true
-rustls.workspace = true
-webpki-roots = "1.0.12"
-socket2 = { version = "0.6.7", features = ["all"] }
-url = "2.5.9"
-serde = { version = "1.0.230", features = ["derive"] }
+hc-net.workspace = true
 serde_json = "1.0.157"
 rayon = "1.12.0"
 hc-crack.workspace = true

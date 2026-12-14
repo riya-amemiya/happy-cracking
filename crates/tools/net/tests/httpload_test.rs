@@ -1,4 +1,4 @@
-use happy_cracking::crypto::httpload::{self, LoadRequest, OutputFormat};
+use hc_net::httpload::{self, LoadRequest, OutputFormat};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::Arc;
