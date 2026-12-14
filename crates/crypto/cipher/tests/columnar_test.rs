@@ -1,4 +1,4 @@
-use happy_cracking::crypto::columnar;
+use hc_cipher::columnar;
 
 #[test]
 fn test_encrypt_basic() {

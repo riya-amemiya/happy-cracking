@@ -1,4 +1,4 @@
-use happy_cracking::crypto::gronsfeld;
+use hc_cipher::gronsfeld;
 
 #[test]
 fn test_encrypt_basic() {

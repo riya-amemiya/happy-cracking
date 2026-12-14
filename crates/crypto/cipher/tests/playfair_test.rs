@@ -1,4 +1,4 @@
-use happy_cracking::crypto::playfair;
+use hc_cipher::playfair;
 
 #[test]
 fn test_encrypt_basic() {

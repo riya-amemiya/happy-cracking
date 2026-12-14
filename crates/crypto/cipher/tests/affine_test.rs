@@ -1,4 +1,4 @@
-use happy_cracking::crypto::affine;
+use hc_cipher::affine;
 
 #[test]
 fn test_encrypt_basic() {

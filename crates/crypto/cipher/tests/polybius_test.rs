@@ -1,4 +1,4 @@
-use happy_cracking::crypto::polybius;
+use hc_cipher::polybius;
 
 #[test]
 fn test_encrypt_basic() {

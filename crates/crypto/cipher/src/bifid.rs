@@ -1,7 +1,7 @@
 use anyhow::Result;
 use clap::Subcommand;
 
-use super::polybius_utils::{build_polybius_square, build_reverse_lookup, find_in_square_fast};
+use crate::polybius_utils::{build_polybius_square, build_reverse_lookup, find_in_square_fast};
 
 #[derive(Subcommand)]
 pub enum BifidAction {

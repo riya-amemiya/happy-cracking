@@ -1,4 +1,4 @@
-use happy_cracking::crypto::foursquare;
+use hc_cipher::foursquare;
 
 #[test]
 fn test_encrypt_basic() {

@@ -1,4 +1,4 @@
-use happy_cracking::crypto::bifid;
+use hc_cipher::bifid;
 
 #[test]
 fn test_encrypt_basic() {
