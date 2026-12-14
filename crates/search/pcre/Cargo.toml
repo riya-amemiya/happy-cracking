@@ -1,0 +1,14 @@
+[package]
+edition.workspace = true
+name = "hc-pcre"
+version.workspace = true
+description = "PCRE2 compatible regular expression engine written for happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+memchr.workspace = true
+regex.workspace = true
+
+[lints]
+workspace = true

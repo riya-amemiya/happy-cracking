@@ -1,7 +1,7 @@
 use std::sync::OnceLock;
 
-use crate::pcre::charset::{CaseMode, CharSet};
-use crate::pcre::ucd::{self, PropKind};
+use hc_pcre::charset::{CaseMode, CharSet};
+use hc_pcre::ucd::{self, PropKind};
 
 pub(crate) const MAX: u32 = 0x10_ffff;
 

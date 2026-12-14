@@ -11,6 +11,8 @@ members = [
     "crates/search/fs",
     "crates/search/gnu",
     "crates/search/grep",
+    "crates/search/pcre",
+    "crates/search/re",
     "crates/search/walker",
     "crates/tools/crack",
     "crates/tools/net",
@@ -33,6 +35,8 @@ hc-hash = { path = "crates/crypto/hash", version = "=1.6.0" }
 hc-internal = { path = "crates/hc-internal", version = "=1.6.0" }
 hc-math = { path = "crates/crypto/math", version = "=1.6.0" }
 hc-net = { path = "crates/tools/net", version = "=1.6.0" }
+hc-pcre = { path = "crates/search/pcre", version = "=1.6.0" }
+hc-re = { path = "crates/search/re", version = "=1.6.0" }
 hc-tls-provider = { path = "crates/hc-tls-provider", version = "=1.6.0" }
 hc-walker = { path = "crates/search/walker", version = "=1.6.0" }
 aes = "0.9.4"
