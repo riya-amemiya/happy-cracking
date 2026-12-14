@@ -1,4 +1,4 @@
-use happy_cracking::crypto::hmac;
+use hc_hash::hmac;
 
 // RFC 2104 test vector
 #[test]

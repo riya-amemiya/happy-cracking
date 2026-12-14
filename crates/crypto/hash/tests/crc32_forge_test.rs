@@ -1,4 +1,4 @@
-use happy_cracking::crypto::crc32_forge::{self, MAX_CRC32_TARGET_HEX_LEN};
+use hc_hash::crc32_forge::{self, MAX_CRC32_TARGET_HEX_LEN};
 
 #[test]
 fn test_crc32_compute_known_values() {

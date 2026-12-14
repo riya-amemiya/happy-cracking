@@ -1,4 +1,4 @@
-use happy_cracking::crypto::hash;
+use hc_hash::hash;
 
 #[test]
 fn test_md5() {

@@ -1,4 +1,4 @@
-use happy_cracking::crypto::hash_ext;
+use hc_hash::hash_ext;
 use sha2::{Digest, Sha256};
 
 // Verifies the hash length extension attack by computing the expected result

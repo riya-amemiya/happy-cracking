@@ -1,4 +1,4 @@
-use happy_cracking::crypto::jwt::{
+use hc_hash::jwt::{
     MAX_JWT_LEN, crack_hmac_secret, crack_hmac_secret_list, decode, forge_alg_confusion,
     forge_none, read_jwt_bytes_with_limit, verify_hs,
 };

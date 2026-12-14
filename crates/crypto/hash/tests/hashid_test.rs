@@ -1,4 +1,4 @@
-use happy_cracking::crypto::hashid::{self, HashIdAction, MAX_HASHID_LEN};
+use hc_hash::hashid::{self, HashIdAction, MAX_HASHID_LEN};
 
 #[test]
 fn test_identify_md5() {

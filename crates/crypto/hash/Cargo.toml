@@ -1,0 +1,21 @@
+[package]
+edition.workspace = true
+name = "hc-hash"
+version.workspace = true
+description = "CRC32 and its forgery, MD5, SHA-1, SHA-2, HMAC, hash length extension, hash identification, and JWT analysis and attacks written for happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+base64 = "0.23.1"
+clap.workspace = true
+hex = "0.4.3"
+md-5 = "0.11.0"
+rayon.workspace = true
+serde_json.workspace = true
+sha1 = "0.11.0"
+sha2.workspace = true
+
+[lints]
+workspace = true

@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 use anyhow::{Context, Result};
 use clap::Subcommand;
 
-use super::crc32;
+use crate::crc32;
 
 #[derive(Subcommand)]
 pub enum Crc32ForgeAction {
