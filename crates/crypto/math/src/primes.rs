@@ -5,7 +5,7 @@ use num_bigint::BigUint;
 use num_integer::Integer;
 use num_traits::{One, ToPrimitive};
 
-use crate::crypto::mathtools::{Montgomery, Montgomery64};
+use crate::mathtools::{Montgomery, Montgomery64};
 
 #[derive(Subcommand)]
 pub enum PrimesAction {

@@ -5,7 +5,7 @@ use num_integer::Integer;
 use num_traits::{One, ToPrimitive, Zero};
 use std::collections::HashMap;
 
-use crate::crypto::primes;
+use crate::primes;
 
 // Safety limit for BSGS algorithm (approx 4 million entries in hash map).
 // Prevents OOM when users provide large prime orders.

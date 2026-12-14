@@ -1,4 +1,4 @@
-use happy_cracking::crypto::dh;
+use hc_math::dh;
 use num_bigint::BigUint;
 
 #[test]

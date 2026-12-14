@@ -1,4 +1,4 @@
-use happy_cracking::crypto::primes;
+use hc_math::primes;
 
 #[test]
 fn test_factorize_prime() {

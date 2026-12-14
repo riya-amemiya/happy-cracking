@@ -208,7 +208,7 @@ pub fn run(action: RsaAction) -> Result<()> {
         RsaAction::PollardRho { n } => {
             let n = parse_rsa_int(&n, "n")?;
             check_max_bits(&n, "Modulus n")?;
-            let (p, q) = crate::crypto::primes::pollard_rho_biguint(&n)?;
+            let (p, q) = crate::primes::pollard_rho_biguint(&n)?;
             println!("p = {p}");
             println!("q = {q}");
         }
@@ -318,7 +318,7 @@ pub fn auto_attack(
         return finish_with_factors("pollard-p1", n, e, c, p, q);
     }
 
-    if let Ok((p, q)) = crate::crypto::primes::pollard_rho_biguint(n) {
+    if let Ok((p, q)) = crate::primes::pollard_rho_biguint(n) {
         return finish_with_factors("pollard-rho", n, e, c, p, q);
     }
 

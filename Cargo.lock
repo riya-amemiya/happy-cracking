@@ -472,6 +472,7 @@ dependencies = [
  "clap",
  "des",
  "hc-encoding",
+ "hc-math",
  "hc-tls-provider",
  "hdrhistogram",
  "hex",
@@ -479,7 +480,6 @@ dependencies = [
  "md-5",
  "md4",
  "num-bigint",
- "num-integer",
  "num-traits",
  "rand",
  "rayon",
@@ -525,6 +525,18 @@ dependencies = [
  "serde",
  "serde_json",
  "unicode-normalization",
+]
+
+[[package]]
+name = "hc-math"
+version = "1.6.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "hex",
+ "num-bigint",
+ "num-integer",
+ "num-traits",
 ]
 
 [[package]]

@@ -1,4 +1,4 @@
-use happy_cracking::crypto::ec::{self, EcAction};
+use hc_math::ec::{self, EcAction};
 use num_bigint::{BigInt, BigUint};
 use num_traits::ToPrimitive;
 use std::str::FromStr;
@@ -21,7 +21,7 @@ fn test_factor_large_composite_dos_protection() {
     assert!(n.to_u128().is_none(), "n should be larger than u128");
 
     // If it used trial division, it would take ~10^12 iterations (hours/days).
-    let factors = happy_cracking::crypto::primes::factorize_biguint(n.clone());
+    let factors = hc_math::primes::factorize_biguint(n.clone());
 
     assert_eq!(factors.len(), 2);
     assert_eq!(factors[0].0, p);
