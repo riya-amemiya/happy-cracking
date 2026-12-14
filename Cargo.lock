@@ -475,22 +475,15 @@ dependencies = [
  "hc-encoding",
  "hc-hash",
  "hc-math",
- "hc-tls-provider",
- "hdrhistogram",
+ "hc-net",
  "hex",
- "httparse",
  "md-5",
  "num-bigint",
  "num-traits",
  "rayon",
- "rustls",
- "serde",
  "serde_json",
  "sha1",
  "sha2",
- "socket2",
- "url",
- "webpki-roots",
  "zip",
 ]
 
@@ -568,6 +561,24 @@ dependencies = [
  "num-bigint",
  "num-integer",
  "num-traits",
+]
+
+[[package]]
+name = "hc-net"
+version = "1.6.0"
+dependencies = [
+ "anyhow",
+ "base64",
+ "clap",
+ "hc-tls-provider",
+ "hdrhistogram",
+ "httparse",
+ "rustls",
+ "serde",
+ "serde_json",
+ "socket2",
+ "url",
+ "webpki-roots",
 ]
 
 [[package]]

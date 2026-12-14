@@ -1,0 +1,24 @@
+[package]
+edition.workspace = true
+name = "hc-net"
+version.workspace = true
+description = "Concurrent HTTP load generation and nmap output parsing and port scanning written for happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+base64 = "0.23.1"
+clap.workspace = true
+hc-tls-provider.workspace = true
+hdrhistogram = { version = "7.6.0", default-features = false }
+httparse = "1.10.1"
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+socket2 = { version = "0.6.7", features = ["all"] }
+url = "2.5.9"
+webpki-roots = "1.0.12"
+
+[lints]
+workspace = true
