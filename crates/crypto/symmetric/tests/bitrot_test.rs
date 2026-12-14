@@ -1,4 +1,4 @@
-use happy_cracking::crypto::bitrot;
+use hc_symmetric::bitrot;
 
 #[test]
 fn test_rotate_left_8_by_1() {

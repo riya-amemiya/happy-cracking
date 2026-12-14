@@ -1,6 +1,6 @@
-use crate::crypto::hex as hc_hex;
 use anyhow::Result;
 use clap::Subcommand;
+use hc_encoding::hex as hc_hex;
 use std::fmt::Write as _;
 
 #[derive(Subcommand)]

@@ -99,7 +99,8 @@ fn invalid_aes_hex<T>(hex_str: &str) -> Result<T> {
 
 pub fn decode_aes_hex_with_limit(hex_str: &str, max_bytes: usize) -> Result<Vec<u8>> {
     let hex_str = bounded_aes_hex(hex_str, max_bytes)?;
-    super::hex::decode_hex_with_limit(hex_str, max_bytes).or_else(|_| invalid_aes_hex(hex_str))
+    hc_encoding::hex::decode_hex_with_limit(hex_str, max_bytes)
+        .or_else(|_| invalid_aes_hex(hex_str))
 }
 
 fn require_aes_block_hex(hex_input: &str) -> Result<&str> {
@@ -132,12 +133,12 @@ fn crypt_aes_blocks(
     mut transform: impl FnMut([u8; AES_BLOCK_BYTES]) -> [u8; AES_BLOCK_BYTES],
 ) -> Result<String> {
     let hex_str = require_aes_block_hex(hex_input)?;
-    let mut bytes = super::hex::decode_hex_with_limit(hex_str, MAX_AES_BYTES)
+    let mut bytes = hc_encoding::hex::decode_hex_with_limit(hex_str, MAX_AES_BYTES)
         .or_else(|_| invalid_aes_hex(hex_str))?;
     for chunk in bytes.as_chunks_mut::<AES_BLOCK_BYTES>().0 {
         *chunk = transform(*chunk);
     }
-    Ok(super::hex::encode_bytes(&bytes))
+    Ok(hc_encoding::hex::encode_bytes(&bytes))
 }
 
 fn parse_key(hex_key: &str) -> Result<Array<u8, <Aes128 as KeySizeUser>::KeySize>> {

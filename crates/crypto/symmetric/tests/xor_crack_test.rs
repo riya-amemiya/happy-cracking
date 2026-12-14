@@ -1,4 +1,4 @@
-use happy_cracking::crypto::xor::{
+use hc_symmetric::xor::{
     self, XorAction, best_single_byte_key, crack_repeating_key, crib_drag, crib_drag_with_limit,
     english_score, xor_bytes,
 };

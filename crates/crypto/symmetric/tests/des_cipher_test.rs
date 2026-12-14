@@ -1,4 +1,4 @@
-use happy_cracking::crypto::des_cipher;
+use hc_symmetric::des_cipher;
 
 #[test]
 fn test_des_roundtrip() {

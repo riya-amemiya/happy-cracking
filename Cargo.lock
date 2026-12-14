@@ -465,18 +465,17 @@ dependencies = [
 name = "happy-cracking"
 version = "1.6.0"
 dependencies = [
- "aes",
  "anyhow",
  "base64",
  "cipher",
  "clap",
- "des",
  "hc-cipher",
  "hc-crack",
  "hc-encoding",
  "hc-hash",
  "hc-math",
  "hc-net",
+ "hc-symmetric",
  "hex",
  "md-5",
  "num-bigint",
@@ -639,6 +638,18 @@ dependencies = [
  "hc-pcre",
  "memchr",
  "regex",
+]
+
+[[package]]
+name = "hc-symmetric"
+version = "1.6.0"
+dependencies = [
+ "aes",
+ "anyhow",
+ "clap",
+ "des",
+ "hc-encoding",
+ "hex",
 ]
 
 [[package]]

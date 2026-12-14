@@ -1,4 +1,4 @@
-use happy_cracking::crypto::padding;
+use hc_symmetric::padding;
 
 #[test]
 fn test_pkcs7_pad_basic() {
