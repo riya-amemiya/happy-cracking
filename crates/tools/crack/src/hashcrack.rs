@@ -1,4 +1,4 @@
-use crate::crypto::wordgen;
+use crate::wordgen;
 use anyhow::{Context, Result};
 use clap::{Subcommand, ValueEnum};
 use md4::Md4;

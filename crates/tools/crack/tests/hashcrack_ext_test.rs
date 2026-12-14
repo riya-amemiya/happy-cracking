@@ -1,4 +1,4 @@
-use happy_cracking::crypto::hashcrack::{
+use hc_crack::hashcrack::{
     HashAlgo, MAX_BRUTE_LEN, MAX_RULE_CANDIDATE_LEN, MAX_RULE_LEN, MAX_RULES, apply_rule,
     builtin_rules, check_rule_len, check_rules_len, compute_hash, expand_mask, hybrid_attack,
     mask_attack, rule_attack,

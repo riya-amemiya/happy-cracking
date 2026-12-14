@@ -7,6 +7,7 @@ members = [
     "crates/hc-tls-provider",
     "crates/hfd",
     "crates/hrg",
+    "crates/tools/crack",
 ]
 
 [workspace.package]
@@ -16,6 +17,7 @@ license = "MIT"
 repository = "https://github.com/riya-amemiya/happy-cracking"
 
 [workspace.dependencies]
+hc-crack = { path = "crates/tools/crack", version = "=1.6.0" }
 hc-encoding = { path = "crates/crypto/encoding", version = "=1.6.0" }
 hc-hash = { path = "crates/crypto/hash", version = "=1.6.0" }
 hc-internal = { path = "crates/hc-internal", version = "=1.6.0" }
@@ -73,7 +75,6 @@ clap = { version = "4.6.10", features = ["derive"] }
 des = "0.9.0"
 hex = "0.4.3"
 md-5 = "0.11.0"
-md4 = "0.11.0"
 sha1 = "0.11.0"
 sha2.workspace = true
 num-bigint.workspace = true
@@ -91,11 +92,13 @@ url = "2.5.9"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 rayon = "1.12.0"
+hc-crack.workspace = true
+
+[dev-dependencies]
 zip = { version = "9.9.0", default-features = false, features = [
     "aes-crypto",
     "deflate",
 ] }
-rand.workspace = true
 
 [profile.release]
 lto = "fat"
