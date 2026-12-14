@@ -6,7 +6,10 @@
 //! that is a plain literal is searched with `memmem` alone. When every match
 //! starts with one of a few literals, a prefilter finds the next place where
 //! one of them starts and an anchored forward DFA runs from there, so the
-//! start of the match is known without a reverse scan. A pattern that is only
+//! start of the match is known without a reverse scan. Up to four literals of
+//! three bytes or more are each searched with `memmem`, and the search keeps
+//! the next place of each literal until it moves past it, so a search over a
+//! haystack scans each literal about once. A pattern that is only
 //! a set of literals, none of which starts another, returns the literal that
 //! the prefilter found. Otherwise the unanchored forward DFA finds where the
 //! match ends and the reverse DFA, run back from there, finds where it
@@ -251,6 +254,7 @@ struct Parts {
     rev: dfa::Cache,
     pike: pike::Cache,
     slots: Vec<Option<usize>>,
+    memo: prefilter::Memo,
 }
 
 /// The search state of one thread, boxed so that the pool and the
@@ -397,6 +401,10 @@ impl Inner {
             rev: self.rev.cache(&self.rnfa),
             pike: pike::Cache::new(&self.nfa),
             slots: vec![None; self.nfa.slots],
+            memo: self
+                .prefilter
+                .as_ref()
+                .map_or_else(prefilter::Memo::default, Prefilter::memo),
         }))
     }
 
@@ -451,13 +459,13 @@ impl Inner {
         at: usize,
     ) -> Option<(usize, usize)> {
         if self.exact {
-            let start = pf.find(hay, at)?;
+            let start = pf.find(hay, at, &mut cache.memo)?;
             return Some((start, start + pf.matched_len(hay, start)));
         }
         let mut budget = (hay.len() - at).saturating_mul(2).saturating_add(BUDGET);
         let mut from = at;
         loop {
-            let start = pf.find(hay, from)?;
+            let start = pf.find(hay, from, &mut cache.memo)?;
             match self
                 .afwd
                 .scan_fwd(&self.nfa, &mut cache.afwd, hay, start, false, NoSkip)
@@ -483,7 +491,9 @@ impl Inner {
         at: usize,
         earliest: bool,
     ) -> Result<Option<usize>, dfa::GaveUp> {
-        let Parts { fwd, split, .. } = &mut **cache;
+        let Parts {
+            fwd, split, memo, ..
+        } = &mut **cache;
         match (&self.prefilter, &self.split, split) {
             (Some(pf), _, _) => self.fwd.find_fwd(
                 &self.nfa,
@@ -491,7 +501,7 @@ impl Inner {
                 hay,
                 at,
                 earliest,
-                Jump(|i| Ok(pf.find(hay, i))),
+                Jump(|i| Ok(pf.find(hay, i, memo))),
             ),
             (None, Some(inner), Some(cache)) => self.fwd.find_fwd(
                 &self.nfa,
@@ -616,13 +626,16 @@ impl Regex {
     }
 
     fn guard(&self) -> Guard<'_> {
-        let cache = take_local(&self.inner).or_else(|| {
+        let mut cache = take_local(&self.inner).or_else(|| {
             self.inner
                 .pool
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .pop()
         });
+        if let Some(cache) = &mut cache {
+            cache.memo.reset();
+        }
         Guard {
             inner: &self.inner,
             cache,

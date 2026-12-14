@@ -451,3 +451,68 @@ fn random_literal_jumps_agree_with_the_regex_crate() {
         }
     }
 }
+
+#[test]
+fn random_literal_sets_agree_with_the_regex_crate() {
+    let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
+    let mut next = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n as u64) as usize
+    };
+    let alphabet = b"abc-";
+    for _ in 0..1500 {
+        let lits: Vec<String> = (0..2 + next(3))
+            .map(|_| {
+                (0..3 + next(4))
+                    .map(|_| char::from(alphabet[next(alphabet.len())]))
+                    .collect()
+            })
+            .collect();
+        let mut pattern = lits.join("|");
+        match next(4) {
+            0 => pattern = format!("(?:{pattern})x?"),
+            1 => pattern = format!("(?:{pattern})[ab]"),
+            _ => {}
+        }
+        let hays: Vec<Vec<u8>> = (0..3)
+            .map(|_| {
+                (0..next(300))
+                    .map(|_| alphabet[next(alphabet.len())])
+                    .collect()
+            })
+            .collect();
+        let hays: Vec<&[u8]> = hays.iter().map(Vec::as_slice).collect();
+        check(&pattern, &hays);
+        let ours = Regex::new(&pattern).unwrap();
+        let theirs = regex::bytes::Regex::new(&pattern).unwrap();
+        for hay in &hays {
+            for at in (0..=hay.len()).step_by(7) {
+                assert_eq!(
+                    ours.find_at(hay, at).map(|m| (m.start(), m.end())),
+                    theirs.find_at(hay, at).map(|m| (m.start(), m.end())),
+                    "find_at {pattern:?} {at} {hay:?}"
+                );
+                assert_eq!(
+                    ours.is_match_at(hay, at),
+                    theirs.is_match_at(hay, at),
+                    "is_match_at {pattern:?} {at} {hay:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn literal_sets_forget_the_previous_haystack_in_a_reused_buffer() {
+    let re = Regex::new("error|warning|failed").unwrap();
+    let mut buf = b"error .......... warning .......... failed ..........".to_vec();
+    assert_eq!(re.find(&buf).map(|m| (m.start(), m.end())), Some((0, 5)));
+    buf.copy_from_slice(b"........... failed ..... error ............ warning..");
+    assert_eq!(
+        re.find_at(&buf, 1).map(|m| (m.start(), m.end())),
+        Some((12, 18))
+    );
+    assert_eq!(spans_ours(&re, &buf), [(12, 18), (25, 30), (44, 51)]);
+}
