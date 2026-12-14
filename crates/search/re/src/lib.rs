@@ -30,6 +30,7 @@ mod nfa;
 mod parse;
 mod pike;
 mod prefilter;
+mod set;
 mod sparse;
 mod split;
 #[cfg(test)]
@@ -41,6 +42,7 @@ use std::cell::RefCell;
 use std::fmt;
 use std::ops::{Deref, DerefMut, Range};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::thread::LocalKey;
 
 use memchr::memmem::Finder;
 
@@ -48,6 +50,8 @@ use dfa::{Jump, NoSkip};
 use hir::{Hir, Look};
 use parse::{Flags, Options};
 use prefilter::Prefilter;
+
+pub use set::{RegexSet, RegexSetBuilder, SetMatches, SetMatchesIter};
 
 /// An error from building a [`Regex`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -321,14 +325,14 @@ impl fmt::Display for Regex {
     }
 }
 
-type Slot = Option<(Weak<Inner>, Option<Cache>)>;
+type Slot<T, C> = Option<(Weak<T>, Option<C>)>;
 
 thread_local! {
-    static LOCAL: RefCell<Slot> = const { RefCell::new(None) };
+    static LOCAL: RefCell<Slot<Inner, Cache>> = const { RefCell::new(None) };
 }
 
-fn take_local(inner: &Arc<Inner>) -> Option<Cache> {
-    LOCAL
+fn take_local<T, C>(local: &'static LocalKey<RefCell<Slot<T, C>>>, inner: &Arc<T>) -> Option<C> {
+    local
         .try_with(|slot| {
             let mut slot = slot.try_borrow_mut().ok()?;
             match &mut *slot {
@@ -340,9 +344,13 @@ fn take_local(inner: &Arc<Inner>) -> Option<Cache> {
         .flatten()
 }
 
-fn put_local(inner: &Arc<Inner>, cache: Cache) -> Option<Cache> {
+fn put_local<T, C>(
+    local: &'static LocalKey<RefCell<Slot<T, C>>>,
+    inner: &Arc<T>,
+    cache: C,
+) -> Option<C> {
     let mut cache = Some(cache);
-    let _ = LOCAL.try_with(|slot| {
+    let _ = local.try_with(|slot| {
         let Ok(mut slot) = slot.try_borrow_mut() else {
             return;
         };
@@ -375,7 +383,7 @@ impl Drop for Guard<'_> {
         if let Some(cache) = self
             .cache
             .take()
-            .and_then(|cache| put_local(self.inner, cache))
+            .and_then(|cache| put_local(&LOCAL, self.inner, cache))
         {
             self.inner
                 .pool
@@ -683,7 +691,7 @@ impl Regex {
     }
 
     fn guard(&self) -> Guard<'_> {
-        let mut cache = take_local(&self.inner).or_else(|| {
+        let mut cache = take_local(&LOCAL, &self.inner).or_else(|| {
             self.inner
                 .pool
                 .lock()
