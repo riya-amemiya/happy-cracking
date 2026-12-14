@@ -915,3 +915,99 @@ fn random_sets_agree_with_the_regex_crate() {
         check_set(&set, SET_DEFAULT, hays);
     }
 }
+
+#[test]
+fn a_thread_keeps_the_caches_of_several_regexes_without_the_shared_pool() {
+    let regexes: Vec<Regex> = ["a+", "b+", "c+", r"\w+"]
+        .iter()
+        .map(|p| Regex::new(p).unwrap())
+        .collect();
+    for _ in 0..3 {
+        for re in &regexes {
+            assert!(re.is_match(b"abc"));
+        }
+    }
+    for re in &regexes {
+        assert!(re.inner.pool.lock().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn a_thread_keeps_eight_caches_and_returns_the_others_to_the_shared_pool() {
+    std::thread::spawn(|| {
+        let regexes: Vec<Regex> = (1..=10)
+            .map(|n| Regex::new(&format!("a{{{n}}}")).unwrap())
+            .collect();
+        for _ in 0..3 {
+            for re in &regexes {
+                assert!(re.is_match(b"aaaaaaaaaa"));
+            }
+        }
+        for (at, re) in regexes.iter().enumerate() {
+            assert_eq!(
+                re.inner.pool.lock().unwrap().len(),
+                usize::from(at >= 8),
+                "regex {at}"
+            );
+        }
+    })
+    .join()
+    .unwrap();
+}
+
+#[test]
+fn the_slot_of_a_dropped_regex_goes_to_a_regex_that_had_none() {
+    std::thread::spawn(|| {
+        let mut regexes: Vec<Regex> = (1..=9)
+            .map(|n| Regex::new(&format!("a{{{n}}}")).unwrap())
+            .collect();
+        for re in &regexes {
+            assert!(re.is_match(b"aaaaaaaaa"));
+        }
+        let last = regexes.pop().unwrap();
+        assert_eq!(last.inner.pool.lock().unwrap().len(), 1);
+        drop(regexes.swap_remove(3));
+        assert!(last.is_match(b"aaaaaaaaa"));
+        assert!(last.inner.pool.lock().unwrap().is_empty());
+        for re in &regexes {
+            assert!(re.is_match(b"aaaaaaaaa"));
+            assert!(re.inner.pool.lock().unwrap().is_empty());
+        }
+    })
+    .join()
+    .unwrap();
+}
+
+#[test]
+fn ten_sets_searched_in_turn_on_one_thread_keep_their_answers() {
+    let patterns = [
+        r".\.rs$",
+        r"^src/",
+        r"\d+",
+        r"(?i)readme",
+        r"o$",
+        r"^logs/.*\.log$",
+    ];
+    let groups: Vec<[&str; 2]> = (0..10)
+        .map(|n| [patterns[n % 6], patterns[(n + 1) % 6]])
+        .collect();
+    let ours: Vec<RegexSet> = groups
+        .iter()
+        .map(|group| RegexSetBuilder::new(group).build().unwrap())
+        .collect();
+    let theirs: Vec<regex::bytes::RegexSet> = groups
+        .iter()
+        .map(|group| regex::bytes::RegexSet::new(group).unwrap())
+        .collect();
+    for _ in 0..3 {
+        for hay in PATHS {
+            for (o, t) in ours.iter().zip(&theirs) {
+                assert_eq!(
+                    o.matches(hay).iter().collect::<Vec<_>>(),
+                    t.matches(hay).iter().collect::<Vec<_>>()
+                );
+                assert_eq!(o.is_match(hay), t.is_match(hay));
+            }
+        }
+    }
+}

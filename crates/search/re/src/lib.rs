@@ -315,8 +315,9 @@ struct Inner {
 ///
 /// Clones share the compiled program and the pool of search caches, so a
 /// clone is cheap and every clone may search from its own thread. Each
-/// thread keeps the cache of one regex it searched with until that regex is
-/// dropped, so a thread that searches with one regex takes no lock.
+/// thread keeps the caches of up to eight regexes it searched with until
+/// those regexes are dropped, so a thread that searches with a few regexes
+/// in turn takes no lock.
 #[derive(Clone)]
 pub struct Regex {
     inner: Arc<Inner>,
@@ -334,43 +335,68 @@ impl fmt::Display for Regex {
     }
 }
 
-type Slot<T, C> = Option<(Weak<T>, Option<C>)>;
+const SLOTS: usize = 8;
 
-thread_local! {
-    static LOCAL: RefCell<Slot<Inner, Cache>> = const { RefCell::new(None) };
+/// The caches that one thread keeps, each with the regex or set that owns
+/// it.
+///
+/// `keys` holds the address of each owner, and zero for a slot that was never
+/// taken, so a search finds its slot without reading the slots of the other
+/// owners. The weak reference of a slot keeps the address of its owner from
+/// going to another regex or set while the slot holds it.
+struct Slots<T, C> {
+    keys: [usize; SLOTS],
+    held: [Option<(Weak<T>, Option<C>)>; SLOTS],
 }
 
-fn take_local<T, C>(local: &'static LocalKey<RefCell<Slot<T, C>>>, inner: &Arc<T>) -> Option<C> {
+impl<T, C> Slots<T, C> {
+    const EMPTY: Slots<T, C> = Slots {
+        keys: [0; SLOTS],
+        held: [const { None }; SLOTS],
+    };
+}
+
+thread_local! {
+    static LOCAL: RefCell<Slots<Inner, Cache>> = const { RefCell::new(Slots::EMPTY) };
+}
+
+fn take_local<T, C>(local: &'static LocalKey<RefCell<Slots<T, C>>>, inner: &Arc<T>) -> Option<C> {
     local
-        .try_with(|slot| {
-            let mut slot = slot.try_borrow_mut().ok()?;
-            match &mut *slot {
-                Some((owner, cache)) if owner.as_ptr() == Arc::as_ptr(inner) => cache.take(),
-                _ => None,
-            }
+        .try_with(|slots| {
+            let mut slots = slots.try_borrow_mut().ok()?;
+            let at = slots
+                .keys
+                .iter()
+                .position(|&key| key == Arc::as_ptr(inner).addr())?;
+            slots.held[at].as_mut()?.1.take()
         })
         .ok()
         .flatten()
 }
 
 fn put_local<T, C>(
-    local: &'static LocalKey<RefCell<Slot<T, C>>>,
+    local: &'static LocalKey<RefCell<Slots<T, C>>>,
     inner: &Arc<T>,
     cache: C,
 ) -> Option<C> {
     let mut cache = Some(cache);
-    let _ = local.try_with(|slot| {
-        let Ok(mut slot) = slot.try_borrow_mut() else {
+    let _ = local.try_with(|slots| {
+        let Ok(mut slots) = slots.try_borrow_mut() else {
             return;
         };
-        match &mut *slot {
-            Some((owner, held)) if owner.as_ptr() == Arc::as_ptr(inner) => {
-                if held.is_none() {
-                    *held = cache.take();
-                }
+        let key = Arc::as_ptr(inner).addr();
+        if let Some(at) = slots.keys.iter().position(|&taken| taken == key) {
+            if let Some((_, held)) = &mut slots.held[at]
+                && held.is_none()
+            {
+                *held = cache.take();
             }
-            Some((owner, _)) if owner.strong_count() > 0 => {}
-            _ => *slot = Some((Arc::downgrade(inner), cache.take())),
+        } else if let Some(at) = slots.held.iter().position(|slot| {
+            slot.as_ref()
+                .is_none_or(|(owner, _)| owner.strong_count() == 0)
+        }) {
+            slots.keys[at] = key;
+            slots.held[at] = Some((Arc::downgrade(inner), cache.take()));
         }
     });
     cache

@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use super::dfa::{self, Dfa, Marks};
 use super::hir::{Hir, Look};
 use super::nfa::{self, Nfa};
-use super::{Error, Regex, RegexBuilder, Slot, anchored_start, parse, put_local, take_local};
+use super::{Error, Regex, RegexBuilder, Slots, anchored_start, parse, put_local, take_local};
 
 /// Configures and builds a [`RegexSet`], with the options of
 /// `regex::bytes::RegexSetBuilder` that a caller here sets.
@@ -162,15 +162,16 @@ impl SetInner {
 }
 
 thread_local! {
-    static LOCAL: RefCell<Slot<SetInner, SetCache>> = const { RefCell::new(None) };
+    static LOCAL: RefCell<Slots<SetInner, SetCache>> = const { RefCell::new(Slots::EMPTY) };
 }
 
 /// A compiled set of patterns that searches byte slices.
 ///
 /// Clones share the compiled program and the pool of search caches, so a
 /// clone is cheap and every clone may search from its own thread. Each
-/// thread keeps the cache of one set it searched with until that set is
-/// dropped, so a thread that searches with one set takes no lock.
+/// thread keeps the caches of up to eight sets it searched with until those
+/// sets are dropped, so a thread that searches with a few sets in turn takes
+/// no lock.
 #[derive(Clone)]
 pub struct RegexSet {
     inner: Arc<SetInner>,

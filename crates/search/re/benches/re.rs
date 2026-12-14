@@ -1,7 +1,7 @@
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
-use hc_re::{Regex, RegexSetBuilder};
+use hc_re::{Regex, RegexBuilder, RegexSetBuilder};
 
 const RUNS: usize = 7;
 
@@ -268,6 +268,118 @@ fn sets() {
     }
 }
 
+fn turns() {
+    let paths = paths();
+    let patterns: Vec<&str> = SETS[0]
+        .patterns
+        .iter()
+        .chain(SETS[1].patterns)
+        .copied()
+        .collect();
+    println!();
+    println!(
+        "{:<8} {:>5} {:>9} {:>9} {:>9} {:>6}",
+        "in turn", "count", "matched", "ours", "regex", "ratio"
+    );
+    for count in [1, 2, 4, 8, 16] {
+        let ours: Vec<_> = patterns[..count]
+            .iter()
+            .map(|pattern| {
+                RegexBuilder::new(pattern)
+                    .unicode(false)
+                    .dot_matches_new_line(true)
+                    .build()
+                    .unwrap()
+            })
+            .collect();
+        let theirs: Vec<_> = patterns[..count]
+            .iter()
+            .map(|pattern| {
+                regex::bytes::RegexBuilder::new(pattern)
+                    .unicode(false)
+                    .dot_matches_new_line(true)
+                    .build()
+                    .unwrap()
+            })
+            .collect();
+        let (ours_time, ours_hits) = best(|| {
+            paths
+                .iter()
+                .map(|path| ours.iter().filter(|re| re.is_match(path)).count())
+                .sum::<usize>()
+        });
+        let (theirs_time, theirs_hits) = best(|| {
+            paths
+                .iter()
+                .map(|path| theirs.iter().filter(|re| re.is_match(path)).count())
+                .sum::<usize>()
+        });
+        assert_eq!(ours_hits, theirs_hits, "{count} regexes in turn");
+        println!(
+            "{:<8} {:>5} {:>9} {:>7.1}ns {:>7.1}ns {:>6.2}",
+            "regex",
+            count,
+            ours_hits,
+            nanos(paths.len() * count, ours_time),
+            nanos(paths.len() * count, theirs_time),
+            theirs_time.as_secs_f64() / ours_time.as_secs_f64(),
+        );
+    }
+    let ours: Vec<_> = SETS[0]
+        .patterns
+        .chunks(3)
+        .map(|rules| {
+            RegexSetBuilder::new(rules)
+                .unicode(false)
+                .dot_matches_new_line(true)
+                .build()
+                .unwrap()
+        })
+        .collect();
+    let theirs: Vec<_> = SETS[0]
+        .patterns
+        .chunks(3)
+        .map(|rules| {
+            regex::bytes::RegexSetBuilder::new(rules)
+                .unicode(false)
+                .dot_matches_new_line(true)
+                .build()
+                .unwrap()
+        })
+        .collect();
+    let (ours_time, ours_hits) = best(|| {
+        paths
+            .iter()
+            .map(|path| {
+                ours.iter()
+                    .map(|set| set.matches(path).iter().count())
+                    .sum::<usize>()
+            })
+            .sum::<usize>()
+    });
+    let (theirs_time, theirs_hits) = best(|| {
+        paths
+            .iter()
+            .map(|path| {
+                theirs
+                    .iter()
+                    .map(|set| set.matches(path).iter().count())
+                    .sum::<usize>()
+            })
+            .sum::<usize>()
+    });
+    assert_eq!(ours_hits, theirs_hits, "sets in turn");
+    println!(
+        "{:<8} {:>5} {:>9} {:>7.1}ns {:>7.1}ns {:>6.2}",
+        "set",
+        ours.len(),
+        ours_hits,
+        nanos(paths.len() * ours.len(), ours_time),
+        nanos(paths.len() * ours.len(), theirs_time),
+        theirs_time.as_secs_f64() / ours_time.as_secs_f64(),
+    );
+}
+
 fn main() {
     let hay = haystack();
     let patterns = [
@@ -309,4 +421,5 @@ fn main() {
         );
     }
     sets();
+    turns();
 }
