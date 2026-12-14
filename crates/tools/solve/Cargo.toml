@@ -1,0 +1,20 @@
+[package]
+edition.workspace = true
+name = "hc-solve"
+version.workspace = true
+description = "Automatic decoding, operation chaining, and aggressive cipher solving tools written for happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+hc-analysis.workspace = true
+hc-cipher.workspace = true
+hc-encoding.workspace = true
+
+[dev-dependencies]
+hex = "0.4.3"
+
+[lints]
+workspace = true
