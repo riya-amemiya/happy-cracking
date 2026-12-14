@@ -1,5 +1,6 @@
 use anyhow::Result;
 use clap::Subcommand;
+use std::fmt::Write as _;
 
 #[derive(Subcommand)]
 pub enum AffineAction {
@@ -45,6 +46,23 @@ pub fn run(action: AffineAction) -> Result<()> {
 }
 
 pub const MAX_BRUTEFORCE_BYTES: usize = 64 * 1024;
+
+#[must_use]
+pub fn display_affine_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            c if c.is_control() => {
+                let _ = write!(out, "U+{:04X}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
 
 pub fn check_bruteforce_input_len(input: &str, max_bytes: usize) -> Result<()> {
     let max_bytes = max_bytes.min(MAX_BRUTEFORCE_BYTES);
@@ -132,7 +150,7 @@ pub fn bruteforce(input: &str) {
         for b in 0..26 {
             decrypt_from(src, &mut buf, a_inv, b);
             if let Ok(result) = std::str::from_utf8(&buf) {
-                println!("a={a:2}, b={b:2}: {result}");
+                println!("a={a:2}, b={b:2}: {}", display_affine_text(result));
             }
         }
     }
