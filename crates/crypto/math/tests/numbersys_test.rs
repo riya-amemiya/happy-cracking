@@ -1,4 +1,4 @@
-use happy_cracking::crypto::numbersys;
+use hc_math::numbersys;
 
 #[test]
 fn decimal_to_hex() {

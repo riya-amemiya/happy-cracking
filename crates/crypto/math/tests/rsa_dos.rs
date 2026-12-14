@@ -1,4 +1,4 @@
-use happy_cracking::crypto::rsa;
+use hc_math::rsa;
 use num_bigint::BigUint;
 use num_traits::{One, Zero};
 
@@ -42,7 +42,7 @@ fn test_pollard_p1_zero_modulus_no_panic() {
 #[test]
 fn test_pollard_rho_factor_zero_modulus_no_panic() {
     let n = BigUint::zero();
-    let res = happy_cracking::crypto::primes::pollard_rho_biguint(&n);
+    let res = hc_math::primes::pollard_rho_biguint(&n);
     assert!(res.is_err());
 }
 

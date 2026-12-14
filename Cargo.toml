@@ -1,5 +1,11 @@
 [workspace]
-members = ["crates/hc-internal", "crates/hc-tls-provider", "crates/hfd", "crates/hrg"]
+members = [
+    "crates/crypto/math",
+    "crates/hc-internal",
+    "crates/hc-tls-provider",
+    "crates/hfd",
+    "crates/hrg",
+]
 
 [workspace.package]
 edition = "2024"
@@ -9,6 +15,7 @@ repository = "https://github.com/riya-amemiya/happy-cracking"
 
 [workspace.dependencies]
 hc-internal = { path = "crates/hc-internal", version = "=1.6.0" }
+hc-math = { path = "crates/crypto/math", version = "=1.6.0" }
 hc-tls-provider = { path = "crates/hc-tls-provider", version = "=1.6.0" }
 aes = "0.9.4"
 anyhow = "1.0.105"
@@ -66,13 +73,13 @@ md4 = "0.11.0"
 sha1 = "0.11.0"
 sha2.workspace = true
 num-bigint.workspace = true
-num-integer = "0.1.47"
 num-traits = "0.2.19"
 umt_rust = "0.8.0"
 urlencoding = "2.1.3"
 hdrhistogram = { version = "7.6.0", default-features = false }
 httparse = "1.10.1"
 hc-tls-provider.workspace = true
+hc-math.workspace = true
 rustls.workspace = true
 webpki-roots = "1.0.12"
 socket2 = { version = "0.6.7", features = ["all"] }

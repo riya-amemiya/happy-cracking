@@ -1,4 +1,4 @@
-use happy_cracking::crypto::rsa::big_modpow;
+use hc_math::rsa::big_modpow;
 use num_bigint::BigUint;
 use num_traits::Zero;
 

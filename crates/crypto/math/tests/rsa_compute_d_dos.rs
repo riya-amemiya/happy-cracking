@@ -1,4 +1,4 @@
-use happy_cracking::crypto::rsa::compute_d;
+use hc_math::rsa::compute_d;
 use num_bigint::BigUint;
 
 #[test]

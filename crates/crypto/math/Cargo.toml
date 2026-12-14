@@ -1,0 +1,18 @@
+[package]
+edition.workspace = true
+name = "hc-math"
+version.workspace = true
+description = "Number theory, prime factorization, base conversion, RSA, Diffie-Hellman, and elliptic curve tools written for happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+hex = "0.4.3"
+num-bigint.workspace = true
+num-integer = "0.1.47"
+num-traits = "0.2.19"
+
+[lints]
+workspace = true

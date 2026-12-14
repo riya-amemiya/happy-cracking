@@ -1,7 +1,7 @@
 use num_bigint::{BigInt, BigUint};
 use num_traits::One;
 
-use happy_cracking::crypto::ec;
+use hc_math::ec;
 
 // Test curve: y^2 = x^3 + x + 6 mod 11
 

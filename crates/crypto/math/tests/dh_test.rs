@@ -1,6 +1,6 @@
 use num_bigint::BigUint;
 
-use happy_cracking::crypto::dh;
+use hc_math::dh;
 
 #[test]
 fn test_pubkey_basic() {

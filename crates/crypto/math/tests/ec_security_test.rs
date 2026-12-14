@@ -1,4 +1,4 @@
-use happy_cracking::crypto::ec::{ECPoint, is_on_curve, point_add};
+use hc_math::ec::{ECPoint, is_on_curve, point_add};
 use num_bigint::BigInt;
 
 #[test]
