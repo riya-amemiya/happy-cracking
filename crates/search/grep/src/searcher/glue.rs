@@ -1386,7 +1386,7 @@ and exhibited clearly, with a label attached.\
 
     #[test]
     fn regression_2260() {
-        use crate::grep::regex::RegexMatcherBuilder;
+        use crate::regex::RegexMatcherBuilder;
 
         use super::super::SearcherBuilder;
 

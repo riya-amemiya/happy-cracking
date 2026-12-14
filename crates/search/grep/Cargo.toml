@@ -1,0 +1,18 @@
+[package]
+edition.workspace = true
+name = "hc-grep"
+version.workspace = true
+description = "Line searcher, regex matcher, and grep output printer written for hrg"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+memchr.workspace = true
+memmap2.workspace = true
+rayon.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

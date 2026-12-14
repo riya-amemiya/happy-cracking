@@ -2,10 +2,10 @@
 
 pub use hc_charset as encoding;
 pub use hc_fs::gitconfig;
-pub use hc_gnu as gnu;
-pub mod grep;
 pub use hc_fs::ignore;
 pub use hc_fs::nfc;
+pub use hc_gnu as gnu;
+pub use hc_grep as grep;
 pub mod pcre;
 pub mod re;
 

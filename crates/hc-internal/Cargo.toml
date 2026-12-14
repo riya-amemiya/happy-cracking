@@ -10,13 +10,10 @@ repository.workspace = true
 hc-charset.workspace = true
 hc-fs.workspace = true
 hc-gnu.workspace = true
+hc-grep.workspace = true
 hc-walker.workspace = true
 memchr.workspace = true
-memmap2.workspace = true
-rayon.workspace = true
 regex.workspace = true
-serde.workspace = true
-serde_json.workspace = true
 
 [lints]
 workspace = true
