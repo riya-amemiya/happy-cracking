@@ -1,0 +1,17 @@
+[package]
+edition.workspace = true
+name = "hc-walker"
+version.workspace = true
+description = "Parallel directory walker with gitignore rules, globs, overrides, and file types written for hrg and hfd"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+memchr.workspace = true
+regex.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
+[lints]
+workspace = true
