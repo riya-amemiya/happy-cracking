@@ -1,0 +1,25 @@
+[package]
+edition.workspace = true
+name = "hc-crack"
+version.workspace = true
+description = "Hash cracking, ZIP password cracking, and wordlist generation written for happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+hex = "0.4.3"
+md-5 = "0.11.0"
+md4 = "0.11.0"
+rand.workspace = true
+rayon.workspace = true
+sha1 = "0.11.0"
+sha2.workspace = true
+zip = { version = "9.9.0", default-features = false, features = [
+    "aes-crypto",
+    "deflate",
+] }
+
+[lints]
+workspace = true

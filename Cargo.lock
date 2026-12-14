@@ -471,6 +471,7 @@ dependencies = [
  "cipher",
  "clap",
  "des",
+ "hc-crack",
  "hc-encoding",
  "hc-hash",
  "hc-math",
@@ -479,10 +480,8 @@ dependencies = [
  "hex",
  "httparse",
  "md-5",
- "md4",
  "num-bigint",
  "num-traits",
- "rand",
  "rayon",
  "rustls",
  "serde",
@@ -500,6 +499,22 @@ name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
+
+[[package]]
+name = "hc-crack"
+version = "1.6.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "hex",
+ "md-5",
+ "md4",
+ "rand",
+ "rayon",
+ "sha1",
+ "sha2",
+ "zip",
+]
 
 [[package]]
 name = "hc-encoding"
