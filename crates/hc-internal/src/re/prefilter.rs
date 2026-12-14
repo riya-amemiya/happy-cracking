@@ -63,14 +63,32 @@ impl Multi {
     }
 
     #[inline]
-    fn check(&self, rest: &[u8]) -> bool {
-        if rest.len() < self.width {
-            return false;
-        }
+    fn candidates(&self, rest: &[u8]) -> u64 {
         let mut bits = u64::MAX;
         for (table, &byte) in self.tables.iter().zip(rest).take(self.width) {
             bits &= table[usize::from(byte)];
         }
+        bits
+    }
+
+    fn matched_len(&self, rest: &[u8]) -> usize {
+        let mut bits = self.candidates(rest);
+        while bits != 0 {
+            let lit = &self.lits[bits.trailing_zeros() as usize];
+            if rest.starts_with(lit) {
+                return lit.len();
+            }
+            bits &= bits - 1;
+        }
+        0
+    }
+
+    #[inline]
+    fn check(&self, rest: &[u8]) -> bool {
+        if rest.len() < self.width {
+            return false;
+        }
+        let bits = self.candidates(rest);
         bits != 0 && self.verify(bits, rest)
     }
 
@@ -117,6 +135,16 @@ impl Multi {
 }
 
 impl Prefilter {
+    pub(crate) fn matched_len(&self, hay: &[u8], start: usize) -> usize {
+        match self {
+            Prefilter::Substring(f) => f.needle().len(),
+            Prefilter::Byte1(_) | Prefilter::Byte2(..) | Prefilter::Byte3(..) => 1,
+            Prefilter::Multi(multi) | Prefilter::Rare { multi, .. } => {
+                multi.matched_len(&hay[start..])
+            }
+        }
+    }
+
     #[inline]
     pub(crate) fn find(&self, hay: &[u8], at: usize) -> Option<usize> {
         let rest = hay.get(at..)?;
@@ -331,9 +359,9 @@ pub(crate) fn build(hir: &Hir) -> Option<Prefilter> {
     }
 }
 
-const RARE: u32 = 40;
+const RARE: u32 = 60;
 
-fn frequency(byte: u8) -> u32 {
+pub(crate) fn frequency(byte: u8) -> u32 {
     match byte {
         b' ' => 150,
         b'e' => 90,
@@ -360,6 +388,19 @@ fn frequency(byte: u8) -> u32 {
         b'!'..=b'~' => 2,
         _ => 1,
     }
+}
+
+pub(crate) fn exact(hir: &Hir) -> bool {
+    let s = seq(hir);
+    let mut looks = Vec::new();
+    hir.looks(&mut looks);
+    if !s.exact || !looks.is_empty() || s.lits.iter().any(Vec::is_empty) {
+        return false;
+    }
+    let mut lits = s.lits;
+    lits.sort();
+    lits.dedup();
+    lits.windows(2).all(|pair| !pair[1].starts_with(&pair[0]))
 }
 
 pub(crate) fn literal(hir: &Hir) -> Option<Vec<u8>> {
