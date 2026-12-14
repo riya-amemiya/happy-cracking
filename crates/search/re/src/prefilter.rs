@@ -197,6 +197,22 @@ fn find_set(finders: &[Finder<'static>], hay: &[u8], at: usize, memo: &mut Memo)
 }
 
 impl Prefilter {
+    pub(crate) fn score(&self) -> Option<u32> {
+        match self {
+            Prefilter::Substring(finder) => Some(rate(finder.needle())),
+            Prefilter::Byte1(a) => Some(frequency(*a) * 1000),
+            Prefilter::Byte2(a, b) => Some((frequency(*a) + frequency(*b)) * 1000),
+            Prefilter::Byte3(a, b, c) => {
+                Some((frequency(*a) + frequency(*b) + frequency(*c)) * 1000)
+            }
+            Prefilter::Rare { bytes, count, .. } => {
+                Some(bytes[..*count].iter().map(|&b| frequency(b)).sum::<u32>() * 1000)
+            }
+            Prefilter::Multi(_) => Some(u32::MAX),
+            Prefilter::Set(_) => None,
+        }
+    }
+
     pub(crate) fn memo(&self) -> Memo {
         match self {
             Prefilter::Set(finders) => Memo(vec![(usize::MAX, None); finders.len()]),
@@ -439,6 +455,23 @@ pub(crate) fn build(hir: &Hir) -> Option<Prefilter> {
 }
 
 pub(crate) const RARE: u32 = 60;
+
+pub(crate) fn rate(needle: &[u8]) -> u32 {
+    let mut low = [u32::MAX; 2];
+    for &b in needle {
+        let f = frequency(b);
+        if f < low[0] {
+            low = [f, low[0]];
+        } else if f < low[1] {
+            low[1] = f;
+        }
+    }
+    match low {
+        [u32::MAX, _] => u32::MAX,
+        [f, u32::MAX] => f * 1000,
+        [a, b] => a * b,
+    }
+}
 
 pub(crate) fn frequency(byte: u8) -> u32 {
     match byte {
