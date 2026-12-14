@@ -214,6 +214,7 @@ happy-cracking/
     ├── cflite_batch.yml  # ClusterFuzzLite batch fuzzing
     ├── cflite_cron.yml   # ClusterFuzzLite pruning and coverage
     ├── cflite_pr.yml     # ClusterFuzzLite PR fuzzing
+    ├── pr-body.yml       # Strip attribution lines from pull request bodies
     ├── release.yml       # Publish every crate to crates.io on a version tag
     └── static-check.yml  # CI pipeline
 ```
@@ -680,6 +681,8 @@ The GitHub Actions workflow (`.github/workflows/static-check.yml`) runs on PRs a
 All checks must pass before merging. The Mergify merge queue in `.mergify.yml` also requires the `CodeQL` check, and the ClusterFuzzLite `PR (address)` check whenever the pull request touches a path that triggers `cflite_pr.yml`.
 
 `.github/workflows/release.yml` runs when a version tag such as `1.3.0` is pushed. It checks that the tag matches `version` in `[workspace.package]` and publishes `happy-cracking`, `hc-internal`, `hc-tls-provider`, `hrg`, and `hfd` to crates.io with `cargo publish --workspace` through Trusted Publishing. The `cflite_*.yml` workflows run ClusterFuzzLite on pull requests and on a schedule.
+
+`.github/workflows/pr-body.yml` runs when a pull request to `main` is opened, edited, reopened, or pushed to. It removes the lines that match `.github/pr-body/attribution.jq` from the body with the token of the workflow, because the GitHub proxy of Claude Code appends the Claude Code footer to every body it sends. It is not a check that gates merging.
 
 ## Dependencies
 
