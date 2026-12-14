@@ -1,0 +1,14 @@
+[package]
+edition.workspace = true
+name = "hc-gnu"
+version.workspace = true
+description = "GNU grep compatible regular expressions, locale classes, colors, exclude patterns, and output written for happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+memchr.workspace = true
+regex.workspace = true
+
+[lints]
+workspace = true

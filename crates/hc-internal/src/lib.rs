@@ -2,7 +2,7 @@
 
 pub use hc_charset as encoding;
 pub mod gitconfig;
-pub mod gnu;
+pub use hc_gnu as gnu;
 pub mod grep;
 pub mod ignore;
 pub mod nfc;
