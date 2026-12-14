@@ -1,0 +1,416 @@
+use std::collections::HashMap;
+
+use super::hir::Kind;
+use super::nfa::{Looks, Nfa, State};
+use super::prefilter::Prefilter;
+use super::sparse::SparseSet;
+
+const MATCH: u32 = 1 << 31;
+const START: u32 = 1 << 30;
+const MASK: u32 = START - 1;
+const UNKNOWN: u32 = MASK;
+const DEAD: u32 = 0;
+const CLEAR_LIMIT: usize = 16;
+
+pub(crate) struct GaveUp;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct Key {
+    ctx: Kind,
+    set: Box<[u32]>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Dfa {
+    start: u32,
+    reverse: bool,
+    classes: [u8; 256],
+    reps: Vec<u8>,
+    stride: usize,
+    eoi: usize,
+    quit: Vec<bool>,
+    looks: Looks,
+    start_flag: bool,
+    limit: usize,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Cache {
+    trans: Vec<u32>,
+    keys: Vec<Key>,
+    map: HashMap<Key, u32>,
+    starts: [u32; 5],
+    seen: SparseSet,
+    stack: Vec<u32>,
+    found: Vec<u32>,
+    next: SparseSet,
+    clears: usize,
+    memory: usize,
+}
+
+fn ctx_index(kind: Kind) -> usize {
+    match kind {
+        Kind::Edge => 0,
+        Kind::Lf => 1,
+        Kind::Cr => 2,
+        Kind::Word => 3,
+        Kind::Other => 4,
+    }
+}
+
+impl Dfa {
+    pub(crate) fn new(
+        nfa: &Nfa,
+        anchored: bool,
+        reverse: bool,
+        start_flag: bool,
+        limit: usize,
+    ) -> Dfa {
+        let classes = nfa.classes;
+        let mut reps = vec![0u8; nfa.class_count];
+        for b in (0..=255u8).rev() {
+            reps[usize::from(classes[usize::from(b)])] = b;
+        }
+        let mut quit = vec![false; nfa.class_count + 1];
+        if nfa.looks.unicode_word {
+            for b in 0x80..=255u8 {
+                quit[usize::from(classes[usize::from(b)])] = true;
+            }
+        }
+        Dfa {
+            start: if anchored || reverse {
+                nfa.start
+            } else {
+                nfa.unanchored
+            },
+            reverse,
+            classes,
+            reps,
+            stride: nfa.class_count + 1,
+            eoi: nfa.class_count,
+            quit,
+            looks: nfa.looks,
+            start_flag: start_flag && !anchored && !reverse,
+            limit,
+        }
+    }
+
+    pub(crate) fn cache(&self, nfa: &Nfa) -> Cache {
+        let mut cache = Cache {
+            trans: Vec::new(),
+            keys: Vec::new(),
+            map: HashMap::new(),
+            starts: [UNKNOWN; 5],
+            seen: SparseSet::new(nfa.states.len()),
+            stack: Vec::new(),
+            found: Vec::new(),
+            next: SparseSet::new(nfa.states.len()),
+            clears: 0,
+            memory: 0,
+        };
+        self.reset(&mut cache);
+        cache
+    }
+
+    fn reset(&self, cache: &mut Cache) {
+        cache.trans.clear();
+        cache.keys.clear();
+        cache.map.clear();
+        cache.starts = [UNKNOWN; 5];
+        cache.memory = 0;
+        cache.trans.resize(self.stride, DEAD);
+        cache.trans.resize(self.stride * 2, self.stride as u32);
+        for ctx in [Kind::Other, Kind::Edge] {
+            cache.keys.push(Key {
+                ctx,
+                set: Box::new([]),
+            });
+        }
+    }
+
+    fn normalize(&self, kind: Kind) -> Kind {
+        match kind {
+            Kind::Word if !self.looks.word => Kind::Other,
+            Kind::Lf | Kind::Cr if !self.looks.line => Kind::Other,
+            k => k,
+        }
+    }
+
+    fn context(&self, byte: Option<u8>) -> Result<Kind, GaveUp> {
+        match byte {
+            None => Ok(Kind::Edge),
+            Some(b) if b >= 0x80 && self.looks.unicode_word => Err(GaveUp),
+            Some(b) => Ok(self.normalize(Kind::of(b))),
+        }
+    }
+
+    fn intern(&self, nfa: &Nfa, cache: &mut Cache, key: Key) -> Result<u32, GaveUp> {
+        if let Some(&id) = cache.map.get(&key) {
+            return Ok(id);
+        }
+        let cost = self.stride * 4 + key.set.len() * 8 + 64;
+        if cache.memory + cost > self.limit && cache.keys.len() > 2 {
+            cache.clears += 1;
+            if cache.clears > CLEAR_LIMIT {
+                return Err(GaveUp);
+            }
+            self.reset(cache);
+        }
+        let _ = nfa;
+        cache.memory += cost;
+        let id = (cache.keys.len() * self.stride) as u32;
+        if id >= MASK {
+            return Err(GaveUp);
+        }
+        cache.trans.resize(cache.trans.len() + self.stride, UNKNOWN);
+        cache.keys.push(key.clone());
+        cache.map.insert(key, id);
+        Ok(id)
+    }
+
+    fn start_state(&self, nfa: &Nfa, cache: &mut Cache, ctx: Kind) -> Result<u32, GaveUp> {
+        let index = ctx_index(ctx);
+        if cache.starts[index] != UNKNOWN {
+            return Ok(cache.starts[index]);
+        }
+        let id = self.intern(
+            nfa,
+            cache,
+            Key {
+                ctx,
+                set: Box::new([self.start]),
+            },
+        )?;
+        cache.starts[index] = id;
+        Ok(id)
+    }
+
+    fn closure(&self, nfa: &Nfa, cache: &mut Cache, state: usize, prev: Kind, next: Kind) -> bool {
+        cache.seen.clear();
+        cache.found.clear();
+        let mut matched = false;
+        let set = std::mem::take(&mut cache.keys[state].set);
+        'outer: for &s in &*set {
+            cache.stack.push(s);
+            while let Some(id) = cache.stack.pop() {
+                if !cache.seen.insert(id) {
+                    continue;
+                }
+                match &nfa.states[id as usize] {
+                    State::Range { .. } | State::Sparse(_) => cache.found.push(id),
+                    State::Split(alts) => {
+                        for &a in alts.iter().rev() {
+                            cache.stack.push(a);
+                        }
+                    }
+                    State::Look { look, next: n } => {
+                        if look.holds(prev, next) {
+                            cache.stack.push(*n);
+                        }
+                    }
+                    State::Save { next: n, .. } => cache.stack.push(*n),
+                    State::Match => {
+                        matched = true;
+                        if !self.reverse {
+                            cache.stack.clear();
+                            break 'outer;
+                        }
+                    }
+                    State::Fail => {}
+                }
+            }
+        }
+        cache.keys[state].set = set;
+        matched
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn transition(
+        &self,
+        nfa: &Nfa,
+        cache: &mut Cache,
+        from: u32,
+        class: usize,
+    ) -> Result<u32, GaveUp> {
+        if self.quit[class] {
+            cache.trans[from as usize + class] = self.stride as u32;
+            return Ok(self.stride as u32);
+        }
+        let state = from as usize / self.stride;
+        let ctx = cache.keys[state].ctx;
+        let byte = (class != self.eoi).then(|| self.reps[class]);
+        let here = byte.map_or(Kind::Edge, |b| self.normalize(Kind::of(b)));
+        let (prev, next) = if self.reverse {
+            (here, ctx)
+        } else {
+            (ctx, here)
+        };
+        let matched = self.closure(nfa, cache, state, prev, next);
+        let flag = if matched { MATCH } else { 0 };
+        let Some(byte) = byte else {
+            cache.trans[from as usize + class] = DEAD | flag;
+            return Ok(DEAD | flag);
+        };
+        cache.next.clear();
+        for &id in &cache.found {
+            if let Some(n) = nfa.states[id as usize].step(byte) {
+                cache.next.insert(n);
+            }
+        }
+        if cache.next.is_empty() {
+            cache.trans[from as usize + class] = DEAD | flag;
+            return Ok(DEAD | flag);
+        }
+        let set: Box<[u32]> = cache.next.as_slice().into();
+        let start_like = self.start_flag && set.len() == 1 && set[0] == self.start;
+        let clears = cache.clears;
+        let target = self.intern(nfa, cache, Key { ctx: here, set })?;
+        let value = target | flag | if start_like { START } else { 0 };
+        if cache.clears == clears {
+            cache.trans[from as usize + class] = value;
+        }
+        Ok(value)
+    }
+
+    #[inline]
+    fn advance(
+        &self,
+        nfa: &Nfa,
+        cache: &mut Cache,
+        from: u32,
+        class: usize,
+    ) -> Result<u32, GaveUp> {
+        let t = cache.trans[from as usize + class];
+        if t == UNKNOWN {
+            self.transition(nfa, cache, from, class)
+        } else {
+            Ok(t)
+        }
+    }
+
+    pub(crate) fn find_fwd(
+        &self,
+        nfa: &Nfa,
+        cache: &mut Cache,
+        hay: &[u8],
+        at: usize,
+        earliest: bool,
+        prefilter: Option<&Prefilter>,
+    ) -> Result<Option<usize>, GaveUp> {
+        cache.clears = 0;
+        let quit_id = self.stride as u32;
+        let mut i = at;
+        if let Some(pf) = prefilter {
+            match pf.find(hay, i) {
+                None => return Ok(None),
+                Some(c) => i = c,
+            }
+        }
+        let mut s =
+            self.start_state(nfa, cache, self.context(i.checked_sub(1).map(|p| hay[p]))?)?;
+        let mut last = None;
+        let len = hay.len();
+        while i < len {
+            let class = usize::from(self.classes[usize::from(hay[i])]);
+            let t = cache.trans[s as usize + class];
+            if t < MASK && t > quit_id {
+                s = t;
+                i += 1;
+                continue;
+            }
+            let t = if t == UNKNOWN {
+                self.transition(nfa, cache, s, class)?
+            } else {
+                t
+            };
+            if t & MATCH != 0 {
+                last = Some(i);
+                if earliest {
+                    return Ok(last);
+                }
+            }
+            let n = t & MASK;
+            if n == DEAD {
+                return Ok(last);
+            }
+            if n == quit_id {
+                return Err(GaveUp);
+            }
+            i += 1;
+            if t & START != 0
+                && last.is_none()
+                && let Some(pf) = prefilter
+            {
+                match pf.find(hay, i) {
+                    None => return Ok(None),
+                    Some(c) if c > i => {
+                        i = c;
+                        s = self.start_state(nfa, cache, self.context(Some(hay[c - 1]))?)?;
+                        continue;
+                    }
+                    Some(_) => {}
+                }
+            }
+            s = n;
+        }
+        let t = self.advance(nfa, cache, s, self.eoi)?;
+        if t & MATCH != 0 {
+            last = Some(len);
+        }
+        Ok(last)
+    }
+
+    pub(crate) fn find_rev(
+        &self,
+        nfa: &Nfa,
+        cache: &mut Cache,
+        hay: &[u8],
+        at: usize,
+        end: usize,
+    ) -> Result<Option<usize>, GaveUp> {
+        cache.clears = 0;
+        let quit_id = self.stride as u32;
+        let mut s = self.start_state(nfa, cache, self.context(hay.get(end).copied())?)?;
+        let mut last = None;
+        let mut i = end;
+        while i > at {
+            i -= 1;
+            let class = usize::from(self.classes[usize::from(hay[i])]);
+            let t = cache.trans[s as usize + class];
+            if t < MASK && t > quit_id {
+                s = t;
+                continue;
+            }
+            let t = if t == UNKNOWN {
+                self.transition(nfa, cache, s, class)?
+            } else {
+                t
+            };
+            if t & MATCH != 0 {
+                last = Some(i + 1);
+            }
+            let n = t & MASK;
+            if n == DEAD {
+                return Ok(last);
+            }
+            if n == quit_id {
+                return Err(GaveUp);
+            }
+            s = n;
+        }
+        let class = if at == 0 {
+            self.eoi
+        } else {
+            usize::from(self.classes[usize::from(hay[at - 1])])
+        };
+        let t = self.advance(nfa, cache, s, class)?;
+        if t & MASK == quit_id {
+            return Err(GaveUp);
+        }
+        if t & MATCH != 0 {
+            last = Some(at);
+        }
+        Ok(last)
+    }
+}

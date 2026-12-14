@@ -1,0 +1,370 @@
+use memchr::memmem::Finder;
+
+use super::hir::{Class, Hir};
+
+const MAX_LITERALS: usize = 64;
+const MAX_LENGTH: usize = 16;
+const MAX_CLASS: u32 = 16;
+
+#[derive(Clone, Debug)]
+pub(crate) enum Prefilter {
+    Substring(Box<Finder<'static>>),
+    Byte1(u8),
+    Byte2(u8, u8),
+    Byte3(u8, u8, u8),
+    Multi(Box<Multi>),
+    Rare {
+        bytes: [u8; 3],
+        count: usize,
+        offset: usize,
+        multi: Box<Multi>,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Multi {
+    tables: [[u64; 256]; 3],
+    lits: Vec<Vec<u8>>,
+    width: usize,
+}
+
+impl Multi {
+    fn new(lits: Vec<Vec<u8>>) -> Multi {
+        let width = lits.iter().map(Vec::len).min().unwrap_or(1).min(3);
+        let mut tables = [[0u64; 256]; 3];
+        for (i, lit) in lits.iter().enumerate() {
+            for (j, table) in tables.iter_mut().enumerate() {
+                if j < width {
+                    table[usize::from(lit[j])] |= 1 << i;
+                } else {
+                    for entry in table.iter_mut() {
+                        *entry |= 1 << i;
+                    }
+                }
+            }
+        }
+        Multi {
+            tables,
+            lits,
+            width,
+        }
+    }
+
+    #[inline]
+    fn verify(&self, mut bits: u64, rest: &[u8]) -> bool {
+        while bits != 0 {
+            let i = bits.trailing_zeros() as usize;
+            if rest.starts_with(&self.lits[i]) {
+                return true;
+            }
+            bits &= bits - 1;
+        }
+        false
+    }
+
+    #[inline]
+    fn check(&self, rest: &[u8]) -> bool {
+        if rest.len() < self.width {
+            return false;
+        }
+        let mut bits = u64::MAX;
+        for (table, &byte) in self.tables.iter().zip(rest).take(self.width) {
+            bits &= table[usize::from(byte)];
+        }
+        bits != 0 && self.verify(bits, rest)
+    }
+
+    fn find(&self, hay: &[u8], at: usize) -> Option<usize> {
+        let [t0, t1, t2] = &self.tables;
+        let last = hay.len().checked_sub(self.width)?;
+        let mut p = at;
+        if self.width == 3 {
+            while p + 8 <= last {
+                let w = &hay[p..p + 10];
+                let mut any = 0u64;
+                let mut each = [0u64; 8];
+                for (k, slot) in each.iter_mut().enumerate() {
+                    *slot = t0[usize::from(w[k])]
+                        & t1[usize::from(w[k + 1])]
+                        & t2[usize::from(w[k + 2])];
+                    any |= *slot;
+                }
+                if any != 0 {
+                    for (k, &bits) in each.iter().enumerate() {
+                        if bits != 0 && self.verify(bits, &hay[p + k..]) {
+                            return Some(p + k);
+                        }
+                    }
+                }
+                p += 8;
+            }
+        }
+        while p <= last {
+            let mut bits = t0[usize::from(hay[p])];
+            if self.width > 1 {
+                bits &= t1[usize::from(hay[p + 1])];
+            }
+            if self.width > 2 {
+                bits &= t2[usize::from(hay[p + 2])];
+            }
+            if bits != 0 && self.verify(bits, &hay[p..]) {
+                return Some(p);
+            }
+            p += 1;
+        }
+        None
+    }
+}
+
+impl Prefilter {
+    #[inline]
+    pub(crate) fn find(&self, hay: &[u8], at: usize) -> Option<usize> {
+        let rest = hay.get(at..)?;
+        let found = match self {
+            Prefilter::Substring(f) => f.find(rest),
+            Prefilter::Byte1(a) => memchr::memchr(*a, rest),
+            Prefilter::Byte2(a, b) => memchr::memchr2(*a, *b, rest),
+            Prefilter::Byte3(a, b, c) => memchr::memchr3(*a, *b, *c, rest),
+            Prefilter::Multi(m) => return m.find(hay, at),
+            Prefilter::Rare {
+                bytes: [a, b, c],
+                count,
+                offset,
+                multi,
+            } => {
+                let mut from = at + offset;
+                loop {
+                    let tail = hay.get(from..)?;
+                    let i = match count {
+                        1 => memchr::memchr(*a, tail),
+                        2 => memchr::memchr2(*a, *b, tail),
+                        _ => memchr::memchr3(*a, *b, *c, tail),
+                    }?;
+                    let start = from + i - offset;
+                    if multi.check(&hay[start..]) {
+                        return Some(start);
+                    }
+                    from += i + 1;
+                }
+            }
+        };
+        found.map(|i| at + i)
+    }
+}
+
+struct Seq {
+    lits: Vec<Vec<u8>>,
+    exact: bool,
+}
+
+impl Seq {
+    fn unknown() -> Seq {
+        Seq {
+            lits: vec![Vec::new()],
+            exact: false,
+        }
+    }
+
+    fn empty() -> Seq {
+        Seq {
+            lits: vec![Vec::new()],
+            exact: true,
+        }
+    }
+}
+
+fn encode(c: u32) -> Option<Vec<u8>> {
+    let mut buf = [0u8; 4];
+    char::from_u32(c).map(|ch| ch.encode_utf8(&mut buf).as_bytes().to_vec())
+}
+
+fn class_seq(class: &Class) -> Seq {
+    let lits: Option<Vec<Vec<u8>>> = match class {
+        Class::Bytes(ranges) => {
+            let count: u32 = ranges
+                .iter()
+                .map(|&(a, b)| u32::from(b) - u32::from(a) + 1)
+                .sum();
+            (count <= MAX_CLASS).then(|| {
+                ranges
+                    .iter()
+                    .flat_map(|&(a, b)| (a..=b).map(|x| vec![x]))
+                    .collect()
+            })
+        }
+        Class::Unicode(ranges) => {
+            let count: u32 = ranges.iter().map(|&(a, b)| b - a + 1).sum();
+            if count <= MAX_CLASS {
+                ranges
+                    .iter()
+                    .flat_map(|&(a, b)| (a..=b).filter_map(encode))
+                    .map(Some)
+                    .collect()
+            } else {
+                None
+            }
+        }
+    };
+    match lits {
+        Some(lits) if !lits.is_empty() => Seq { lits, exact: true },
+        _ => Seq::unknown(),
+    }
+}
+
+fn seq(hir: &Hir) -> Seq {
+    match hir {
+        Hir::Empty | Hir::Look(_) => Seq::empty(),
+        Hir::Literal(bytes) => Seq {
+            lits: vec![bytes.clone()],
+            exact: true,
+        },
+        Hir::Class(class) => class_seq(class),
+        Hir::Capture { sub, .. } => seq(sub),
+        Hir::Repeat { min, max, sub, .. } => {
+            if *min == 0 {
+                return Seq::unknown();
+            }
+            let inner = seq(sub);
+            Seq {
+                lits: inner.lits,
+                exact: inner.exact && *min == 1 && *max == Some(1),
+            }
+        }
+        Hir::Alt(items) => {
+            let mut lits = Vec::new();
+            let mut exact = true;
+            for item in items {
+                let s = seq(item);
+                exact &= s.exact;
+                lits.extend(s.lits);
+                if lits.len() > MAX_LITERALS {
+                    return Seq::unknown();
+                }
+            }
+            Seq { lits, exact }
+        }
+        Hir::Concat(items) => {
+            let mut acc = Seq::empty();
+            for item in items {
+                if !acc.exact {
+                    break;
+                }
+                let s = seq(item);
+                if acc.lits.len() * s.lits.len() > MAX_LITERALS {
+                    acc.exact = false;
+                    break;
+                }
+                let mut next = Vec::with_capacity(acc.lits.len() * s.lits.len());
+                for a in &acc.lits {
+                    for b in &s.lits {
+                        let mut lit = a.clone();
+                        lit.extend_from_slice(b);
+                        next.push(lit);
+                    }
+                }
+                acc = Seq {
+                    lits: next,
+                    exact: s.exact,
+                };
+                if acc.lits.iter().any(|l| l.len() > MAX_LENGTH) {
+                    for lit in &mut acc.lits {
+                        lit.truncate(MAX_LENGTH);
+                    }
+                    acc.exact = false;
+                }
+            }
+            acc
+        }
+    }
+}
+
+pub(crate) fn build(hir: &Hir) -> Option<Prefilter> {
+    let s = seq(hir);
+    if s.lits.iter().any(Vec::is_empty) {
+        return None;
+    }
+    let mut lits = s.lits;
+    lits.sort();
+    lits.dedup();
+    if lits.len() == 1 {
+        let lit = &lits[0];
+        return Some(if lit.len() == 1 {
+            Prefilter::Byte1(lit[0])
+        } else {
+            Prefilter::Substring(Box::new(Finder::new(lit).into_owned()))
+        });
+    }
+    if lits.iter().all(|l| l.len() == 1) {
+        return match lits[..] {
+            [ref a, ref b] => Some(Prefilter::Byte2(a[0], b[0])),
+            [ref a, ref b, ref c] => Some(Prefilter::Byte3(a[0], b[0], c[0])),
+            _ => Some(Prefilter::Multi(Box::new(Multi::new(lits)))),
+        };
+    }
+    let shortest = lits.iter().map(Vec::len).min().unwrap_or(0);
+    let mut best: Option<(u32, usize, Vec<u8>)> = None;
+    for offset in 0..shortest {
+        let mut bytes: Vec<u8> = lits.iter().map(|l| l[offset]).collect();
+        bytes.sort_unstable();
+        bytes.dedup();
+        if bytes.len() > 3 {
+            continue;
+        }
+        let score: u32 = bytes.iter().map(|&b| frequency(b)).sum();
+        if best.as_ref().is_none_or(|b| score < b.0) {
+            best = Some((score, offset, bytes));
+        }
+    }
+    let multi = Box::new(Multi::new(lits));
+    match best {
+        Some((score, offset, bytes)) if score <= RARE => Some(Prefilter::Rare {
+            bytes: [
+                bytes[0],
+                bytes[bytes.len().min(2) - 1],
+                bytes[bytes.len() - 1],
+            ],
+            count: bytes.len(),
+            offset,
+            multi,
+        }),
+        _ => Some(Prefilter::Multi(multi)),
+    }
+}
+
+const RARE: u32 = 40;
+
+fn frequency(byte: u8) -> u32 {
+    match byte {
+        b' ' => 150,
+        b'e' => 90,
+        b't' => 65,
+        b'a' => 60,
+        b'o' | b'i' | b'n' => 55,
+        b's' | b'r' => 50,
+        b'h' => 35,
+        b'l' => 32,
+        b'd' => 30,
+        b'c' => 25,
+        b'u' => 22,
+        b'm' | b'\n' => 20,
+        b'f' => 18,
+        b'p' => 16,
+        b'g' => 15,
+        b'w' => 13,
+        b'y' => 12,
+        b'b' => 11,
+        b'0'..=b'9' => 10,
+        b'v' => 8,
+        b'A'..=b'Z' => frequency(byte.to_ascii_lowercase()) / 10 + 1,
+        b'k' | b'.' | b',' | b'_' | b'-' | b'/' | b':' | b'(' | b')' | b'=' => 5,
+        b'!'..=b'~' => 2,
+        _ => 1,
+    }
+}
+
+pub(crate) fn literal(hir: &Hir) -> Option<Vec<u8>> {
+    match hir {
+        Hir::Literal(bytes) if !bytes.is_empty() => Some(bytes.clone()),
+        _ => None,
+    }
+}

@@ -19,6 +19,7 @@ The crate is imported as `hc_internal`. It is released together with `hrg`, `hfd
 | `grep`      | Matcher, searcher, printer, and regex layers used by `hrg`'s ripgrep-style search          |
 | `gnu`       | GNU grep regex, output, color, exclude, and locale handling                                |
 | `pcre`      | Built-in PCRE2 compatible regex engine                                                     |
+| `re`        | Built-in regex engine with the syntax and leftmost-first matches of the `regex` crate (lazy DFA, PikeVM, literal prefilters) |
 | `encoding`  | Text encoding decoding for searched files (`Encoding`, `DecodeReader`)                     |
 | `gitconfig` | Git config file reading (`RepoOpts`, `read_config_file_with_limit`)                        |
 | `ignore`    | Ignore-file loading and glob-to-regex conversion                                           |
