@@ -363,6 +363,13 @@ fn literal_jumps_agree_with_the_regex_crate() {
         "a[^z]*z",
         "ab+c",
         r"(?m)^ab|cd$",
+        "[A-Z][a-z]+ing",
+        r"\w+ing",
+        "a+aaa",
+        "(?:ab)+aba",
+        r"[a-z]*ing\b",
+        r"\b[A-Z]\w*ing",
+        "(?:[a-z]{6}|[a-z]{2})ing",
     ];
     let long_a = "a".repeat(3000);
     let long_az = format!("{long_a}z");
@@ -374,7 +381,7 @@ fn literal_jumps_agree_with_the_regex_crate() {
         b"10-20 3- -4 5--6 7-8-9",
         b"aaab ab b aab baab aaaab aaaaab",
         b"xxy y yy xyxy",
-        b"testing sing ing RING",
+        b"testing sing ing RING Xing Abing aaaa ababa King Bring abcinging",
         b"abc ac aac abac abcabc",
         b"error warning failed errorwarning failedfailed",
         b"foo bar baz foobar barfoo",
@@ -446,6 +453,69 @@ fn random_literal_jumps_agree_with_the_regex_crate() {
                     ours.find_at(hay, at).map(|m| (m.start(), m.end())),
                     theirs.find_at(hay, at).map(|m| (m.start(), m.end())),
                     "find_at {pattern:?} {at} {hay:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn random_literal_jumps_inside_the_prefix_alphabet_agree_with_the_regex_crate() {
+    let parts = [
+        "[A-Z]",
+        "[a-z]",
+        r"\w",
+        "[ab]",
+        "a",
+        "(?:ab|b)",
+        r"\b",
+        "(?i:a)",
+        ".",
+        "[^ ]",
+        "\u{e9}",
+        "(?:[a-z]{4}|[a-z])",
+        "(?:aab|b)",
+    ];
+    let lits = ["ing", "aba", "aaa", "abab", "bab", "ab@"];
+    let reps = ["", "*", "+", "?", "{2}", "{1,3}", "*?", "+?"];
+    let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
+    let mut next = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n as u64) as usize
+    };
+    let hays: &[&[u8]] = &[
+        b"Abing bing Xaaa abababab Caba ABING aaaa babab King ing Xing\nYabab ab@ Bab@",
+        b"aaaaaaa ababab@ \xc3\xa9ing \xc3\xa9aba Zaaaba ing@ xxing Ring",
+    ];
+    for _ in 0..2000 {
+        let mut pattern = String::new();
+        for _ in 0..=next(3) {
+            pattern.push_str(parts[next(parts.len())]);
+            pattern.push_str(reps[next(reps.len())]);
+        }
+        pattern.push_str(lits[next(lits.len())]);
+        for _ in 0..next(2) {
+            pattern.push_str(parts[next(parts.len())]);
+            pattern.push_str(reps[next(reps.len())]);
+        }
+        check(&pattern, hays);
+        let (Ok(ours), Ok(theirs)) = (Regex::new(&pattern), regex::bytes::Regex::new(&pattern))
+        else {
+            continue;
+        };
+        for hay in hays {
+            for at in 0..=hay.len() {
+                assert_eq!(
+                    ours.find_at(hay, at).map(|m| (m.start(), m.end())),
+                    theirs.find_at(hay, at).map(|m| (m.start(), m.end())),
+                    "find_at {pattern:?} {at} {hay:?}"
+                );
+                assert_eq!(
+                    ours.is_match_at(hay, at),
+                    theirs.is_match_at(hay, at),
+                    "is_match_at {pattern:?} {at} {hay:?}"
                 );
             }
         }
