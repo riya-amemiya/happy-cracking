@@ -517,6 +517,8 @@ dependencies = [
 name = "hc-internal"
 version = "1.6.0"
 dependencies = [
+ "hc-pcre",
+ "hc-re",
  "memchr",
  "memmap2",
  "rayon",
@@ -537,6 +539,23 @@ dependencies = [
  "num-bigint",
  "num-integer",
  "num-traits",
+]
+
+[[package]]
+name = "hc-pcre"
+version = "1.6.0"
+dependencies = [
+ "memchr",
+ "regex",
+]
+
+[[package]]
+name = "hc-re"
+version = "1.6.0"
+dependencies = [
+ "hc-pcre",
+ "memchr",
+ "regex",
 ]
 
 [[package]]

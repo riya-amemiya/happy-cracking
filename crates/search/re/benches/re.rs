@@ -1,7 +1,7 @@
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
-use hc_internal::re::Regex;
+use hc_re::Regex;
 
 const RUNS: usize = 7;
 

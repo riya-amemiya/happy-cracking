@@ -6,8 +6,8 @@ pub mod gnu;
 pub mod grep;
 pub mod ignore;
 pub mod nfc;
-pub mod pcre;
-pub mod re;
+pub use hc_pcre as pcre;
+pub use hc_re as re;
 
 #[cfg(unix)]
 pub mod unixhome;

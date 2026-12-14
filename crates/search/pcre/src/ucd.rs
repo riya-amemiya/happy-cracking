@@ -89,10 +89,12 @@ fn lookup<T: Copy>(table: &[(u32, u32, T)], c: u32) -> Option<T> {
     }
 }
 
+#[must_use]
 pub fn general_category(c: u32) -> u8 {
     lookup(t::GENERAL_CATEGORY, c).unwrap_or(CN)
 }
 
+#[must_use]
 pub fn gentype(category: u8) -> u8 {
     match category {
         0..=4 => 0,
@@ -112,10 +114,12 @@ pub const GT_P: u8 = 4;
 pub const GT_S: u8 = 5;
 pub const GT_Z: u8 = 6;
 
+#[must_use]
 pub fn script(c: u32) -> u8 {
     lookup(t::SCRIPT, c).unwrap_or(t::SCRIPT_UNKNOWN)
 }
 
+#[must_use]
 pub fn script_extensions(c: u32) -> &'static [u8] {
     match lookup(t::SCRIPT_EXTENSIONS, c) {
         Some(i) => t::SCRIPT_EXTENSION_LISTS[usize::from(i)],
@@ -123,10 +127,12 @@ pub fn script_extensions(c: u32) -> &'static [u8] {
     }
 }
 
+#[must_use]
 pub fn grapheme_break(c: u32) -> u8 {
     lookup(t::GRAPHEME_BREAK, c).unwrap_or(GB_OTHER)
 }
 
+#[must_use]
 pub fn case_set(c: u32) -> Option<&'static [u32]> {
     let map = t::CASE_FOLD_MAP;
     let idx = map.partition_point(|e| e.0 < c);
@@ -136,6 +142,7 @@ pub fn case_set(c: u32) -> Option<&'static [u32]> {
     }
 }
 
+#[must_use]
 pub fn case_map_range(lo: u32, hi: u32) -> &'static [(u32, u16)] {
     let map = t::CASE_FOLD_MAP;
     let a = map.partition_point(|e| e.0 < lo);
@@ -143,16 +150,19 @@ pub fn case_map_range(lo: u32, hi: u32) -> &'static [(u32, u16)] {
     &map[a..b]
 }
 
+#[must_use]
 pub fn case_set_by_id(id: u16) -> &'static [u32] {
     t::CASE_FOLD_SETS[usize::from(id)]
 }
 
+#[must_use]
 pub fn is_word_ucp(c: u32) -> bool {
     let cat = general_category(c);
     let g = gentype(cat);
     g == GT_L || g == GT_N || cat == MN || cat == PC
 }
 
+#[must_use]
 pub fn lookup_property_name(name: &[u8]) -> Option<(PropKind, u16)> {
     let names = t::PROPERTY_NAMES;
     let idx = names.partition_point(|e| e.0.as_bytes() < name);
@@ -206,10 +216,12 @@ fn vspace_ranges() -> Vec<(u32, u32)> {
     vec![(0x0a, 0x0d), (0x85, 0x85), (0x2028, 0x2029)]
 }
 
+#[must_use]
 pub fn hspace() -> Vec<(u32, u32)> {
     hspace_ranges()
 }
 
+#[must_use]
 pub fn vspace() -> Vec<(u32, u32)> {
     vspace_ranges()
 }
@@ -223,6 +235,7 @@ fn merge(mut v: Vec<(u32, u32)>) -> Vec<(u32, u32)> {
     out
 }
 
+#[must_use]
 pub fn property_ranges(kind: PropKind, value: u16) -> Vec<(u32, u32)> {
     match kind {
         PropKind::Any => vec![(0, MAX_UNICODE)],
@@ -315,6 +328,7 @@ fn subtract_points(v: Vec<(u32, u32)>, remove: &[(u32, u32)]) -> Vec<(u32, u32)>
     merge(out)
 }
 
+#[must_use]
 pub fn digit_set_zero(c: u32) -> Option<u32> {
     let table = t::GENERAL_CATEGORY;
     let idx = table.partition_point(|r| r.1 < c);
