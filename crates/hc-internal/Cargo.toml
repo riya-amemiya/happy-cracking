@@ -7,6 +7,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+hc-pcre.workspace = true
+hc-re.workspace = true
 memchr.workspace = true
 memmap2.workspace = true
 rayon.workspace = true
@@ -22,7 +24,3 @@ unicode-normalization.workspace = true
 
 [lints]
 workspace = true
-
-[[bench]]
-name = "re"
-harness = false

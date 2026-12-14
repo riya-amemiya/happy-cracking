@@ -1,5 +1,5 @@
 mod ast;
-pub(crate) mod charset;
+pub mod charset;
 mod check;
 mod compile;
 mod error;
@@ -9,7 +9,7 @@ mod possess;
 mod prefilter;
 mod prog;
 mod start;
-pub(crate) mod ucd;
+pub mod ucd;
 mod ucd_tables;
 mod utf8check;
 mod vm;

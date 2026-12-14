@@ -6,10 +6,12 @@ pub struct CharSet {
 }
 
 impl CharSet {
+    #[must_use]
     pub fn new() -> CharSet {
         CharSet { ranges: Vec::new() }
     }
 
+    #[must_use]
     pub fn from_ranges(mut v: Vec<(u32, u32)>) -> CharSet {
         v.sort_unstable();
         let mut out: Vec<(u32, u32)> = Vec::with_capacity(v.len());
@@ -27,18 +29,22 @@ impl CharSet {
         CharSet { ranges: out }
     }
 
+    #[must_use]
     pub fn ranges(&self) -> &[(u32, u32)] {
         &self.ranges
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.ranges.is_empty()
     }
 
+    #[must_use]
     pub fn len(&self) -> u64 {
         self.ranges.iter().map(|r| u64::from(r.1 - r.0) + 1).sum()
     }
 
+    #[must_use]
     pub fn single_char(&self) -> Option<u32> {
         if self.ranges.len() == 1 && self.ranges[0].0 == self.ranges[0].1 {
             Some(self.ranges[0].0)
@@ -47,6 +53,7 @@ impl CharSet {
         }
     }
 
+    #[must_use]
     pub fn union(&self, other: &CharSet) -> CharSet {
         let mut v = Vec::with_capacity(self.ranges.len() + other.ranges.len());
         v.extend_from_slice(&self.ranges);
@@ -54,6 +61,7 @@ impl CharSet {
         CharSet::from_ranges(v)
     }
 
+    #[must_use]
     pub fn negate(&self, max: u32) -> CharSet {
         let mut out = Vec::with_capacity(self.ranges.len() + 1);
         let mut next = 0u32;
@@ -77,6 +85,7 @@ impl CharSet {
         CharSet { ranges: out }
     }
 
+    #[must_use]
     pub fn clamp(&self, max: u32) -> CharSet {
         let mut out = Vec::with_capacity(self.ranges.len());
         for &(a, b) in &self.ranges {
@@ -88,6 +97,7 @@ impl CharSet {
         CharSet { ranges: out }
     }
 
+    #[must_use]
     pub fn intersect(&self, other: &CharSet) -> CharSet {
         let mut out = Vec::new();
         let (mut i, mut j) = (0, 0);
@@ -108,14 +118,17 @@ impl CharSet {
         CharSet { ranges: out }
     }
 
+    #[must_use]
     pub fn subtract(&self, other: &CharSet, max: u32) -> CharSet {
         self.intersect(&other.negate(max))
     }
 
+    #[must_use]
     pub fn xor(&self, other: &CharSet, max: u32) -> CharSet {
         self.subtract(other, max).union(&other.subtract(self, max))
     }
 
+    #[must_use]
     pub fn case_closure(&self, mode: CaseMode) -> CharSet {
         let mut extra: Vec<(u32, u32)> = Vec::new();
         for &(a, b) in &self.ranges {
@@ -173,10 +186,12 @@ impl CaseMode {
     }
 }
 
+#[must_use]
 pub fn is_turkish_i(c: u32) -> bool {
     matches!(c, 0x49 | 0x69 | 0x130 | 0x131)
 }
 
+#[must_use]
 pub fn caseless_equivalents(c: u32, mode: CaseMode) -> Vec<u32> {
     let mut out = vec![c];
     if mode.turkish && is_turkish_i(c) {

@@ -5,6 +5,8 @@ members = [
     "crates/hc-tls-provider",
     "crates/hfd",
     "crates/hrg",
+    "crates/search/pcre",
+    "crates/search/re",
 ]
 
 [workspace.package]
@@ -16,6 +18,8 @@ repository = "https://github.com/riya-amemiya/happy-cracking"
 [workspace.dependencies]
 hc-internal = { path = "crates/hc-internal", version = "=1.6.0" }
 hc-math = { path = "crates/crypto/math", version = "=1.6.0" }
+hc-pcre = { path = "crates/search/pcre", version = "=1.6.0" }
+hc-re = { path = "crates/search/re", version = "=1.6.0" }
 hc-tls-provider = { path = "crates/hc-tls-provider", version = "=1.6.0" }
 aes = "0.9.4"
 anyhow = "1.0.105"
