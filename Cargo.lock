@@ -544,6 +544,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "hc-grep"
+version = "1.6.0"
+dependencies = [
+ "memchr",
+ "memmap2",
+ "rayon",
+ "regex",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "hc-hash"
 version = "1.6.0"
 dependencies = [
@@ -565,13 +577,10 @@ dependencies = [
  "hc-charset",
  "hc-fs",
  "hc-gnu",
+ "hc-grep",
  "hc-walker",
  "memchr",
- "memmap2",
- "rayon",
  "regex",
- "serde",
- "serde_json",
 ]
 
 [[package]]
