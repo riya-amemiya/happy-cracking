@@ -208,4 +208,35 @@ impl Split {
         }
         Ok(None)
     }
+
+    /// [`Split::next`] for a caller that looked for the literal before it
+    /// took a cache. `found` is the first place at or after `at` where the
+    /// literal starts. It records what it finds in `last`, so that the
+    /// `next` that follows from `at` answers without a second search.
+    pub(crate) fn after(
+        &self,
+        cache: &mut dfa::Cache,
+        hay: &[u8],
+        at: usize,
+        mut found: Option<usize>,
+        last: &mut Option<(usize, usize)>,
+    ) -> Result<Option<usize>, GaveUp> {
+        while let Some(j) = found {
+            if let Some(start) = self.dfa.find_rev(&self.nfa, cache, hay, at, j)? {
+                *last = Some((j, start));
+                return Ok(Some(start));
+            }
+            found = self.literal(hay, j + 1);
+        }
+        Ok(None)
+    }
+
+    /// The first place at or after `from` where the literal starts. A
+    /// search call looks for it before it takes a cache, so a haystack
+    /// without the literal costs this search and nothing else.
+    #[inline]
+    pub(crate) fn literal(&self, hay: &[u8], from: usize) -> Option<usize> {
+        let rest = hay.get(from..)?;
+        self.finder.find(rest).map(|i| from + i)
+    }
 }
