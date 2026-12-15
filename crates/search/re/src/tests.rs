@@ -591,3 +591,15 @@ fn literal_sets_forget_the_previous_haystack_in_a_reused_buffer() {
     );
     assert_eq!(spans_ours(&re, &buf), [(12, 18), (25, 30), (44, 51)]);
 }
+
+#[test]
+fn split_replaces_the_prefix_prefilter_only_when_its_literal_is_much_rarer() {
+    let kept = Regex::new(r"fn [a-z_]+\(").unwrap();
+    assert!(kept.inner.prefilter.is_some());
+    assert!(kept.inner.split.is_none());
+    let kept = Regex::new(r"let \w+ =").unwrap();
+    assert!(kept.inner.prefilter.is_some());
+    let replaced = Regex::new(r#"(?:https?|ftp|file)://[^\s<>"'`\\^{}|]+"#).unwrap();
+    assert!(replaced.inner.prefilter.is_none());
+    assert!(replaced.inner.split.is_some());
+}
