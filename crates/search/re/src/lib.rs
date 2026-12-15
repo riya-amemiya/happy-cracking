@@ -11,10 +11,15 @@
 //! the next place of each literal until it moves past it, so a search over a
 //! haystack scans each literal about once. A pattern that is only
 //! a set of literals, none of which starts another, returns the literal that
-//! the prefilter found. Otherwise the unanchored forward DFA finds where the
-//! match ends and the reverse DFA, run back from there, finds where it
-//! starts, and a literal that every match holds after its prefix lets the
-//! forward DFA jump to the next place where a match can start. A `PikeVM`
+//! the prefilter found. A literal that every match holds after its prefix
+//! gives the leftmost place where a match can start, and the anchored
+//! forward DFA runs from there; this literal takes the place of a prefilter
+//! on the start of the match when its two rarest bytes are much rarer than
+//! those of the prefilter, because each of its candidates costs a reverse
+//! scan. Otherwise the unanchored forward DFA finds where the match ends and
+//! the reverse DFA, run back from there, finds where it starts, and the same
+//! literal lets the forward DFA jump to the next place where a match can
+//! start. A `PikeVM`
 //! resolves capture groups and takes over when a DFA gives up, which happens
 //! when its cache fills too often or when a Unicode word boundary meets a
 //! non-ASCII byte.
@@ -445,9 +450,40 @@ impl Inner {
         if self.anchored && at > 0 {
             return None;
         }
-        match &self.prefilter {
-            Some(pf) => self.find_prefixed(cache, pf, hay, at),
-            None => self.find_unanchored(cache, hay, at),
+        match (&self.prefilter, &self.split) {
+            (Some(pf), _) => self.find_prefixed(cache, pf, hay, at),
+            (None, Some(inner)) => self.find_split(cache, inner, hay, at),
+            (None, None) => self.find_unanchored(cache, hay, at),
+        }
+    }
+
+    fn find_split(
+        &self,
+        cache: &mut Cache,
+        inner: &split::Split,
+        hay: &[u8],
+        at: usize,
+    ) -> Option<(usize, usize)> {
+        let Parts {
+            split: Some(scache),
+            afwd,
+            ..
+        } = &mut **cache
+        else {
+            return self.find_unanchored(cache, hay, at);
+        };
+        let start = match inner.next(scache, hay, at, &mut None) {
+            Ok(Some(start)) => start,
+            Ok(None) => return None,
+            Err(dfa::GaveUp) => return self.find_unanchored(cache, hay, at),
+        };
+        match self
+            .afwd
+            .scan_fwd(&self.nfa, afwd, hay, start, false, NoSkip)
+        {
+            Ok((Some(end), _)) => Some((start, end)),
+            Ok((None, _)) => self.find_unanchored(cache, hay, start + 1),
+            Err(dfa::GaveUp) => self.pike(cache, hay, start, false),
         }
     }
 
@@ -613,11 +649,16 @@ impl Regex {
         };
         let literal = prefilter::literal(&parsed.hir).map(|lit| Finder::new(&lit).into_owned());
         let exact = prefilter.is_some() && prefilter::exact(&parsed.hir);
-        let split = if anchored || prefilter.is_some() {
+        let split = if anchored || exact {
             None
         } else {
             split::Split::build(&parsed.hir, groups, size_limit, dfa_limit)
         };
+        let prefilter = match (prefilter, &split) {
+            (Some(pf), Some(inner)) if pf.score().is_some_and(|s| inner.score() < s) => None,
+            (pf, _) => pf,
+        };
+        let split = if prefilter.is_some() { None } else { split };
         let skips = prefilter.is_some() || split.is_some();
         let fwd = dfa::Dfa::new(&nfa, anchored, false, skips, dfa_limit);
         let afwd = dfa::Dfa::new(&nfa, true, false, false, dfa_limit);
