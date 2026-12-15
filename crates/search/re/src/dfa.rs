@@ -80,6 +80,7 @@ pub(crate) struct Dfa {
     eoi: usize,
     quit: Vec<bool>,
     looks: Looks,
+    kinds: [Kind; 256],
     start_flag: bool,
     all: bool,
     limit: usize,
@@ -90,7 +91,7 @@ pub(crate) struct Cache {
     trans: Vec<u32>,
     keys: Vec<Key>,
     map: HashMap<Key, u32>,
-    starts: [u32; 5],
+    starts: [u32; Kind::COUNT],
     seen: SparseSet,
     stack: Vec<u32>,
     found: Vec<u32>,
@@ -100,14 +101,17 @@ pub(crate) struct Cache {
     memory: usize,
 }
 
-fn ctx_index(kind: Kind) -> usize {
-    match kind {
-        Kind::Edge => 0,
-        Kind::Lf => 1,
-        Kind::Cr => 2,
-        Kind::Word => 3,
-        Kind::Other => 4,
+/// The context of each byte with the properties that no assertion of the
+/// NFA reads dropped, so that the bytes it does not tell apart share one.
+fn kinds(nfa: &Nfa) -> [Kind; 256] {
+    let mut keep = 0;
+    if nfa.looks.word {
+        keep |= Kind::WORD;
     }
+    if nfa.looks.line {
+        keep |= Kind::LF | Kind::CR | Kind::TERM;
+    }
+    Kind::table(nfa.term, keep)
 }
 
 impl Dfa {
@@ -142,6 +146,7 @@ impl Dfa {
             eoi: nfa.class_count,
             quit,
             looks: nfa.looks,
+            kinds: kinds(nfa),
             start_flag: start_flag && !anchored && !reverse,
             all: false,
             limit,
@@ -163,7 +168,7 @@ impl Dfa {
             trans: Vec::new(),
             keys: Vec::new(),
             map: HashMap::new(),
-            starts: [UNKNOWN; 5],
+            starts: [UNKNOWN; Kind::COUNT],
             seen: SparseSet::new(nfa.states.len()),
             stack: Vec::new(),
             found: Vec::new(),
@@ -180,11 +185,11 @@ impl Dfa {
         cache.trans.clear();
         cache.keys.clear();
         cache.map.clear();
-        cache.starts = [UNKNOWN; 5];
+        cache.starts = [UNKNOWN; Kind::COUNT];
         cache.memory = 0;
         cache.trans.resize(self.stride, DEAD);
         cache.trans.resize(self.stride * 2, self.stride as u32);
-        for ctx in [Kind::Other, Kind::Edge] {
+        for ctx in [Kind::OTHER, Kind::EDGE] {
             cache.keys.push(Key {
                 ctx,
                 set: Box::new([]),
@@ -193,19 +198,15 @@ impl Dfa {
         }
     }
 
-    fn normalize(&self, kind: Kind) -> Kind {
-        match kind {
-            Kind::Word if !self.looks.word => Kind::Other,
-            Kind::Lf | Kind::Cr if !self.looks.line => Kind::Other,
-            k => k,
-        }
+    fn kind(&self, byte: u8) -> Kind {
+        self.kinds[usize::from(byte)]
     }
 
     fn context(&self, byte: Option<u8>) -> Result<Kind, GaveUp> {
         match byte {
-            None => Ok(Kind::Edge),
+            None => Ok(Kind::EDGE),
             Some(b) if b >= 0x80 && self.looks.unicode_word => Err(GaveUp),
-            Some(b) => Ok(self.normalize(Kind::of(b))),
+            Some(b) => Ok(self.kind(b)),
         }
     }
 
@@ -233,11 +234,19 @@ impl Dfa {
         Ok(id)
     }
 
+    #[inline]
     fn start_state(&self, nfa: &Nfa, cache: &mut Cache, ctx: Kind) -> Result<u32, GaveUp> {
-        let index = ctx_index(ctx);
-        if cache.starts[index] != UNKNOWN {
-            return Ok(cache.starts[index]);
+        let id = cache.starts[ctx.index()];
+        if id != UNKNOWN {
+            return Ok(id);
         }
+        self.new_start_state(nfa, cache, ctx)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn new_start_state(&self, nfa: &Nfa, cache: &mut Cache, ctx: Kind) -> Result<u32, GaveUp> {
+        let index = ctx.index();
         let id = self.intern(
             nfa,
             cache,
@@ -309,7 +318,7 @@ impl Dfa {
         let state = from as usize / self.stride;
         let ctx = cache.keys[state].ctx;
         let byte = (class != self.eoi).then(|| self.reps[class]);
-        let here = byte.map_or(Kind::Edge, |b| self.normalize(Kind::of(b)));
+        let here = byte.map_or(Kind::EDGE, |b| self.kind(b));
         let (prev, next) = if self.reverse {
             (here, ctx)
         } else {
@@ -479,7 +488,7 @@ impl Dfa {
         let mut left = marks.as_deref().map_or(0, |marks| marks.seen.len());
         let mut any = false;
         let len = hay.len();
-        let mut s = self.start_state(nfa, cache, Kind::Edge)?;
+        let mut s = self.start_state(nfa, cache, Kind::EDGE)?;
         let mut k = 0;
         while k < len {
             let byte = hay[if REV { len - 1 - k } else { k }];
