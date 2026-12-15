@@ -1151,3 +1151,143 @@ fn ten_sets_searched_in_turn_on_one_thread_keep_their_answers() {
         }
     }
 }
+
+#[test]
+fn unicode_properties_agree_with_the_regex_crate_on_code_points_older_than_unicode_17() {
+    let all: String = (0..=0x1_ffff)
+        .chain(0xe_0000..=0xe_0fff)
+        .filter_map(char::from_u32)
+        .collect();
+    let hay: Vec<u8> = regex::bytes::Regex::new(r"\p{age=16.0}+")
+        .unwrap()
+        .find_iter(all.as_bytes())
+        .flat_map(|m| m.as_bytes().to_vec())
+        .collect();
+    for name in [
+        "age=1.1",
+        "age=6.0",
+        "age=v12_1",
+        "Age=16.0",
+        "wb=Extend",
+        "Word_Break=Katakana",
+        "wb=MidNumLet",
+        "wb=Numeric",
+        "wb=Hebrew_Letter",
+        "wb=ExtendNumLet",
+        "sb=Upper",
+        "Sentence_Break=STerm",
+        "sb=Numeric",
+        "sb=Close",
+        "sb=ATerm",
+        "gcb=Extend",
+        "gcb=SpacingMark",
+        "Grapheme_Cluster_Break=L",
+        "gcb=ZWJ",
+        "gcb=Regional_Indicator",
+        "gcb=LVT",
+        "Bidi_Mirrored",
+        "Bidi_M",
+        "Hyphen",
+        "Other_Alphabetic",
+        "OAlpha",
+        "Other_Default_Ignorable_Code_Point",
+        "ODI",
+        "Other_Grapheme_Extend",
+        "OGr_Ext",
+        "Other_ID_Continue",
+        "OIDC",
+        "Other_ID_Start",
+        "OIDS",
+        "Other_Lowercase",
+        "OLower",
+        "Other_Math",
+        "OMath",
+        "Other_Uppercase",
+        "OUpper",
+        "cntrl",
+        "digit",
+        "punct",
+        "Combining_Mark",
+        "gc=any",
+        "any",
+        "assigned",
+        "ascii",
+        "Greek",
+        "Hiragana",
+        "sc=Han",
+        "scx=Common",
+        "scx=Zyyy",
+        "scx=Hira",
+        "isGreek",
+        "is_greek",
+        "Is Lu",
+        "IsAlphabetic",
+        "Gr\u{e9}ek",
+        "Word-Break=Mid_Letter",
+        "cf",
+        "sc",
+    ] {
+        for pattern in [format!(r"\p{{{name}}}"), format!(r"\P{{{name}}}")] {
+            assert_eq!(
+                spans_ours(&Regex::new(&pattern).unwrap(), &hay),
+                spans_theirs(&regex::bytes::Regex::new(&pattern).unwrap(), &hay),
+                "pattern {pattern:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn unicode_property_names_are_rejected_as_by_the_regex_crate() {
+    for name in [
+        "age",
+        "gc",
+        "gcb",
+        "sb",
+        "wb",
+        "script",
+        "scx",
+        "isc",
+        "is_c",
+        "isC",
+        "age=unassigned",
+        "age=4.2",
+        "wb=other",
+        "gcb=E_Base",
+        "gcb=eb",
+        "alpha=yes",
+        "Bidi_M=y",
+        "blk=Basic_Latin",
+        "sc=any",
+        "scx=Lu",
+        "gc=Greek",
+        "Other_Lowercas",
+    ] {
+        let pattern = format!(r"\p{{{name}}}");
+        assert!(
+            regex::bytes::Regex::new(&pattern).is_err(),
+            "regex accepts {pattern:?}"
+        );
+        assert!(Regex::new(&pattern).is_err(), "hc-re accepts {pattern:?}");
+    }
+}
+
+#[test]
+fn age_names_the_code_points_that_unicode_17_added() {
+    let old = Regex::new(r"\p{age=16.0}").unwrap();
+    let new = Regex::new(r"\p{age=17.0}").unwrap();
+    assert!(old.is_match("\u{20c0}".as_bytes()));
+    assert!(new.is_match("\u{20c0}".as_bytes()));
+    assert!(!old.is_match("\u{20c1}".as_bytes()));
+    assert!(new.is_match("\u{20c1}".as_bytes()));
+    assert!(!old.is_match("\u{20c2}".as_bytes()));
+    assert!(!new.is_match("\u{20c2}".as_bytes()));
+    let all: String = (0..=0x10_ffff).filter_map(char::from_u32).collect();
+    assert_eq!(
+        Regex::new(r"[\p{age=17.0}&&\P{age=16.0}]")
+            .unwrap()
+            .find_iter(all.as_bytes())
+            .count(),
+        4803
+    );
+}

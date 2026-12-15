@@ -3,6 +3,8 @@ use std::sync::OnceLock;
 use hc_pcre::charset::{CaseMode, CharSet};
 use hc_pcre::ucd::{self, PropKind};
 
+use super::tables::{self, Value};
+
 pub(crate) const MAX: u32 = 0x10_ffff;
 
 const FOLD: CaseMode = CaseMode {
@@ -13,18 +15,20 @@ const FOLD: CaseMode = CaseMode {
 };
 
 const GENERAL_CATEGORY_ALIASES: &[(&str, &str)] = &[
-    ("casedletter", "lamp"),
+    ("casedletter", "lc"),
     ("closepunctuation", "pe"),
+    ("cntrl", "cc"),
+    ("combiningmark", "m"),
     ("connectorpunctuation", "pc"),
     ("control", "cc"),
     ("currencysymbol", "sc"),
     ("dashpunctuation", "pd"),
     ("decimalnumber", "nd"),
+    ("digit", "nd"),
     ("enclosingmark", "me"),
     ("finalpunctuation", "pf"),
     ("format", "cf"),
     ("initialpunctuation", "pi"),
-    ("lc", "lamp"),
     ("letter", "l"),
     ("letternumber", "nl"),
     ("lineseparator", "zl"),
@@ -43,6 +47,7 @@ const GENERAL_CATEGORY_ALIASES: &[(&str, &str)] = &[
     ("othersymbol", "so"),
     ("paragraphseparator", "zp"),
     ("privateuse", "co"),
+    ("punct", "p"),
     ("punctuation", "p"),
     ("separator", "z"),
     ("spaceseparator", "zs"),
@@ -98,13 +103,53 @@ pub(crate) fn is_word_char(c: u32) -> bool {
 }
 
 fn normalize(text: &str) -> String {
-    text.chars()
-        .filter(|c| !matches!(c, ' ' | '_' | '-'))
-        .flat_map(char::to_lowercase)
+    let bytes = text.as_bytes();
+    let prefixed = bytes.len() >= 2 && bytes[..2].eq_ignore_ascii_case(b"is");
+    let mut name: String = bytes[if prefixed { 2 } else { 0 }..]
+        .iter()
+        .filter(|b| b.is_ascii() && !matches!(b, b' ' | b'_' | b'-'))
+        .map(|b| char::from(b.to_ascii_lowercase()))
+        .collect();
+    if prefixed && name == "c" {
+        name.insert_str(0, "is");
+    }
+    name
+}
+
+fn pairs(ranges: &[u32]) -> Vec<(u32, u32)> {
+    ranges
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&[first, last]| (first, last))
         .collect()
 }
 
+fn valued(table: &[Value], name: &str) -> Option<Vec<(u32, u32)>> {
+    table
+        .iter()
+        .find(|value| value.names.contains(&name))
+        .map(|value| pairs(value.ranges))
+}
+
+fn age(name: &str) -> Option<Vec<(u32, u32)>> {
+    let last = tables::AGE
+        .iter()
+        .position(|value| value.names.contains(&name))?;
+    let parts: Vec<_> = tables::AGE[..=last]
+        .iter()
+        .map(|value| pairs(value.ranges))
+        .collect();
+    Some(union(&parts))
+}
+
 fn general_category(name: &str) -> Option<Vec<(u32, u32)>> {
+    match name {
+        "any" => return Some(vec![(0, MAX)]),
+        "assigned" => return Some(negate(&named("cn"), MAX)),
+        "ascii" => return Some(vec![(0, 0x7f)]),
+        _ => {}
+    }
     let name = GENERAL_CATEGORY_ALIASES
         .iter()
         .find(|(long, _)| *long == name)
@@ -117,38 +162,63 @@ fn general_category(name: &str) -> Option<Vec<(u32, u32)>> {
     }
 }
 
-fn script(name: &str, extensions: bool) -> Option<Vec<(u32, u32)>> {
+fn script_value(name: &str) -> Option<u16> {
     match ucd::lookup_property_name(name.as_bytes()) {
-        Some((PropKind::Sc | PropKind::Scx, value)) => Some(ucd::property_ranges(
-            if extensions {
-                PropKind::Scx
-            } else {
-                PropKind::Sc
-            },
-            value,
-        )),
+        Some((PropKind::Sc | PropKind::Scx, value)) => Some(value),
         _ => None,
     }
 }
 
-fn bare(name: &str) -> Option<Vec<(u32, u32)>> {
-    match name {
-        "any" => return Some(vec![(0, MAX)]),
-        "assigned" => {
-            let unassigned = CharSet::from_ranges(named("cn"));
-            return Some(unassigned.negate(MAX).ranges().to_vec());
+fn script(name: &str) -> Option<Vec<(u32, u32)>> {
+    script_value(name).map(|value| ucd::property_ranges(PropKind::Sc, value))
+}
+
+fn script_extensions(name: &str) -> Option<Vec<(u32, u32)>> {
+    let value = script_value(name)?;
+    let mut set = ucd::property_ranges(PropKind::Scx, value);
+    if [script_value("zyyy"), script_value("zinh")].contains(&Some(value)) {
+        let listed = |c: u32| {
+            let list = ucd::script_extensions(c);
+            list.is_empty() || list.iter().any(|&s| u16::from(s) == value)
+        };
+        let mut kept = Vec::new();
+        for (lo, hi) in set {
+            let mut c = lo;
+            while c <= hi {
+                if listed(c) {
+                    let first = c;
+                    while c < hi && listed(c + 1) {
+                        c += 1;
+                    }
+                    kept.push((first, c));
+                }
+                c += 1;
+            }
         }
-        "ascii" => return Some(vec![(0, 0x7f)]),
-        _ => {}
+        set = kept;
     }
-    if let Some(set) = general_category(name) {
-        return Some(set);
-    }
-    if let Some(set) = script(name, true) {
+    Some(set)
+}
+
+fn binary(name: &str) -> Option<Vec<(u32, u32)>> {
+    if let Some(set) = valued(tables::BINARY, name) {
         return Some(set);
     }
     match ucd::lookup_property_name(name.as_bytes()) {
         Some((PropKind::Bool, value)) => Some(ucd::property_ranges(PropKind::Bool, value)),
+        _ => None,
+    }
+}
+
+fn by_value(key: &str, value: &str) -> Option<Vec<(u32, u32)>> {
+    match key {
+        "gc" | "generalcategory" => general_category(value),
+        "sc" | "script" => script(value),
+        "scx" | "scriptextensions" => script_extensions(value),
+        "age" => age(value),
+        "gcb" | "graphemeclusterbreak" => valued(tables::GRAPHEME_CLUSTER_BREAK, value),
+        "sb" | "sentencebreak" => valued(tables::SENTENCE_BREAK, value),
+        "wb" | "wordbreak" => valued(tables::WORD_BREAK, value),
         _ => None,
     }
 }
@@ -162,18 +232,13 @@ pub(crate) fn property(text: &str) -> Option<Vec<(u32, u32)>> {
         (None, text, false)
     };
     let value = normalize(value);
-    let set = match key.map(normalize).as_deref() {
-        None => bare(&value)?,
-        Some("gc" | "generalcategory") => general_category(&value)?,
-        Some("sc" | "script") => script(&value, false)?,
-        Some("scx" | "scriptextensions") => script(&value, true)?,
-        Some(_) => return None,
+    let set = match key {
+        None => general_category(&value)
+            .or_else(|| script(&value))
+            .or_else(|| binary(&value))?,
+        Some(key) => by_value(&normalize(key), &value)?,
     };
-    Some(if negated {
-        CharSet::from_ranges(set).negate(MAX).ranges().to_vec()
-    } else {
-        set
-    })
+    Some(if negated { negate(&set, MAX) } else { set })
 }
 
 pub(crate) fn fold(ranges: &[(u32, u32)]) -> Vec<(u32, u32)> {
