@@ -117,15 +117,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "block-padding"
-version = "0.4.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "710f1dd022ef4e93f8a438b4ba958de7f64308434fa6a87104481645cc30068b"
-dependencies = [
- "hybrid-array",
-]
-
-[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -466,8 +457,6 @@ name = "happy-cracking"
 version = "1.6.0"
 dependencies = [
  "anyhow",
- "base64",
- "cipher",
  "clap",
  "hc-analysis",
  "hc-cipher",
@@ -479,13 +468,6 @@ dependencies = [
  "hc-solve",
  "hc-symmetric",
  "hex",
- "md-5",
- "num-bigint",
- "num-traits",
- "rayon",
- "serde_json",
- "sha1",
- "sha2",
  "zip",
 ]
 
@@ -910,7 +892,6 @@ version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a580c13f0ffc335ef42dd3f6b1a41b726051c5e1656d9a3aa6fddb3c5dfbbf9"
 dependencies = [
- "block-padding",
  "hybrid-array",
 ]
 
