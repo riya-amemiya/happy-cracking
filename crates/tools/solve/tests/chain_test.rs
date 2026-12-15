@@ -1,4 +1,4 @@
-use happy_cracking::crypto::chain;
+use hc_solve::chain;
 
 #[test]
 fn chain_single_base64_encode() {
@@ -51,7 +51,7 @@ fn chain_hex_roundtrip() {
 #[test]
 fn chain_multiple_operations() {
     let result = chain::chain("hello", "upper,base64-encode").unwrap();
-    let expected = happy_cracking::crypto::base64::encode("HELLO");
+    let expected = hc_encoding::base64::encode("HELLO");
     assert_eq!(result, expected);
 }
 
@@ -112,7 +112,7 @@ fn chain_too_many_operations_errors() {
 
 #[test]
 fn chain_rejects_expanding_op_over_output_limit() {
-    let encoded = happy_cracking::crypto::binary::encode("hello");
+    let encoded = hc_encoding::binary::encode("hello");
     assert!(encoded.len() > 20);
     let err = chain::chain_with_limit("hello", "binary-encode", 20).unwrap_err();
     assert!(err.to_string().contains("Output size limit exceeded"));
@@ -120,7 +120,7 @@ fn chain_rejects_expanding_op_over_output_limit() {
 
 #[test]
 fn chain_allows_expanding_op_under_output_limit() {
-    let expected = happy_cracking::crypto::binary::encode("hello");
+    let expected = hc_encoding::binary::encode("hello");
     let result = chain::chain_with_limit("hello", "binary-encode", expected.len()).unwrap();
     assert_eq!(result, expected);
 }

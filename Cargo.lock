@@ -476,6 +476,7 @@ dependencies = [
  "hc-hash",
  "hc-math",
  "hc-net",
+ "hc-solve",
  "hc-symmetric",
  "hex",
  "md-5",
@@ -649,6 +650,18 @@ dependencies = [
  "hc-pcre",
  "memchr",
  "regex",
+]
+
+[[package]]
+name = "hc-solve"
+version = "1.6.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "hc-analysis",
+ "hc-cipher",
+ "hc-encoding",
+ "hex",
 ]
 
 [[package]]
