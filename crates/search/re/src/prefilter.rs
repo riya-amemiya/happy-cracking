@@ -1,8 +1,12 @@
 use memchr::memmem::Finder;
 
+use super::columns::{Columns, Seen};
 use super::hir::{Class, Hir};
 
 const MAX_LITERALS: usize = 64;
+const MAX_GATHERED: usize = 1024;
+const MIN_KEPT: usize = 2;
+const MAX_KEPT: usize = 4;
 const MAX_LENGTH: usize = 16;
 const MAX_CLASS: u32 = 16;
 const MAX_SET: usize = 4;
@@ -17,12 +21,96 @@ pub(crate) enum Prefilter {
     Byte3(u8, u8, u8),
     Multi(Box<Multi>),
     Set(Box<[Finder<'static>]>),
-    Rare {
-        bytes: [u8; 3],
-        count: usize,
-        offset: usize,
-        multi: Box<Multi>,
-    },
+    Rare(Rare),
+    Columns(Box<Columns>),
+}
+
+/// A prefilter for literals that all hold one of up to three bytes at
+/// `offset`: `memchr` looks for those bytes, and `multi` checks each place
+/// that it finds. No search is faster while the bytes are rare in the
+/// haystack, and where they are common the check runs for nearly every one
+/// of them and finds no literal. Which of the two holds differs from one
+/// haystack to the next and from one part of a haystack to the next, so a
+/// table of byte frequencies cannot tell, and with `dense` the search finds
+/// out as it goes: in each stretch of `WINDOW` bytes it counts the
+/// candidates that fail within the first `SAMPLE` bytes that it reads, and
+/// at the quota of the dense search it leaves the rest of the stretch to
+/// that search. Counting costs no pass of its own, and a haystack shorter
+/// than `SAMPLE` is searched with `memchr` alone. The bytes and the offset
+/// sit in the [`Prefilter`] itself and only `multi` behind a box, so
+/// `memchr` starts without a pointer to load first: with all of it behind
+/// one box, one search for each line of 35 bytes took 3% to 5% longer.
+#[derive(Clone, Debug)]
+pub(crate) struct Rare {
+    bytes: [u8; 3],
+    count: usize,
+    offset: usize,
+    multi: Box<Multi>,
+    pub(crate) dense: Option<Dense>,
+}
+
+/// How a [`Rare`] searches a stretch of the haystack in which its bytes are
+/// common: with one `memmem` scan for each of two or three literals of
+/// three bytes or more, and by two byte offsets otherwise.
+#[derive(Clone, Debug)]
+pub(crate) enum Dense {
+    Set(Box<[Finder<'static>]>),
+    Columns(Box<Columns>),
+}
+
+/// What a search that chooses its way at run time knows about the stretch
+/// of the haystack that it searched last: the stretch runs from `from`,
+/// where a search entered it, to `until`, the next multiple of `WINDOW` or
+/// the end of the haystack. What happens before `sampled` is counted down in
+/// `left`, and at 0 the stretch is `crowded`. A [`Rare`] counts its
+/// candidates that fail, and the rest of a crowded stretch goes to its dense
+/// search. A [`Prefilter::Columns`] counts the search calls that start
+/// there, and those that start in the rest of a crowded stretch go to
+/// [`Multi::find`]. `hay` and `len` are the address and the length of the
+/// haystack. Unlike the rest of a [`Memo`] this is kept from one search
+/// call to the next, so a caller that searches one haystack line by line
+/// counts in each stretch once. A different haystack at the same address
+/// and of the same length takes over the verdict of one stretch, which
+/// changes how fast that stretch is searched and not what is found there.
+#[derive(Clone, Copy, Debug, Default)]
+struct Stretch {
+    hay: usize,
+    len: usize,
+    from: usize,
+    until: usize,
+    sampled: usize,
+    left: usize,
+    crowded: bool,
+}
+
+impl Stretch {
+    /// Whether `at` lies in this stretch and `hay` is its haystack.
+    fn holds(&self, hay: &[u8], at: usize) -> bool {
+        self.hay == hay.as_ptr().addr()
+            && self.len == hay.len()
+            && self.from <= at
+            && at < self.until
+    }
+
+    /// The stretch that a search enters at `at`, which counts down from
+    /// `quota`. With less than `SAMPLE` bytes up to its end it counts
+    /// nothing.
+    fn enter(hay: &[u8], at: usize, quota: usize) -> Stretch {
+        let until = ((at / WINDOW + 1) * WINDOW).min(hay.len());
+        Stretch {
+            hay: hay.as_ptr().addr(),
+            len: hay.len(),
+            from: at,
+            until,
+            sampled: if until - at >= SAMPLE {
+                at + SAMPLE
+            } else {
+                at
+            },
+            left: quota,
+            crowded: false,
+        }
+    }
 }
 
 /// What one literal of a [`Prefilter::Set`] learned from its last scan,
@@ -55,123 +143,190 @@ enum Phase {
     Windows,
 }
 
-/// What each literal of a [`Prefilter::Set`] learned during one search, so
-/// a search that moves forward scans each literal about once. A memo
-/// belongs to one haystack and is reset before every search call and before
-/// the first match of a match iterator.
+/// What a prefilter learned during one search. `set` holds what each
+/// literal of a [`Prefilter::Set`] or a [`Dense::Set`] learned, so a search
+/// that moves forward scans each literal about once, and `seen` holds the
+/// block that a [`Columns`] compared last. Both belong to one haystack and
+/// are reset before every search call and before the first match of a match
+/// iterator. `fresh` holds from that reset until a [`Prefilter::Columns`]
+/// searches, which so knows the first search of a call. `stretch` is what a
+/// search that chooses its way at run time counted, and a reset keeps it.
+/// `len` is the length of the literal that the last search of a
+/// [`Prefilter::Multi`], a [`Prefilter::Columns`], or a [`Prefilter::Rare`]
+/// found, which the check of the candidate knows and [`Prefilter::len`]
+/// hands to a pattern that is only literals.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Memo {
     set: Vec<Known>,
     phase: Phase,
+    seen: Seen,
+    fresh: bool,
+    stretch: Stretch,
+    len: usize,
 }
 
 impl Memo {
     pub(crate) fn reset(&mut self) {
         self.phase = Phase::First;
+        self.seen.reset();
+        self.fresh = true;
     }
+
+    /// The start of `span`, a literal and its length, with the length kept
+    /// for [`Prefilter::len`].
+    #[inline]
+    fn keep(&mut self, span: Option<(usize, usize)>) -> Option<usize> {
+        let (start, len) = span?;
+        self.len = len;
+        Some(start)
+    }
+}
+
+/// One literal, or every ASCII case form of one, as a mask and a value over
+/// its first 16 bytes: a position holds it when the masked bytes there equal
+/// the value. A letter of which the literals hold both cases in every
+/// combination has `0xdf` in the mask, so the forms of a case-insensitive
+/// word take one entry and one comparison instead of one for each form.
+#[derive(Clone, Debug)]
+struct Entry {
+    value: u128,
+    mask: u128,
+    len: usize,
+    tail: Vec<u8>,
+}
+
+impl Entry {
+    fn new(lit: &[u8], folded: impl Fn(usize) -> bool) -> Entry {
+        let mut value = [0u8; 16];
+        let mut mask = [0u8; 16];
+        for (k, ((v, m), &byte)) in value.iter_mut().zip(&mut mask).zip(lit).enumerate() {
+            *m = if folded(k) { 0xdf } else { 0xff };
+            *v = byte & *m;
+        }
+        Entry {
+            value: u128::from_le_bytes(value),
+            mask: u128::from_le_bytes(mask),
+            len: lit.len(),
+            tail: lit.get(16..).unwrap_or_default().to_vec(),
+        }
+    }
+}
+
+fn entries(lits: &[Vec<u8>]) -> Vec<Entry> {
+    let mut groups: Vec<(Vec<u8>, Vec<&[u8]>)> = Vec::new();
+    for lit in lits {
+        let key = lit.to_ascii_uppercase();
+        match groups.iter_mut().find(|group| group.0 == key) {
+            Some(group) => group.1.push(lit),
+            None => groups.push((key, vec![lit])),
+        }
+    }
+    let mut out = Vec::new();
+    for (key, forms) in groups {
+        let folded = |k: usize| forms.iter().any(|form| form[k] != forms[0][k]);
+        let count = (0..key.len()).filter(|&k| folded(k)).count();
+        if count > 0 && key.len() <= 16 && forms.len() == 1 << count {
+            out.push(Entry::new(forms[0], folded));
+        } else {
+            out.extend(forms.iter().map(|form| Entry::new(form, |_| false)));
+        }
+    }
+    out
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct Multi {
     tables: [[u64; 256]; 3],
-    lits: Vec<Vec<u8>>,
-    heads: Vec<(u64, u64)>,
+    entries: Vec<Entry>,
     width: usize,
 }
 
-fn head(lit: &[u8]) -> (u64, u64) {
-    let mut value = [0u8; 8];
-    let mut mask = [0u8; 8];
-    for (k, &byte) in lit.iter().take(8).enumerate() {
-        value[k] = byte;
-        mask[k] = 0xff;
-    }
-    (u64::from_le_bytes(value), u64::from_le_bytes(mask))
-}
-
 impl Multi {
-    fn new(lits: Vec<Vec<u8>>) -> Multi {
+    pub(super) fn new(lits: &[Vec<u8>]) -> Multi {
         let width = lits.iter().map(Vec::len).min().unwrap_or(1).min(3);
+        let entries = entries(lits);
         let mut tables = [[0u64; 256]; 3];
-        for (i, lit) in lits.iter().enumerate() {
+        for (i, entry) in entries.iter().enumerate() {
+            let (value, mask) = (entry.value.to_le_bytes(), entry.mask.to_le_bytes());
             for (j, table) in tables.iter_mut().enumerate() {
-                if j < width {
-                    table[usize::from(lit[j])] |= 1 << i;
-                } else {
-                    for entry in table.iter_mut() {
-                        *entry |= 1 << i;
+                for (byte, slot) in (0..=u8::MAX).zip(table.iter_mut()) {
+                    if j >= width || byte & mask[j] == value[j] {
+                        *slot |= 1 << i;
                     }
                 }
             }
         }
-        let heads = lits.iter().map(|lit| head(lit)).collect();
         Multi {
             tables,
-            lits,
-            heads,
+            entries,
             width,
         }
     }
 
+    /// The length of the first literal among `bits` that `rest` starts with.
     #[inline]
     fn hit(&self, mut bits: u64, rest: &[u8]) -> Option<usize> {
-        if let Some(word) = rest.first_chunk::<8>() {
-            let word = u64::from_le_bytes(*word);
-            while bits != 0 {
-                let i = bits.trailing_zeros() as usize;
-                let (value, mask) = self.heads[i];
-                let lit = &self.lits[i];
-                if word & mask == value && (lit.len() <= 8 || rest.starts_with(lit)) {
-                    return Some(i);
-                }
-                bits &= bits - 1;
-            }
-            return None;
-        }
+        let word = if let Some(chunk) = rest.first_chunk::<16>() {
+            u128::from_le_bytes(*chunk)
+        } else {
+            let mut padded = [0u8; 16];
+            padded[..rest.len()].copy_from_slice(rest);
+            u128::from_le_bytes(padded)
+        };
         while bits != 0 {
-            let i = bits.trailing_zeros() as usize;
-            if rest.starts_with(&self.lits[i]) {
-                return Some(i);
+            let entry = &self.entries[bits.trailing_zeros() as usize];
+            if word & entry.mask == entry.value
+                && entry.len <= rest.len()
+                && (entry.len <= 16 || rest[16..].starts_with(&entry.tail))
+            {
+                return Some(entry.len);
             }
             bits &= bits - 1;
         }
         None
     }
 
-    #[inline]
-    fn verify(&self, bits: u64, rest: &[u8]) -> bool {
-        self.hit(bits, rest).is_some()
-    }
-
-    #[inline]
-    fn candidates(&self, rest: &[u8]) -> u64 {
-        let mut bits = u64::MAX;
-        for (table, &byte) in self.tables.iter().zip(rest).take(self.width) {
-            bits &= table[usize::from(byte)];
-        }
-        bits
-    }
-
-    fn matched_len(&self, rest: &[u8]) -> usize {
-        self.hit(self.candidates(rest), rest)
-            .map_or(0, |i| self.lits[i].len())
-    }
-
-    #[inline]
-    fn check(&self, rest: &[u8]) -> bool {
-        if rest.len() < self.width {
-            return false;
-        }
-        let bits = self.candidates(rest);
-        bits != 0 && self.verify(bits, rest)
-    }
-
-    /// The first place at or after `at` where one of the literals starts.
-    /// It stays a call: inlined into [`Prefilter::find`] next to the window
-    /// search of [`find_set`], its loop takes two more instructions for
-    /// each block of eight positions.
+    /// [`Multi::hit`] as a call. With the check inlined into the loop of
+    /// [`Multi::find`], that loop takes one more instruction for each
+    /// position.
     #[inline(never)]
-    fn find(&self, hay: &[u8], at: usize) -> Option<usize> {
+    fn check(&self, bits: u64, rest: &[u8]) -> Option<usize> {
+        self.hit(bits, rest)
+    }
+
+    /// [`Multi::starts`] as a call, for the searches that check a candidate
+    /// now and then: the columns, and the `memchr` search of a haystack
+    /// that is long enough to count in.
+    #[inline(never)]
+    pub(super) fn matched(&self, rest: &[u8]) -> Option<usize> {
+        self.starts(rest)
+    }
+
+    /// The length of the literal that `rest` starts with. The `memchr` loop
+    /// of [`Rare::span`] inlines it: a caller that searches line by line
+    /// runs that loop for a few candidates with every call, and with the
+    /// check as a call one search for each line of 35 bytes took 4% longer.
+    #[inline]
+    fn starts(&self, rest: &[u8]) -> Option<usize> {
+        let [t0, t1, t2] = &self.tables;
+        let bits = match rest.first_chunk::<3>() {
+            Some(&[a, b, c]) => t0[usize::from(a)] & t1[usize::from(b)] & t2[usize::from(c)],
+            None if rest.len() < self.width => 0,
+            None => self
+                .tables
+                .iter()
+                .zip(rest)
+                .fold(u64::MAX, |bits, (table, &byte)| {
+                    bits & table[usize::from(byte)]
+                }),
+        };
+        match bits {
+            0 => None,
+            bits => self.hit(bits, rest),
+        }
+    }
+
+    fn find(&self, hay: &[u8], at: usize) -> Option<(usize, usize)> {
         let [t0, t1, t2] = &self.tables;
         let last = hay.len().checked_sub(self.width)?;
         let mut p = at;
@@ -188,8 +343,10 @@ impl Multi {
                 }
                 if any != 0 {
                     for (k, &bits) in each.iter().enumerate() {
-                        if bits != 0 && self.verify(bits, &hay[p + k..]) {
-                            return Some(p + k);
+                        if bits != 0
+                            && let Some(len) = self.check(bits, &hay[p + k..])
+                        {
+                            return Some((p + k, len));
                         }
                     }
                 }
@@ -204,8 +361,10 @@ impl Multi {
             if self.width > 2 {
                 bits &= t2[usize::from(hay[p + 2])];
             }
-            if bits != 0 && self.verify(bits, &hay[p..]) {
-                return Some(p);
+            if bits != 0
+                && let Some(len) = self.check(bits, &hay[p..])
+            {
+                return Some((p, len));
             }
             p += 1;
         }
@@ -213,16 +372,23 @@ impl Multi {
     }
 }
 
-/// The first place at or after `at` where a literal of a set starts, for
-/// the second and the later candidates of a search. The search cuts the
-/// haystack into windows of `WINDOW` bytes at fixed positions and looks for
-/// every literal in one window before it moves to the next, so the scans of
-/// the later literals read bytes that the first scan left in the cache,
-/// instead of each literal running ahead to its own next occurrence.
-fn find_set(finders: &[Finder<'static>], hay: &[u8], at: usize, memo: &mut Memo) -> Option<usize> {
+/// The first place at or after `at` and before `until` where a literal of a
+/// set starts, for the second and the later candidates of a search. The
+/// search cuts the haystack into windows of `WINDOW` bytes at fixed
+/// positions and looks for every literal in one window before it moves to
+/// the next, so the scans of the later literals read bytes that the first
+/// scan left in the cache, instead of each literal running ahead to its own
+/// next occurrence.
+fn find_set(
+    finders: &[Finder<'static>],
+    hay: &[u8],
+    at: usize,
+    until: usize,
+    memo: &mut Memo,
+) -> Option<usize> {
     let mut lo = at;
-    while lo < hay.len() {
-        let hi = ((lo / WINDOW + 1) * WINDOW).min(hay.len());
+    while lo < until {
+        let hi = ((lo / WINDOW + 1) * WINDOW).min(until);
         let mut start = usize::MAX;
         for (finder, slot) in finders.iter().zip(&mut memo.set) {
             if lo < slot.from || slot.last < lo {
@@ -249,17 +415,18 @@ fn find_set(finders: &[Finder<'static>], hay: &[u8], at: usize, memo: &mut Memo)
 const FIRST: usize = 256;
 const GROWTH: usize = 4;
 
-/// The first place at or after `at` where a literal of a set starts, for
-/// the first candidate of a search. It searches one chunk after another,
-/// and in a chunk the scan of a literal stops where an earlier literal of
-/// the set was found, so a search whose first candidate matches reads each
-/// literal up to that candidate and no further. The chunks start small
-/// because the scan of the first literal has no hit to stop at.
-fn find_first(finders: &[Finder<'static>], hay: &[u8], at: usize) -> Option<usize> {
+/// The first place at or after `at` and before `until` where a literal of a
+/// set starts, for the first candidate of a search. It searches one chunk
+/// after another, and in a chunk the scan of a literal stops where an
+/// earlier literal of the set was found, so a search whose first candidate
+/// matches reads each literal up to that candidate and no further. The
+/// chunks start small because the scan of the first literal has no hit to
+/// stop at.
+fn find_first(finders: &[Finder<'static>], hay: &[u8], at: usize, until: usize) -> Option<usize> {
     let mut lo = at;
     let mut step = FIRST;
-    while lo < hay.len() {
-        let hi = lo.saturating_add(step).min(hay.len());
+    while lo < until {
+        let hi = lo.saturating_add(step).min(until);
         let mut start = hi;
         for finder in finders {
             let end = (start + finder.needle().len() - 1).min(hay.len());
@@ -276,6 +443,195 @@ fn find_first(finders: &[Finder<'static>], hay: &[u8], at: usize) -> Option<usiz
     None
 }
 
+/// The first place at or after `at` and before `until` where a literal of a
+/// set starts. [`find_first`] looks for it until the search has a
+/// candidate, and [`find_set`] looks for the candidates after that one.
+#[inline]
+fn set_start(
+    finders: &[Finder<'static>],
+    hay: &[u8],
+    at: usize,
+    until: usize,
+    memo: &mut Memo,
+) -> Option<usize> {
+    match memo.phase {
+        Phase::First => {
+            let found = find_first(finders, hay, at, until);
+            if found.is_some() {
+                memo.phase = Phase::Second;
+            }
+            return found;
+        }
+        Phase::Second => {
+            memo.set.fill(UNKNOWN);
+            memo.phase = Phase::Windows;
+        }
+        Phase::Windows => {}
+    }
+    find_set(finders, hay, at, until, memo)
+}
+
+/// The length of the first literal of a set that `rest` starts with. The
+/// scans of a set return a place and not a literal, so the length is looked
+/// up only for a search that has a use for it.
+fn set_len(finders: &[Finder<'static>], rest: &[u8]) -> usize {
+    finders
+        .iter()
+        .map(Finder::needle)
+        .find(|needle| rest.starts_with(needle))
+        .map_or(0, <[u8]>::len)
+}
+
+/// The first literal of `columns` at or after `at` and its length. The
+/// columns compare a block of positions at once, which pays for a search
+/// that reads `SHORT` bytes or more before it finds a literal. A rest of
+/// the haystack below that goes to [`Multi::find`]. So do the calls of a
+/// caller that searches line by line through a part of the haystack with a
+/// literal every few lines, because each of them compares a block and uses
+/// a few positions of it: the calls that start within the first `SAMPLE`
+/// bytes of a stretch are counted, and once they are `SHORT` bytes apart or
+/// less on average, those that start in the rest of the stretch run
+/// [`Multi::find`]. Only the first search of a call is counted and sent
+/// there. A match iterator resets the memo once, so it keeps the blocks
+/// that it compared and stays with the columns.
+fn columns_span(
+    columns: &Columns,
+    hay: &[u8],
+    at: usize,
+    memo: &mut Memo,
+) -> Option<(usize, usize)> {
+    if hay.len() - at < SHORT {
+        return columns.multi().find(hay, at);
+    }
+    if std::mem::take(&mut memo.fresh) && hay.len() - at >= SAMPLE {
+        if !memo.stretch.holds(hay, at) {
+            memo.stretch = Stretch::enter(hay, at, SAMPLE / SHORT);
+        } else if !memo.stretch.crowded && at < memo.stretch.sampled {
+            memo.stretch.left -= 1;
+            memo.stretch.crowded = memo.stretch.left == 0;
+        }
+        if memo.stretch.crowded {
+            return columns.multi().find(hay, at);
+        }
+    }
+    columns.find(hay, at, hay.len(), &mut memo.seen)
+}
+
+impl Dense {
+    /// The dense search for `lits`, the shortest of which has `shortest`
+    /// bytes. A set of four literals goes to the columns, because it scans
+    /// the haystack four times and a caller that searches line by line
+    /// starts those scans again with every call. So do literals that share
+    /// both bytes of the columns, such as `i32`, `u32`, and `f32`: one
+    /// comparison finds them all.
+    fn build(lits: &[Vec<u8>], shortest: usize) -> Option<Dense> {
+        let columns = Columns::build(lits, shortest);
+        let shared = columns.as_ref().is_some_and(|found| found.terms() == 1);
+        if lits.len() <= MAX_DENSE_SET && shortest >= MIN_SET_LENGTH && !shared {
+            return Some(Dense::Set(finders(lits)));
+        }
+        columns.map(|found| Dense::Columns(Box::new(found)))
+    }
+
+    /// The candidates of a [`Rare`] that fail within the first `SAMPLE`
+    /// bytes of a stretch before the dense search takes the stretch over.
+    pub(crate) fn quota(&self) -> usize {
+        match self {
+            Dense::Set(finders) => SAMPLE * finders.len() / SET_GAP,
+            Dense::Columns(columns) => SAMPLE * columns.terms() / COLUMNS_GAP,
+        }
+    }
+}
+
+impl Rare {
+    /// The first place at or after `at` where a literal can start, which is
+    /// one that holds one of `bytes` at `offset`.
+    #[inline]
+    fn candidate(&self, hay: &[u8], at: usize) -> Option<usize> {
+        let [a, b, c] = self.bytes;
+        let tail = hay.get(at + self.offset..)?;
+        let i = match self.count {
+            1 => memchr::memchr(a, tail),
+            2 => memchr::memchr2(a, b, tail),
+            _ => memchr::memchr3(a, b, c, tail),
+        }?;
+        Some(at + i)
+    }
+
+    /// The start of the first literal at or after `at` and its length. With
+    /// less than `SAMPLE` bytes left there is nothing to count in, so a
+    /// caller that searches one short line with each call runs the `memchr`
+    /// search alone and pays nothing for the dense one.
+    #[inline]
+    fn span(&self, hay: &[u8], at: usize, memo: &mut Memo) -> Option<(usize, usize)> {
+        if hay.len() - at >= SAMPLE
+            && let Some(dense) = &self.dense
+        {
+            return self.adapt(dense, hay, at, memo);
+        }
+        let mut at = at;
+        loop {
+            let start = self.candidate(hay, at)?;
+            if let Some(len) = self.multi.starts(&hay[start..]) {
+                return Some((start, len));
+            }
+            at = start + 1;
+        }
+    }
+
+    /// [`Rare::span`] for a haystack that is long enough to count in. Each
+    /// turn of the outer loop searches up to the end of one stretch, with
+    /// `dense` once the stretch is crowded and with `memchr` before that. A
+    /// candidate that `memchr` finds past the stretch opens the next stretch
+    /// where it lies, so a part of the haystack without candidates is read
+    /// once and never counted.
+    #[inline(never)]
+    fn adapt(
+        &self,
+        dense: &Dense,
+        hay: &[u8],
+        mut at: usize,
+        memo: &mut Memo,
+    ) -> Option<(usize, usize)> {
+        loop {
+            if !memo.stretch.holds(hay, at) {
+                memo.stretch = Stretch::enter(hay, at, dense.quota());
+            }
+            let until = memo.stretch.until;
+            if memo.stretch.crowded {
+                let found = match dense {
+                    Dense::Set(finders) => set_start(finders, hay, at, until, memo)
+                        .map(|start| (start, set_len(finders, &hay[start..]))),
+                    Dense::Columns(columns) => columns.find(hay, at, until, &mut memo.seen),
+                };
+                if found.is_some() || until == hay.len() {
+                    return found;
+                }
+                at = until;
+                continue;
+            }
+            loop {
+                let start = self.candidate(hay, at)?;
+                if start >= until {
+                    at = start;
+                    break;
+                }
+                if let Some(len) = self.multi.matched(&hay[start..]) {
+                    return Some((start, len));
+                }
+                at = start + 1;
+                if start < memo.stretch.sampled {
+                    memo.stretch.left -= 1;
+                    if memo.stretch.left == 0 {
+                        memo.stretch.crowded = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
+
 impl Prefilter {
     pub(crate) fn score(&self) -> Option<u32> {
         match self {
@@ -285,82 +641,74 @@ impl Prefilter {
             Prefilter::Byte3(a, b, c) => {
                 Some((frequency(*a) + frequency(*b) + frequency(*c)) * 1000)
             }
-            Prefilter::Rare { bytes, count, .. } => {
-                Some(bytes[..*count].iter().map(|&b| frequency(b)).sum::<u32>() * 1000)
+            Prefilter::Rare(rare) => {
+                let bytes = &rare.bytes[..rare.count];
+                Some(bytes.iter().map(|&b| frequency(b)).sum::<u32>() * 1000)
             }
+            Prefilter::Columns(columns) => Some(columns.score()),
             Prefilter::Multi(_) => Some(u32::MAX),
             Prefilter::Set(_) => None,
         }
     }
 
     pub(crate) fn memo(&self) -> Memo {
-        match self {
-            Prefilter::Set(finders) => Memo {
-                set: vec![UNKNOWN; finders.len()],
-                ..Memo::default()
+        let literals = match self {
+            Prefilter::Set(finders) => finders.len(),
+            Prefilter::Rare(rare) => match &rare.dense {
+                Some(Dense::Set(finders)) => finders.len(),
+                _ => 0,
             },
-            _ => Memo::default(),
+            _ => 0,
+        };
+        Memo {
+            set: vec![UNKNOWN; literals],
+            ..Memo::default()
         }
     }
 
-    pub(crate) fn matched_len(&self, hay: &[u8], start: usize) -> usize {
+    /// The length of the literal at `start`, the place that the last
+    /// [`Prefilter::find`] returned.
+    pub(crate) fn len(&self, hay: &[u8], start: usize, memo: &Memo) -> usize {
         match self {
             Prefilter::Substring(f) => f.needle().len(),
-            Prefilter::Set(finders) => finders
-                .iter()
-                .map(Finder::needle)
-                .find(|needle| hay[start..].starts_with(needle))
-                .map_or(0, <[u8]>::len),
+            Prefilter::Set(finders) => set_len(finders, &hay[start..]),
             Prefilter::Byte1(_) | Prefilter::Byte2(..) | Prefilter::Byte3(..) => 1,
-            Prefilter::Multi(multi) | Prefilter::Rare { multi, .. } => {
-                multi.matched_len(&hay[start..])
-            }
+            Prefilter::Multi(_) | Prefilter::Columns(_) | Prefilter::Rare(_) => memo.len,
         }
     }
 
+    /// The start of the first literal at or after `at`. The length of that
+    /// literal is left for [`Prefilter::len`] and not returned beside the
+    /// start: with both returned, one search for each line of 35 bytes took
+    /// 2% longer. A set is taken out before the call of
+    /// [`Prefilter::search`], so its search is called from the search loop
+    /// of the regex and not through the frame that the other kinds need,
+    /// which costs a set 34 instructions for each call.
     #[inline]
     pub(crate) fn find(&self, hay: &[u8], at: usize, memo: &mut Memo) -> Option<usize> {
+        if let Prefilter::Set(finders) = self {
+            return set_start(finders, hay, at, hay.len(), memo);
+        }
+        self.search(hay, at, memo)
+    }
+
+    /// [`Prefilter::find`] as one function for every kind of prefilter.
+    fn search(&self, hay: &[u8], at: usize, memo: &mut Memo) -> Option<usize> {
         let rest = hay.get(at..)?;
         let found = match self {
             Prefilter::Substring(f) => f.find(rest),
-            Prefilter::Set(finders) => {
-                match memo.phase {
-                    Phase::First => {
-                        memo.phase = Phase::Second;
-                        return find_first(finders, hay, at);
-                    }
-                    Phase::Second => {
-                        memo.set.fill(UNKNOWN);
-                        memo.phase = Phase::Windows;
-                    }
-                    Phase::Windows => {}
-                }
-                return find_set(finders, hay, at, memo);
-            }
+            Prefilter::Set(finders) => return set_start(finders, hay, at, hay.len(), memo),
             Prefilter::Byte1(a) => memchr::memchr(*a, rest),
             Prefilter::Byte2(a, b) => memchr::memchr2(*a, *b, rest),
             Prefilter::Byte3(a, b, c) => memchr::memchr3(*a, *b, *c, rest),
-            Prefilter::Multi(m) => return m.find(hay, at),
-            Prefilter::Rare {
-                bytes: [a, b, c],
-                count,
-                offset,
-                multi,
-            } => {
-                let mut from = at + offset;
-                loop {
-                    let tail = hay.get(from..)?;
-                    let i = match count {
-                        1 => memchr::memchr(*a, tail),
-                        2 => memchr::memchr2(*a, *b, tail),
-                        _ => memchr::memchr3(*a, *b, *c, tail),
-                    }?;
-                    let start = from + i - offset;
-                    if multi.check(&hay[start..]) {
-                        return Some(start);
-                    }
-                    from += i + 1;
-                }
+            Prefilter::Multi(m) => return memo.keep(m.find(hay, at)),
+            Prefilter::Columns(columns) => {
+                let span = columns_span(columns, hay, at, memo);
+                return memo.keep(span);
+            }
+            Prefilter::Rare(rare) => {
+                let span = rare.span(hay, at, memo);
+                return memo.keep(span);
             }
         };
         found.map(|i| at + i)
@@ -452,11 +800,28 @@ fn seq(hir: &Hir) -> Seq {
                 let s = seq(item);
                 exact &= s.exact;
                 lits.extend(s.lits);
-                if lits.len() > MAX_LITERALS {
+                if lits.len() > MAX_GATHERED {
                     return Seq::unknown();
                 }
             }
-            Seq { lits, exact }
+            if lits.len() <= MAX_LITERALS {
+                return Seq { lits, exact };
+            }
+            (MIN_KEPT..=MAX_KEPT)
+                .rev()
+                .find_map(|keep| {
+                    let mut cut: Vec<Vec<u8>> = lits
+                        .iter()
+                        .map(|lit| lit[..lit.len().min(keep)].to_vec())
+                        .collect();
+                    cut.sort();
+                    cut.dedup();
+                    (cut.len() <= MAX_LITERALS).then_some(Seq {
+                        lits: cut,
+                        exact: false,
+                    })
+                })
+                .unwrap_or_else(Seq::unknown)
         }
         Hir::Concat(items) => {
             let mut acc = Seq::empty();
@@ -513,7 +878,7 @@ pub(crate) fn build(hir: &Hir) -> Option<Prefilter> {
         return match lits[..] {
             [ref a, ref b] => Some(Prefilter::Byte2(a[0], b[0])),
             [ref a, ref b, ref c] => Some(Prefilter::Byte3(a[0], b[0], c[0])),
-            _ => Some(Prefilter::Multi(Box::new(Multi::new(lits)))),
+            _ => Some(Prefilter::Multi(Box::new(Multi::new(&lits)))),
         };
     }
     let shortest = lits.iter().map(Vec::len).min().unwrap_or(0);
@@ -531,7 +896,7 @@ pub(crate) fn build(hir: &Hir) -> Option<Prefilter> {
         }
     }
     match best {
-        Some((score, offset, bytes)) if score <= RARE => Some(Prefilter::Rare {
+        Some((score, offset, bytes)) if score <= RARE => Some(Prefilter::Rare(Rare {
             bytes: [
                 bytes[0],
                 bytes[bytes.len().min(2) - 1],
@@ -539,18 +904,65 @@ pub(crate) fn build(hir: &Hir) -> Option<Prefilter> {
             ],
             count: bytes.len(),
             offset,
-            multi: Box::new(Multi::new(lits)),
-        }),
-        _ if lits.len() <= MAX_SET && shortest >= MIN_SET_LENGTH => Some(Prefilter::Set(
-            lits.iter()
-                .map(|lit| Finder::new(lit).into_owned())
-                .collect(),
+            multi: Box::new(Multi::new(&lits)),
+            dense: if score > COMMON {
+                Dense::build(&lits, shortest)
+            } else {
+                None
+            },
+        })),
+        _ if lits.len() <= MAX_SET && shortest >= MIN_SET_LENGTH => {
+            Some(Prefilter::Set(finders(&lits)))
+        }
+        _ => Some(Columns::build(&lits, shortest).map_or_else(
+            || Prefilter::Multi(Box::new(Multi::new(&lits))),
+            |found| Prefilter::Columns(Box::new(found)),
         )),
-        _ => Some(Prefilter::Multi(Box::new(Multi::new(lits)))),
     }
 }
 
+fn finders(lits: &[Vec<u8>]) -> Box<[Finder<'static>]> {
+    lits.iter()
+        .map(|lit| Finder::new(lit).into_owned())
+        .collect()
+}
+
 pub(crate) const RARE: u32 = 60;
+
+/// A [`Rare`] whose bytes rate above this gets a dense search.
+const COMMON: u32 = 4;
+
+/// The bytes from where a search enters a stretch within which a [`Rare`]
+/// counts the candidates that fail.
+pub(crate) const SAMPLE: usize = 2048;
+
+/// A stretch is crowded for a [`Dense::Set`] when its sample holds a failed
+/// candidate in every `SET_GAP` bytes for each literal of the set, and for
+/// a [`Dense::Columns`] when it holds one in every `COLUMNS_GAP` bytes for
+/// each term of the columns. Measured against the `memchr` search on
+/// source code, prose, and log text, a set of two literals is the faster
+/// one below about 200 bytes for each failed candidate and a set of three
+/// below about 130, and the columns are still the faster one at 177. The
+/// loop of the columns compares two bytes for each term, so the quota
+/// grows with the terms: columns of one term ran 0.98 to 1.52 times as
+/// fast with 2 failed candidates in the sample as with 10, and columns of
+/// two terms 0.96 to 1.08 times as fast with 5.
+const SET_GAP: usize = 400;
+const COLUMNS_GAP: usize = 800;
+
+/// The most literals of a [`Dense::Set`].
+const MAX_DENSE_SET: usize = 3;
+
+/// The bytes that a search with [`Prefilter::Columns`] has to read before
+/// it finds a literal for the columns to pay. Measured on source code with
+/// one search call for each line, the columns ran `in|at|on|or`, a set of
+/// eleven keywords, and the names of the months at 0.68 to 0.89 of the
+/// speed of [`Multi::find`] on lines of 65 to 256 bytes, and all of them
+/// and the names of the weekdays at 1.2 to 2.4 times its speed on lines of
+/// 257 bytes and more. With one call for each line that holds a word, which
+/// start 85 and 165 bytes apart for the first two sets, they ran at 0.92
+/// and 0.93.
+pub(crate) const SHORT: usize = 256;
 
 pub(crate) fn rate(needle: &[u8]) -> u32 {
     let mut low = [u32::MAX; 2];

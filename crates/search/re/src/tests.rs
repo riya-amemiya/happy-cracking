@@ -812,6 +812,286 @@ fn split_replaces_the_prefix_prefilter_only_when_its_literal_is_much_rarer() {
     assert!(replaced.inner.split.is_some());
 }
 
+#[test]
+fn split_replaces_a_rare_byte_prefilter_that_has_a_dense_search() {
+    use super::prefilter::Prefilter;
+    let prefix = Regex::new(r#"(?:println|eprintln)!\(""#).unwrap();
+    assert!(matches!(
+        &prefix.inner.prefilter,
+        Some(Prefilter::Rare(rare)) if rare.dense.is_some()
+    ));
+    let pattern = r#"(?:println|eprintln)!\("[^"]*\{:\?\}"#;
+    let replaced = Regex::new(pattern).unwrap();
+    assert!(replaced.inner.prefilter.is_none());
+    assert!(replaced.inner.split.is_some());
+    check(
+        pattern,
+        &[
+            br#"println!("{:?}", a); eprintln!("b {:?}", b); print!("{:?}", c);"#,
+            br#"println!("no debug form"); format!("{:?}", d)"#,
+            br#"eprintln!("{:?}"#,
+            br#"println!("{:?"#,
+            b"",
+        ],
+    );
+    let kept = Regex::new(r"(?:error|warning|failed): \d+").unwrap();
+    assert!(matches!(kept.inner.prefilter, Some(Prefilter::Set(_))));
+    assert!(kept.inner.split.is_none());
+}
+
+fn agree_at(ours: &Regex, theirs: &regex::bytes::Regex, hay: &[u8], at: usize, what: &str) {
+    assert_eq!(
+        ours.find_at(hay, at).map(|m| (m.start(), m.end())),
+        theirs.find_at(hay, at).map(|m| (m.start(), m.end())),
+        "find_at {what} at {at}"
+    );
+    assert_eq!(
+        ours.is_match_at(hay, at),
+        theirs.is_match_at(hay, at),
+        "is_match_at {what} at {at}"
+    );
+    assert_eq!(
+        ours.shortest_match_at(hay, at),
+        theirs.shortest_match_at(hay, at),
+        "shortest_match_at {what} at {at}"
+    );
+}
+
+fn agree_stepping(
+    ours: &Regex,
+    theirs: &regex::bytes::Regex,
+    hay: &[u8],
+    what: &str,
+    mut gap: impl FnMut() -> usize,
+) {
+    let mut at = 0;
+    while at <= hay.len() {
+        let found = theirs.find_at(hay, at).map(|m| (m.start(), m.end()));
+        assert_eq!(
+            ours.find_at(hay, at).map(|m| (m.start(), m.end())),
+            found,
+            "find_at {what} at {at}"
+        );
+        let Some((_, end)) = found else {
+            break;
+        };
+        at = end + gap();
+    }
+}
+
+#[test]
+fn searches_that_choose_their_way_at_run_time_agree_with_the_regex_crate_on_mixed_haystacks() {
+    let window = super::prefilter::WINDOW;
+    let mut seed: u64 = 0x94d0_49bb_1331_11eb;
+    let mut next = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n as u64) as usize
+    };
+    let cases: [(&str, &[&str]); 11] = [
+        ("unsafe|extern", &["unsafe", "extern"]),
+        ("TODO|FIXME|XXX", &["TODO", "FIXME", "XXX"]),
+        ("fo|ba", &["fo", "ba"]),
+        ("i32|u32|f32", &["i32", "u32", "f32"]),
+        ("(?i)error", &["error", "Error", "ERROR"]),
+        (
+            "(?:self|Self|super|crate)::",
+            &["self::", "Self::", "super::", "crate::"],
+        ),
+        ("in|at|on|or", &["in", "at", "on", "or"]),
+        (
+            "Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday",
+            &["Monday", "Friday", "Sunday"],
+        ),
+        (r"(?:unsafe|extern)\b", &["unsafe", "extern", "externs"]),
+        ("(?:fo|ba)[a-z]+", &["fox", "bax", "foo"]),
+        (r"(?:in|at|on|or)\b", &["in", "at", "ont", "or"]),
+    ];
+    for (pattern, words) in cases {
+        let ours = Regex::new(pattern).unwrap();
+        let theirs = regex::bytes::Regex::new(pattern).unwrap();
+        let letters: Vec<u8> = words.concat().bytes().chain(*b" \n").collect();
+        for _ in 0..3 {
+            let mut hay = Vec::new();
+            while hay.len() < 2 * window + 5000 {
+                let crowded = next(2) == 0;
+                let pieces = 12 + 300 * next(2);
+                for _ in 0..=next(400) {
+                    if next(pieces) == 0 {
+                        hay.extend_from_slice(words[next(words.len())].as_bytes());
+                    } else if crowded {
+                        hay.extend((0..next(16)).map(|_| letters[next(letters.len())]));
+                    } else {
+                        hay.resize(hay.len() + next(16), b'.');
+                    }
+                }
+            }
+            assert_eq!(
+                spans_ours(&ours, &hay),
+                spans_theirs(&theirs, &hay),
+                "pattern {pattern:?}"
+            );
+            agree_stepping(&ours, &theirs, &hay, pattern, || next(80));
+            for _ in 0..300 {
+                agree_at(&ours, &theirs, &hay, next(hay.len() + 1), pattern);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_dense_search_finds_the_literals_around_the_end_of_a_stretch() {
+    use super::prefilter::Prefilter;
+    let window = super::prefilter::WINDOW;
+    let sample = super::prefilter::SAMPLE;
+    let cases = [
+        ("unsafe|extern", "efasnu nretxe ", "extern"),
+        ("TODO|FIXME|HACK", "ODOT EMXIF KCAH ", "FIXME"),
+        ("fo|ba", "of ab ", "ba"),
+        ("i32|u32|f32", "23i 23u 23f ", "u32"),
+        ("(?i)error", "rorre RORRE ", "ErRoR"),
+    ];
+    for (pattern, noise, word) in cases {
+        let ours = Regex::new(pattern).unwrap();
+        assert!(
+            matches!(
+                &ours.inner.prefilter,
+                Some(Prefilter::Rare(rare)) if rare.dense.is_some()
+            ),
+            "{pattern}"
+        );
+        let theirs = regex::bytes::Regex::new(pattern).unwrap();
+        let len = word.len();
+        for back in [len, len - 1, 1, 0] {
+            let mut hay: Vec<u8> = noise.bytes().cycle().take(2 * window + 100).collect();
+            hay[window + sample..2 * window - 50].fill(b'.');
+            let end = hay.len();
+            for edge in [sample, window, 2 * window, end - len + back] {
+                hay[edge - back..edge - back + len].copy_from_slice(word.as_bytes());
+            }
+            let what = format!("pattern {pattern:?} back {back}");
+            assert_eq!(
+                spans_ours(&ours, &hay),
+                spans_theirs(&theirs, &hay),
+                "{what}"
+            );
+            for edge in [sample, window, 2 * window] {
+                for at in edge - back - 1..=edge - back + 1 {
+                    agree_at(&ours, &theirs, &hay, at, &what);
+                }
+                agree_at(&ours, &theirs, &hay, edge, &what);
+            }
+            for at in [0, 1, end - len, end - len + 1, end] {
+                agree_at(&ours, &theirs, &hay, at, &what);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_stretch_counted_in_one_haystack_hides_no_literal_of_the_next_haystack_at_its_address() {
+    let window = super::prefilter::WINDOW;
+    let cases = [
+        ("unsafe|extern", "efasnu nretxe ", "unsafe", "extern"),
+        ("fo|ba", "of ab ", "fo", "ba"),
+        ("in|at|on|or", "ni ta no ro ", "in", "or"),
+    ];
+    for (pattern, noise, first, second) in cases {
+        let ours = Regex::new(pattern).unwrap();
+        let theirs = regex::bytes::Regex::new(pattern).unwrap();
+        let agree = |hay: &[u8], what: &str| {
+            let what = format!("pattern {pattern:?}, {what}");
+            assert_eq!(spans_ours(&ours, hay), spans_theirs(&theirs, hay), "{what}");
+            agree_stepping(&ours, &theirs, hay, &what, || 0);
+        };
+        let put = |buf: &mut [u8], at: usize, word: &str| {
+            buf[at..at + word.len()].copy_from_slice(word.as_bytes());
+        };
+        let mut buf: Vec<u8> = noise.bytes().cycle().take(window + 6000).collect();
+        for at in (40..3000).step_by(120) {
+            put(&mut buf, at, first);
+        }
+        put(&mut buf, window - 1, second);
+        agree(&buf, "crowded");
+        buf.fill(b'.');
+        put(&mut buf, 100, second);
+        put(&mut buf, 2900, first);
+        put(&mut buf, window + 5990, second);
+        agree(&buf, "sparse at the same address");
+        agree(&buf[..3000], "sparse and shorter");
+        agree(&buf[..103], "one short line");
+        for (slot, byte) in buf.iter_mut().zip(noise.bytes().cycle()) {
+            *slot = byte;
+        }
+        for at in (40..3000).step_by(120) {
+            put(&mut buf, at, second);
+        }
+        put(&mut buf, window + 2090, first);
+        agree(&buf, "crowded again");
+        agree(&buf[..window + 2100], "crowded and shorter");
+        agree(&buf[..2500], "crowded and much shorter");
+    }
+}
+
+#[test]
+fn haystacks_around_the_lengths_at_which_a_search_changes_its_way_agree_with_the_regex_crate() {
+    let sample = super::prefilter::SAMPLE;
+    let short = super::prefilter::SHORT;
+    let cases = [
+        ("unsafe|extern", "efasnu nretxe ", "extern"),
+        ("fo|ba", "of ab ", "ba"),
+        ("in|at|on|or", "ni ta no ro ", "on"),
+        (
+            "Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday",
+            "yadnoM yadirF yadnuS ",
+            "Friday",
+        ),
+    ];
+    for (pattern, noise, word) in cases {
+        let ours = Regex::new(pattern).unwrap();
+        let theirs = regex::bytes::Regex::new(pattern).unwrap();
+        for len in [
+            short - 1,
+            short,
+            short + 1,
+            sample - 1,
+            sample,
+            sample + 1,
+            2 * sample + 7,
+        ] {
+            let mut hay: Vec<u8> = noise.bytes().cycle().take(len).collect();
+            for at in [len / 2, len - word.len()] {
+                hay[at..at + word.len()].copy_from_slice(word.as_bytes());
+            }
+            let what = format!("pattern {pattern:?} length {len}");
+            assert_eq!(
+                spans_ours(&ours, &hay),
+                spans_theirs(&theirs, &hay),
+                "{what}"
+            );
+            agree_stepping(&ours, &theirs, &hay, &what, || 0);
+            for at in [
+                0,
+                1,
+                len / 2,
+                len / 2 + 1,
+                len.saturating_sub(sample + 1),
+                len.saturating_sub(sample),
+                len.saturating_sub(sample - 1),
+                len.saturating_sub(short + 1),
+                len.saturating_sub(short),
+                len.saturating_sub(short - 1),
+                len - word.len(),
+                len - 1,
+                len,
+            ] {
+                agree_at(&ours, &theirs, &hay, at, &what);
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct SetOptions {
     case_insensitive: bool,
@@ -1054,6 +1334,248 @@ fn random_sets_agree_with_the_regex_crate() {
         let set: Vec<&str> = patterns.iter().map(String::as_str).collect();
         check_set(&set, SET_DEFAULT, hays);
     }
+}
+
+fn columns_of(re: &Regex) -> Option<&super::columns::Columns> {
+    use super::prefilter::{Dense, Prefilter};
+    match re.inner.prefilter.as_ref()? {
+        Prefilter::Columns(columns) => Some(columns.as_ref()),
+        Prefilter::Rare(rare) => match rare.dense.as_ref()? {
+            Dense::Columns(columns) => Some(columns.as_ref()),
+            Dense::Set(_) => None,
+        },
+        _ => None,
+    }
+}
+
+#[test]
+fn column_prefilter_agrees_with_the_regex_crate_on_random_haystacks() {
+    let alphabet = b"eErRoOfFnNtThHbBaAdDiIlLmMuUwWgG xz\n";
+    let mut seed: u64 = 0x5851_f42d_4c95_7f2d;
+    let mut next = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n as u64) as usize
+    };
+    let cases = [
+        ("(?i)fn", 1),
+        ("(?i)the", 1),
+        ("(?i)error", 1),
+        ("fo|ba", 2),
+        ("if|fn|as", 3),
+        ("if|fn|as|or", 4),
+        ("(?i)(?:foo|bar)", 2),
+        ("(?i)(?:the|and|for)", 3),
+        ("(?i)(?:the|and|for|not)", 4),
+        ("(?i)(?:in|at|on|or|be)", 5),
+        ("(?i)(?:in|at|on|or|be|if)", 6),
+        ("(?i)(?:the|and|for|not|him|let|but)", 7),
+        ("in|at|on|or|be|if|to|do", 8),
+        ("in|at|on|or|be|if|to|do|of", 9),
+        ("in|at|on|or|be|if|to|do|of|as", 10),
+        ("(?i)(?:in|at|on|or|be|if|to|do|of|am|we)", 11),
+        ("in|at|on|or|be|if|to|do|of|as|we|up", 12),
+        ("(?i)(?:error|warning)", 2),
+        (
+            "Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday",
+            5,
+        ),
+        ("(?:fo|ba)[a-z]+", 2),
+        ("(?i)(?:the|and|for) +[a-z]", 3),
+        (r"(?:in|at|on|or)\b", 4),
+    ];
+    for (pattern, terms) in cases {
+        let ours = Regex::new(pattern).unwrap();
+        let Some(columns) = columns_of(&ours) else {
+            panic!("{pattern} has no column prefilter");
+        };
+        assert_eq!(columns.terms(), terms, "{pattern}");
+        let theirs = regex::bytes::Regex::new(pattern).unwrap();
+        for round in 0..1500 {
+            let len = if round % 64 == 0 {
+                2048 + next(4096)
+            } else {
+                next(700)
+            };
+            let hay: Vec<u8> = (0..len).map(|_| alphabet[next(alphabet.len())]).collect();
+            assert_eq!(
+                spans_ours(&ours, &hay),
+                spans_theirs(&theirs, &hay),
+                "pattern {pattern:?} hay {:?}",
+                String::from_utf8_lossy(&hay)
+            );
+            let at = next(hay.len() + 1);
+            assert_eq!(
+                ours.find_at(&hay, at).map(|m| (m.start(), m.end())),
+                theirs.find_at(&hay, at).map(|m| (m.start(), m.end())),
+                "pattern {pattern:?} at {at} hay {:?}",
+                String::from_utf8_lossy(&hay)
+            );
+        }
+    }
+}
+
+#[test]
+fn case_insensitive_alternations_agree_with_the_regex_crate_on_random_haystacks() {
+    let words: &[&[u8]] = &[
+        b"error",
+        b"Warning",
+        b"FAILED",
+        b"panicked",
+        b"timeOut",
+        b"get",
+        b"Post",
+        b"delete",
+        b"options",
+        b"May",
+        b"march",
+        b"December",
+        b"kiss",
+        b"KI\xc5\xbfS",
+        b"\xe2\x84\xaaiss",
+        b"abcdefghijklmnopqrstuvwxyz",
+        b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0",
+        b"abcdefghijklmnopQRSTUVWXYZ1",
+        b" ",
+        b"\n",
+        b"x",
+    ];
+    let mut seed: u64 = 0x1405_7b7e_f767_814f;
+    let mut next = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n as u64) as usize
+    };
+    for pattern in [
+        "(?i)(?:error|warning)",
+        "(?i)error|(?i)warning|(?i)failed|(?i)panicked|(?i)timeout",
+        "(?i)(?:get|post|put|delete|patch|head|options)",
+        "January|February|March|April|May|June|July|August|September|October|November|December",
+        "(?i)(?:may|march|december)",
+        "(?i)kiss",
+        "(?i)(?:abcdefghijklmnopqrstuvwxyz0|abcdefghijklmnopqrstuvwxyz1)",
+        "abcdefghijklmnopqrstuvwxyz|ABCDEFGHIJKLMNOPQRSTUVWXYZ0|abcdefghijklmnopQRSTUVWXYZ1|kiss|May",
+        "error|Error|ERROR|warning",
+        "(?i:err)or|(?i:warn)ing",
+    ] {
+        let ours = Regex::new(pattern).unwrap();
+        let theirs = regex::bytes::Regex::new(pattern).unwrap();
+        for _ in 0..1500 {
+            let mut hay = Vec::new();
+            for _ in 0..next(9) {
+                hay.extend_from_slice(words[next(words.len())]);
+            }
+            assert_eq!(
+                spans_ours(&ours, &hay),
+                spans_theirs(&theirs, &hay),
+                "pattern {pattern:?} hay {:?}",
+                String::from_utf8_lossy(&hay)
+            );
+            assert_eq!(
+                ours.find_iter(&hay).count(),
+                theirs.find_iter(&hay).count(),
+                "count {pattern:?} hay {:?}",
+                String::from_utf8_lossy(&hay)
+            );
+        }
+    }
+}
+
+#[test]
+fn an_alternation_of_many_words_is_searched_by_the_starts_of_its_words() {
+    let words: Vec<String> = (0..120u8)
+        .map(|i| {
+            let letter = |k: u8| char::from(b'a' + k % 5);
+            format!("{}{}{}x{i}", letter(i), letter(i / 5), letter(i / 25))
+        })
+        .collect();
+    let pattern = words.join("|");
+    let ours = Regex::new(&pattern).unwrap();
+    assert!(ours.inner.prefilter.is_some());
+    let theirs = regex::bytes::Regex::new(&pattern).unwrap();
+    let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+    let mut next = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n as u64) as usize
+    };
+    let filler = b"abcdex0123456789 ";
+    for _ in 0..600 {
+        let mut hay = Vec::new();
+        for _ in 0..next(12) {
+            if next(3) == 0 {
+                hay.extend_from_slice(words[next(words.len())].as_bytes());
+            } else {
+                hay.extend((0..next(9)).map(|_| filler[next(filler.len())]));
+            }
+        }
+        assert_eq!(
+            spans_ours(&ours, &hay),
+            spans_theirs(&theirs, &hay),
+            "hay {:?}",
+            String::from_utf8_lossy(&hay)
+        );
+    }
+}
+
+#[test]
+fn a_set_of_literals_takes_the_prefilter_that_suits_its_bytes() {
+    use super::prefilter::{Dense, Prefilter};
+    let prefilter = |pattern: &str| Regex::new(pattern).unwrap().inner.prefilter.clone();
+    let dense = |pattern: &str| match prefilter(pattern) {
+        Some(Prefilter::Rare(rare)) => rare.dense.clone(),
+        other => panic!("{pattern} has {other:?}"),
+    };
+    assert!(dense("zip|jar").is_none());
+    assert!(matches!(dense("unsafe|extern"), Some(Dense::Set(_))));
+    assert!(matches!(dense("foo|bar"), Some(Dense::Set(_))));
+    assert!(matches!(dense("TODO|FIXME|XXX"), Some(Dense::Set(_))));
+    assert!(matches!(dense("fo|ba"), Some(Dense::Columns(_))));
+    assert!(matches!(dense("i32|u32|f32"), Some(Dense::Columns(_))));
+    assert!(matches!(
+        dense("(?:self|Self|super|crate)::"),
+        Some(Dense::Columns(_))
+    ));
+    assert!(matches!(
+        dense("(?i)(?:error|warning)"),
+        Some(Dense::Columns(_))
+    ));
+    assert!(matches!(
+        prefilter("error|warning|failed"),
+        Some(Prefilter::Set(_))
+    ));
+    assert!(matches!(
+        prefilter("in|at|on|or"),
+        Some(Prefilter::Columns(_))
+    ));
+    assert!(matches!(
+        prefilter("January|February|March|April|May|June|July|August|September"),
+        Some(Prefilter::Columns(_))
+    ));
+    assert!(matches!(
+        prefilter("in|at|on|or|be|if|to|do|of|as|we|up|by"),
+        Some(Prefilter::Multi(_))
+    ));
+}
+
+#[test]
+fn a_dense_search_with_fewer_terms_or_literals_takes_a_stretch_over_after_fewer_failed_candidates()
+{
+    use super::prefilter::{Dense, Prefilter};
+    let quota = |pattern: &str| match Regex::new(pattern).unwrap().inner.prefilter.clone() {
+        Some(Prefilter::Rare(rare)) => rare.dense.as_ref().map(Dense::quota),
+        other => panic!("{pattern} has {other:?}"),
+    };
+    assert_eq!(quota("zip|jar"), None);
+    assert_eq!(quota("i32|u32|f32"), Some(2));
+    assert_eq!(quota("fo|ba"), Some(5));
+    assert_eq!(quota("foo|bar|baz|qux"), Some(7));
+    assert_eq!(quota("GET|POST|PUT|DELETE"), Some(10));
+    assert_eq!(quota("unsafe|extern"), Some(10));
+    assert_eq!(quota("TODO|FIXME|XXX"), Some(15));
 }
 
 #[test]
