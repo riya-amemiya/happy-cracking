@@ -11,7 +11,7 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 
 [dependencies.happy-cracking]
-path = ".."
+path = "../crates/app/happy-cracking"
 
 [workspace]
 members = ["."]

@@ -9,7 +9,7 @@ The shared walker, search, printer, regex, encoding, and filesystem library behi
 hc-internal = "1.6.0"
 ```
 
-The crate is imported as `hc_internal`. It is released together with `hrg`, `hfd`, and `happy-cracking`, and all four crates share one version number.
+The crate is imported as `hc_internal`. It is released together with `hrg`, `hfd`, `happy-cracking`, and the other crates of the happy-cracking workspace, and every one of them shares one version number. Each module is a re-export of one of the `hc-*` crates under `crates/search/`.
 
 ## Modules
 

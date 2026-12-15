@@ -65,7 +65,7 @@ fn readme_documents_every_cli_command() {
         "parsed no command names from --help:\n{help}"
     );
 
-    let readme = include_str!("../README.md");
+    let readme = include_str!("../../../../README.md");
     let missing: Vec<&str> = names
         .iter()
         .map(String::as_str)
@@ -79,13 +79,13 @@ fn readme_documents_every_cli_command() {
 
 #[test]
 fn readme_documents_hgrep() {
-    let readme = include_str!("../README.md");
+    let readme = include_str!("../../../../README.md");
     assert!(readme.contains("`hgrep`"), "README should document hgrep");
 }
 
 #[test]
 fn readme_documents_hfind() {
-    let readme = include_str!("../README.md");
+    let readme = include_str!("../../../../README.md");
     assert!(readme.contains("`hfind`"), "README should document hfind");
     assert!(readme.contains("`hfd`"), "README should document hfd");
     assert!(readme.contains("`hg`"), "README should document hg");
