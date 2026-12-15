@@ -1,0 +1,12 @@
+[package]
+edition.workspace = true
+name = "hc-ucd"
+version.workspace = true
+description = "Unicode character data and code point sets for the regex engines of happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

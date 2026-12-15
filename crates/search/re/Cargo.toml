@@ -7,7 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-hc-pcre.workspace = true
+hc-ucd.workspace = true
 memchr.workspace = true
 
 [dev-dependencies]
