@@ -1,4 +1,4 @@
-use happy_cracking::crypto::autodecode::{decode_tree, detect_and_decode, score_decode_candidate};
+use hc_solve::autodecode::{decode_tree, detect_and_decode, score_decode_candidate};
 
 #[test]
 fn decode_tree_unwraps_base64() {

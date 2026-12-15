@@ -1,8 +1,6 @@
 use anyhow::{Context, Result};
 use clap::Subcommand;
 
-use crate::crypto;
-
 const MAX_OPERATIONS: usize = 50;
 pub const MAX_OUTPUT_SIZE: usize = 50 * 1024 * 1024;
 
@@ -32,19 +30,19 @@ pub fn run(action: ChainAction) -> Result<()> {
 
 fn apply_operation(input: &str, op: &str) -> Result<String> {
     match op {
-        "base64-encode" => Ok(crypto::base64::encode(input)),
-        "base64-decode" => crypto::base64::decode(input),
-        "base32-encode" => Ok(crypto::base32::encode(input)),
-        "base32-decode" => crypto::base32::decode(input),
-        "hex-encode" => Ok(crypto::hex::encode(input)),
-        "hex-decode" => crypto::hex::decode(input),
-        "url-encode" => Ok(crypto::url::encode(input)),
-        "url-decode" => crypto::url::decode(input),
-        "binary-encode" => Ok(crypto::binary::encode(input)),
-        "binary-decode" => crypto::binary::decode(input),
-        "rot13" => Ok(crypto::rot::rot13(input)),
-        "rot47" => Ok(crypto::rot::rot47(input)),
-        "reverse" => Ok(crypto::strtools::reverse(input)),
+        "base64-encode" => Ok(hc_encoding::base64::encode(input)),
+        "base64-decode" => hc_encoding::base64::decode(input),
+        "base32-encode" => Ok(hc_encoding::base32::encode(input)),
+        "base32-decode" => hc_encoding::base32::decode(input),
+        "hex-encode" => Ok(hc_encoding::hex::encode(input)),
+        "hex-decode" => hc_encoding::hex::decode(input),
+        "url-encode" => Ok(hc_encoding::url::encode(input)),
+        "url-decode" => hc_encoding::url::decode(input),
+        "binary-encode" => Ok(hc_encoding::binary::encode(input)),
+        "binary-decode" => hc_encoding::binary::decode(input),
+        "rot13" => Ok(hc_cipher::rot::rot13(input)),
+        "rot47" => Ok(hc_cipher::rot::rot47(input)),
+        "reverse" => Ok(hc_analysis::strtools::reverse(input)),
         "upper" => Ok(input.to_uppercase()),
         "lower" => Ok(input.to_lowercase()),
         _ => anyhow::bail!("Unknown operation: {op}"),
