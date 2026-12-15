@@ -621,6 +621,7 @@ dependencies = [
 name = "hc-pcre"
 version = "1.6.0"
 dependencies = [
+ "hc-ucd",
  "memchr",
  "regex",
 ]
@@ -629,7 +630,7 @@ dependencies = [
 name = "hc-re"
 version = "1.6.0"
 dependencies = [
- "hc-pcre",
+ "hc-ucd",
  "memchr",
  "regex",
 ]
@@ -668,6 +669,10 @@ dependencies = [
  "rustls",
  "sha2",
 ]
+
+[[package]]
+name = "hc-ucd"
+version = "1.6.0"
 
 [[package]]
 name = "hc-walker"

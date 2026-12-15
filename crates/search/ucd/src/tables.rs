@@ -1,4 +1,4 @@
-use super::ucd::PropKind;
+use super::PropKind;
 
 pub static GENERAL_CATEGORY: &[(u32, u32, u8)] = &[
     (0x0, 0x1f, 0),

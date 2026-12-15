@@ -1,7 +1,7 @@
 use std::sync::OnceLock;
 
-use hc_pcre::charset::{CaseMode, CharSet};
-use hc_pcre::ucd::{self, PropKind};
+use hc_ucd::charset::{CaseMode, CharSet};
+use hc_ucd::{self as ucd, PropKind};
 
 use super::tables::{self, Value};
 
