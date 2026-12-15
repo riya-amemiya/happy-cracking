@@ -274,6 +274,74 @@ fn builder_flags_agree_with_the_regex_crate() {
 }
 
 #[test]
+fn line_terminators_agree_with_the_regex_crate() {
+    let hays: &[&[u8]] = &[
+        b"foo\x00bar\nbaz\r\nqux\x00",
+        b"\x00\x00a\x00",
+        b"one\ntwo\rthree\r\n",
+        b"abaab\xffzz\xff",
+        b"word_\x00 \x00_end",
+        b"",
+    ];
+    let patterns = [
+        "^",
+        "$",
+        "^.*$",
+        r"^\w+$",
+        ".",
+        ".+",
+        "(?s:.+)",
+        "(?R:^.+$)",
+        "^a|b$",
+        r"\b.\b",
+        r"(?R:$)\x00|\x00(?m:^)",
+        "^(?R:^)",
+        r"[^\n]+$",
+    ];
+    for term in [b'\n', 0, b'\r', b'a', b'_', 0xff, 0x80] {
+        for unicode in [true, false] {
+            for multi_line in [true, false] {
+                for pattern in patterns {
+                    let ours = RegexBuilder::new(pattern)
+                        .line_terminator(term)
+                        .unicode(unicode)
+                        .multi_line(multi_line)
+                        .build();
+                    let theirs = regex::bytes::RegexBuilder::new(pattern)
+                        .line_terminator(term)
+                        .unicode(unicode)
+                        .multi_line(multi_line)
+                        .build();
+                    let (ours, theirs) = match (ours, theirs) {
+                        (Ok(o), Ok(t)) => (o, t),
+                        (Err(_), Err(_)) => continue,
+                        (o, t) => panic!(
+                            "{pattern:?} term {term} unicode {unicode}: ours {:?} regex {:?}",
+                            o.err(),
+                            t.err()
+                        ),
+                    };
+                    for hay in hays {
+                        assert_eq!(
+                            spans_ours(&ours, hay),
+                            spans_theirs(&theirs, hay),
+                            "{pattern:?} term {term} unicode {unicode} multi {multi_line} hay {hay:?}"
+                        );
+                        for at in 0..=hay.len() {
+                            assert_eq!(
+                                ours.shortest_match_at(hay, at).is_some(),
+                                theirs.shortest_match_at(hay, at).is_some(),
+                                "{pattern:?} term {term} at {at} hay {hay:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn random_patterns_agree_with_the_regex_crate() {
     let atoms = [
         "a",

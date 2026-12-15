@@ -44,6 +44,7 @@ pub(crate) struct Nfa {
     pub(crate) classes: [u8; 256],
     pub(crate) class_count: usize,
     pub(crate) looks: Looks,
+    pub(crate) term: u8,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -58,6 +59,7 @@ pub(crate) struct TooBig;
 struct Compiler {
     states: Vec<State>,
     reverse: bool,
+    term: u8,
     limit: usize,
     size: usize,
     ranges: HashMap<(u8, u8, u32), u32>,
@@ -74,9 +76,10 @@ pub(crate) fn compile(
     hir: &Hir,
     groups: usize,
     reverse: bool,
+    term: u8,
     limit: usize,
 ) -> Result<Nfa, TooBig> {
-    let mut c = Compiler::new(reverse, limit);
+    let mut c = Compiler::new(reverse, term, limit);
     let done = c.add(State::Match(0))?;
     let start = if reverse {
         c.compile(hir, done)?
@@ -96,8 +99,13 @@ pub(crate) fn compile(
 
 /// Compiles the patterns of a set into one NFA whose match state of each
 /// pattern carries its index, and records no capture slots.
-pub(crate) fn compile_set(hirs: &[Hir], reverse: bool, limit: usize) -> Result<Nfa, TooBig> {
-    let mut c = Compiler::new(reverse, limit);
+pub(crate) fn compile_set(
+    hirs: &[Hir],
+    reverse: bool,
+    term: u8,
+    limit: usize,
+) -> Result<Nfa, TooBig> {
+    let mut c = Compiler::new(reverse, term, limit);
     let mut alts = Vec::with_capacity(hirs.len());
     for (index, hir) in hirs.iter().enumerate() {
         let done = c.add(State::Match(index as u32))?;
@@ -111,7 +119,7 @@ pub(crate) fn compile_set(hirs: &[Hir], reverse: bool, limit: usize) -> Result<N
     c.finish(hirs, start, 0)
 }
 
-fn byte_classes(states: &[State], word: bool, line: bool) -> ([u8; 256], usize) {
+fn byte_classes(states: &[State], word: bool, line: bool, term: u8) -> ([u8; 256], usize) {
     let mut cut = [false; 257];
     let mut mark = |lo: u8, hi: u8| {
         cut[usize::from(lo)] = true;
@@ -142,6 +150,7 @@ fn byte_classes(states: &[State], word: bool, line: bool) -> ([u8; 256], usize) 
     if line {
         mark(b'\n', b'\n');
         mark(b'\r', b'\r');
+        mark(term, term);
     }
     let mut classes = [0u8; 256];
     let mut class = 0usize;
@@ -155,10 +164,11 @@ fn byte_classes(states: &[State], word: bool, line: bool) -> ([u8; 256], usize) 
 }
 
 impl Compiler {
-    fn new(reverse: bool, limit: usize) -> Compiler {
+    fn new(reverse: bool, term: u8, limit: usize) -> Compiler {
         Compiler {
             states: Vec::new(),
             reverse,
+            term,
             limit,
             size: 0,
             ranges: HashMap::new(),
@@ -192,7 +202,7 @@ impl Compiler {
             )
         });
         let unicode_word = looks.iter().any(|l| l.is_unicode_word());
-        let (classes, class_count) = byte_classes(&self.states, word, line);
+        let (classes, class_count) = byte_classes(&self.states, word, line, self.term);
         Ok(Nfa {
             states: self.states,
             start,
@@ -205,6 +215,7 @@ impl Compiler {
                 line,
                 unicode_word,
             },
+            term: self.term,
         })
     }
 
