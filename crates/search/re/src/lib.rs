@@ -7,11 +7,16 @@
 //! starts with one of a few literals, a prefilter finds the next place where
 //! one of them starts and an anchored forward DFA runs from there, so the
 //! start of the match is known without a reverse scan. Up to four literals of
-//! three bytes or more are each searched with `memmem`, one window of 32 KiB
-//! after another and every literal in a window before the next window, so
-//! the later scans read bytes that the first one left in the cache, and the
-//! search keeps the next place of each literal until it moves past it, so it
-//! scans each literal about once. A pattern that is only
+//! three bytes or more are each searched with `memmem`. For the first
+//! candidate of a search call or of a match iterator, the scans read chunks
+//! that grow from 256 bytes to 32 KiB, and the scan of a literal ends at the
+//! first place where another literal was found, so a search whose first
+//! candidate matches reads no further than that match. For the candidates
+//! after it, the search goes through one window of 32 KiB after another and
+//! looks for every literal in a window before the next window, so the later
+//! scans read bytes that the first one left in the cache, and it keeps the
+//! next place of each literal until it moves past it, so it scans each
+//! literal about once. A pattern that is only
 //! a set of literals, none of which starts another, returns the literal that
 //! the prefilter found. A literal that every match holds after its prefix
 //! gives the leftmost place where a match can start, and the anchored
