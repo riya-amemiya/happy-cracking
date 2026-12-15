@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use regex::bytes::{RegexSet, RegexSetBuilder};
+use hc_re::{RegexSet, RegexSetBuilder};
 
 pub struct Ignore {
     parent: Option<Arc<Ignore>>,
@@ -36,6 +36,8 @@ const POSIX_CLASSES: [&str; 12] = [
 ];
 
 const IGNORE_SIZE_LIMIT: usize = if cfg!(test) { 256 } else { 1 << 28 };
+
+const IGNORE_DFA_SIZE_LIMIT: usize = 16 * (1 << 20);
 
 pub const MAX_IGNORE_FILE_BYTES: usize = 16 * 1024 * 1024;
 
@@ -270,6 +272,7 @@ pub fn load_ignore(
     }
     match RegexSetBuilder::new(rules.iter().map(|r| &r.0))
         .size_limit(IGNORE_SIZE_LIMIT)
+        .dfa_size_limit(IGNORE_DFA_SIZE_LIMIT)
         .unicode(false)
         .dot_matches_new_line(true)
         .build()

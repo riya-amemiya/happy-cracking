@@ -14,8 +14,8 @@ use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::sync::Arc;
 
+use hc_re::Regex;
 use memchr::{memchr, memrchr};
-use regex::bytes::Regex;
 
 use super::locale::{self, CharClass};
 use ast::{Look, Node, UnitSet};
@@ -497,7 +497,7 @@ fn lit_finder(lits: &[Vec<u8>]) -> Option<LitFinder> {
         }
     }
     pat.push(')');
-    regex::bytes::RegexBuilder::new(&pat)
+    hc_re::RegexBuilder::new(&pat)
         .unicode(false)
         .build()
         .ok()

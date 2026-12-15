@@ -8,7 +8,7 @@ use std::sync::{Condvar, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow};
-use regex::bytes::Regex;
+use hc_internal::re::Regex;
 
 use super::{Config, Exit, Set, fsx, merge_exits, output, print_error};
 use hc_internal::walker::overrides::OverrideBuilder;
@@ -216,15 +216,17 @@ impl super::filter::FileTypes {
 
 #[derive(Clone)]
 pub(super) struct Extensions {
-    set: regex::bytes::RegexSet,
+    set: hc_internal::re::RegexSet,
     ascii: Option<Vec<Vec<u8>>>,
 }
 
 impl Extensions {
-    pub(super) fn new(exts: &[String]) -> Result<Self, regex::Error> {
+    pub(super) fn new(exts: &[String]) -> Result<Self, hc_internal::re::Error> {
         let trimmed: Vec<&str> = exts.iter().map(|e| e.trim_start_matches('.')).collect();
-        let set = regex::bytes::RegexSetBuilder::new(
-            trimmed.iter().map(|e| format!(r".\.{}$", regex::escape(e))),
+        let set = hc_internal::re::RegexSetBuilder::new(
+            trimmed
+                .iter()
+                .map(|e| format!(r".\.{}$", hc_internal::re::escape(e))),
         )
         .case_insensitive(true)
         .build()?;

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
-use regex::bytes::{CaptureLocations, Regex, RegexBuilder};
+use hc_re::{CaptureLocations, Regex, RegexBuilder};
 
 use super::Flags;
 use super::bytes::debug_bytes;
@@ -151,7 +151,7 @@ impl Config {
             .size_limit(0)
             .build()
         {
-            Err(regex::Error::Syntax(msg)) => Some(Error::new(ErrorKind::Regex(msg))),
+            Err(hc_re::Error::Syntax(msg)) => Some(Error::new(ErrorKind::Regex(msg))),
             _ => None,
         }
     }
@@ -198,7 +198,7 @@ fn build_fixed<P: AsRef<str>>(patterns: &[P]) -> Built {
             .map(|p| Hir::literal(p.as_ref().as_bytes().to_vec()))
             .collect(),
     );
-    let alts: Vec<String> = patterns.iter().map(|p| regex::escape(p.as_ref())).collect();
+    let alts: Vec<String> = patterns.iter().map(|p| hc_re::escape(p.as_ref())).collect();
     let body = if alts.is_empty() {
         "[a&&b]".to_string()
     } else {
@@ -223,7 +223,7 @@ fn build_regex<P: AsRef<str>>(config: &Config, patterns: &[P]) -> Result<Built, 
         .iter()
         .map(|p| {
             if config.flags.contains(FIXED_STRINGS) {
-                format!("(?:{})", regex::escape(p.as_ref()))
+                format!("(?:{})", hc_re::escape(p.as_ref()))
             } else {
                 format!("(?:{})", p.as_ref())
             }
@@ -332,7 +332,7 @@ impl RegexMatcherBuilder {
         builder.nest_limit(config.nest_limit.saturating_add(16));
         let regex = match builder.build() {
             Ok(regex) => regex,
-            Err(regex::Error::CompiledTooBig(limit)) => {
+            Err(hc_re::Error::CompiledTooBig(limit)) => {
                 return Err(Error::new(ErrorKind::Regex(format!(
                     "compiled regex exceeds size limit of {limit}"
                 ))));

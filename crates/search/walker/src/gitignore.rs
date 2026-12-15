@@ -3,7 +3,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use regex::bytes::Regex;
+use hc_re::Regex;
 
 use super::glob::{Candidate, GlobBuilder, GlobSet, GlobSetBuilder};
 use super::{Error, Match, PartialErrorBuilder, is_file_name, strip_prefix};
@@ -363,8 +363,10 @@ fn parse_excludes_file(data: &[u8]) -> Option<PathBuf> {
         Regex::new(r#"(?im-u)^\s*excludesfile\s*=\s*"?\s*(\S+?)\s*"?\s*$"#)
             .expect("excludesfile regex is valid")
     });
-    let caps = re.captures(data)?;
-    let candidate = caps.get(1)?.as_bytes();
+    let mut locs = re.capture_locations();
+    re.captures_read(&mut locs, data)?;
+    let (start, end) = locs.get(1)?;
+    let candidate = &data[start..end];
     std::str::from_utf8(candidate)
         .ok()
         .map(|s| PathBuf::from(expand_tilde(s)))

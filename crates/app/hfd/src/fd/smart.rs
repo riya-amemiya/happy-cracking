@@ -460,12 +460,15 @@ fn literal(c: char, flags: Flags) -> Node {
         add(&mut l.to_uppercase());
     }
     candidates.retain(|&v| v != c);
-    let Ok(re) = regex::Regex::new(&format!("(?i)\\A{}\\z", regex::escape(&c.to_string()))) else {
+    let Ok(re) = hc_internal::re::Regex::new(&format!(
+        "(?i)\\A{}\\z",
+        hc_internal::re::escape(&c.to_string())
+    )) else {
         return Node::Fixed(false);
     };
     let variants: Vec<char> = candidates
         .into_iter()
-        .filter(|v| re.is_match(&v.to_string()))
+        .filter(|v| re.is_match(v.to_string().as_bytes()))
         .collect();
     if variants.is_empty() {
         let mut buf = [0u8; 4];
@@ -487,10 +490,11 @@ fn uppercase_chars() -> &'static [char] {
 
 fn class_has_uppercase(anchored: &str, unicode: bool) -> bool {
     if unicode {
-        let Ok(re) = regex::Regex::new(anchored) else {
+        let Ok(re) = hc_internal::re::Regex::new(anchored) else {
             return false;
         };
-        let member = |c: Option<char>| c.is_some_and(|c| re.is_match(c.encode_utf8(&mut [0; 4])));
+        let member =
+            |c: Option<char>| c.is_some_and(|c| re.is_match(c.encode_utf8(&mut [0; 4]).as_bytes()));
         uppercase_chars().iter().any(|&u| {
             let code = u32::from(u);
             member(Some(u))
@@ -498,7 +502,7 @@ fn class_has_uppercase(anchored: &str, unicode: bool) -> bool {
                     || !member(char::from_u32(code + 1)))
         })
     } else {
-        let Ok(re) = regex::bytes::Regex::new(anchored) else {
+        let Ok(re) = hc_internal::re::Regex::new(anchored) else {
             return false;
         };
         let member = |b: Option<u8>| b.is_some_and(|b| re.is_match(&[b]));

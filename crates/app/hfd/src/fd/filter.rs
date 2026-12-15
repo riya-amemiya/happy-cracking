@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 use std::time::SystemTime;
 
 use anyhow::anyhow;
-use regex::Regex;
+use hc_internal::re::Regex;
 
 use super::bin;
 use super::cli::FileType;
@@ -26,11 +26,12 @@ impl SizeFilter {
 
     fn parse_opt(s: &str) -> Option<Self> {
         static PATTERN: OnceLock<Regex> = OnceLock::new();
-        let captures = PATTERN
-            .get_or_init(|| Regex::new(r"(?i)^([+-]?)(\d+)(b|[kmgt]i?b?)$").unwrap())
-            .captures(s)?;
-        let quantity = captures.get(2)?.as_str().parse::<u64>().ok()?;
-        let unit = captures.get(3)?.as_str().to_lowercase();
+        let re = PATTERN.get_or_init(|| Regex::new(r"(?i)^([+-]?)(\d+)(b|[kmgt]i?b?)$").unwrap());
+        let mut locs = re.capture_locations();
+        re.captures_read(&mut locs, s.as_bytes())?;
+        let group = |i| locs.get(i).and_then(|(start, end)| s.get(start..end));
+        let quantity = group(2)?.parse::<u64>().ok()?;
+        let unit = group(3)?.to_lowercase();
         let multiplier: u64 = match unit.as_bytes() {
             [b'k', b'i', ..] => 1 << 10,
             [b'k', ..] => 1000,
@@ -43,7 +44,7 @@ impl SizeFilter {
             _ => 1,
         };
         let size = quantity.checked_mul(multiplier)?;
-        match captures.get(1)?.as_str() {
+        match group(1)? {
             "+" => Some(SizeFilter::Min(size)),
             "-" => Some(SizeFilter::Max(size)),
             _ => Some(SizeFilter::Equals(size)),

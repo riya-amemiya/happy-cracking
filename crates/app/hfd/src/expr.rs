@@ -3,7 +3,7 @@ use std::fs;
 use std::path::Path;
 use std::time::SystemTime;
 
-use regex::bytes::{Regex, RegexBuilder};
+use hc_internal::re::{Regex, RegexBuilder};
 
 use super::walk::{Follow, GNU_FIND, Item, Kind, Sink};
 

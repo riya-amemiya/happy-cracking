@@ -7,8 +7,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+hc-re.workspace = true
 memchr.workspace = true
-regex.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 unicode-normalization.workspace = true
