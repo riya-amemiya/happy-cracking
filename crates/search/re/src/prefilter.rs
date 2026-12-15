@@ -1,6 +1,6 @@
 use memchr::memmem::Finder;
 
-use super::columns::{Columns, Seen};
+use super::columns::{BRIEF, Columns, Seen};
 use super::hir::{Class, Hir};
 
 const MAX_LITERALS: usize = 64;
@@ -20,9 +20,45 @@ pub(crate) enum Prefilter {
     Byte2(u8, u8),
     Byte3(u8, u8, u8),
     Multi(Box<Multi>),
-    Set(Box<[Finder<'static>]>),
+    Set(Box<Set>),
     Rare(Rare),
     Columns(Box<Columns>),
+}
+
+/// The literals of a [`Prefilter::Set`], each with its substring search, and
+/// the columns that look for all of them in a rest of the haystack of at
+/// most [`BRIEF`] bytes, such as one line, where a search for each literal
+/// costs more than one pass over that rest.
+#[derive(Clone, Debug)]
+pub(crate) struct Set {
+    pub(crate) finders: Box<[Finder<'static>]>,
+    columns: Option<Columns>,
+}
+
+impl Set {
+    /// The first place at or after `at` where a literal starts.
+    #[inline]
+    fn start(&self, hay: &[u8], at: usize, memo: &mut Memo) -> Option<usize> {
+        match &self.columns {
+            Some(columns) if hay.len().saturating_sub(at) <= BRIEF => {
+                columns.short(hay, at).map(|(start, _)| start)
+            }
+            _ => set_start(&self.finders, hay, at, hay.len(), memo),
+        }
+    }
+
+    /// The start of the first literal at or after `at` and its length,
+    /// without a memo.
+    #[inline]
+    fn first(&self, hay: &[u8], at: usize) -> Option<(usize, usize)> {
+        match &self.columns {
+            Some(columns) if hay.len().saturating_sub(at) <= BRIEF => columns.short(hay, at),
+            _ => {
+                let start = find_first(&self.finders, hay, at, hay.len())?;
+                Some((start, set_len(&self.finders, &hay[start..])))
+            }
+        }
+    }
 }
 
 /// A prefilter for literals that all hold one of up to three bytes at
@@ -170,6 +206,13 @@ impl Memo {
         self.phase = Phase::First;
         self.seen.reset();
         self.fresh = true;
+    }
+
+    /// Notes that the search found its first candidate with
+    /// [`Prefilter::first`], so the candidates of a set after it are looked
+    /// for as they are after a first candidate that the memo saw.
+    pub(crate) fn passed(&mut self) {
+        self.phase = Phase::Second;
     }
 
     /// The start of `span`, a literal and its length, with the length kept
@@ -485,7 +528,9 @@ fn set_len(finders: &[Finder<'static>], rest: &[u8]) -> usize {
 /// The first literal of `columns` at or after `at` and its length. The
 /// columns compare a block of positions at once, which pays for a search
 /// that reads `SHORT` bytes or more before it finds a literal. A rest of
-/// the haystack below that goes to [`Multi::find`]. So do the calls of a
+/// the haystack of at most [`BRIEF`] bytes is compared in one pass by
+/// [`Columns::short`], and a longer one below `SHORT` goes to
+/// [`Multi::find`]. So do the calls of a
 /// caller that searches line by line through a part of the haystack with a
 /// literal every few lines, because each of them compares a block and uses
 /// a few positions of it: the calls that start within the first `SAMPLE`
@@ -500,7 +545,11 @@ fn columns_span(
     at: usize,
     memo: &mut Memo,
 ) -> Option<(usize, usize)> {
-    if hay.len() - at < SHORT {
+    let rest = hay.len() - at;
+    if rest <= BRIEF {
+        return columns.short(hay, at);
+    }
+    if rest < SHORT {
         return columns.multi().find(hay, at);
     }
     if std::mem::take(&mut memo.fresh) && hay.len() - at >= SAMPLE {
@@ -569,7 +618,12 @@ impl Rare {
         {
             return self.adapt(dense, hay, at, memo);
         }
-        let mut at = at;
+        self.plain(hay, at)
+    }
+
+    /// [`Rare::span`] with `memchr` alone, which keeps nothing in a memo.
+    #[inline]
+    fn plain(&self, hay: &[u8], mut at: usize) -> Option<(usize, usize)> {
         loop {
             let start = self.candidate(hay, at)?;
             if let Some(len) = self.multi.starts(&hay[start..]) {
@@ -653,7 +707,7 @@ impl Prefilter {
 
     pub(crate) fn memo(&self) -> Memo {
         let literals = match self {
-            Prefilter::Set(finders) => finders.len(),
+            Prefilter::Set(set) => set.finders.len(),
             Prefilter::Rare(rare) => match &rare.dense {
                 Some(Dense::Set(finders)) => finders.len(),
                 _ => 0,
@@ -671,10 +725,50 @@ impl Prefilter {
     pub(crate) fn len(&self, hay: &[u8], start: usize, memo: &Memo) -> usize {
         match self {
             Prefilter::Substring(f) => f.needle().len(),
-            Prefilter::Set(finders) => set_len(finders, &hay[start..]),
+            Prefilter::Set(set) => set_len(&set.finders, &hay[start..]),
             Prefilter::Byte1(_) | Prefilter::Byte2(..) | Prefilter::Byte3(..) => 1,
             Prefilter::Multi(_) | Prefilter::Columns(_) | Prefilter::Rare(_) => memo.len,
         }
+    }
+
+    /// Whether [`Prefilter::first`] searches the haystack from `at` on the
+    /// way [`Prefilter::find`] does. That holds for every search that keeps
+    /// nothing in a memo. A set keeps the next place of each literal for a
+    /// row of calls, which `ahead` tells of, and looks for the first
+    /// candidate of a single call without the memo. A [`Rare`] that counts
+    /// its failed candidates and the columns keep what they learned of a
+    /// rest of the haystack that is long enough for them.
+    #[inline]
+    pub(crate) fn direct(&self, hay: &[u8], at: usize, ahead: bool) -> bool {
+        let rest = hay.len().saturating_sub(at);
+        match self {
+            Prefilter::Set(set) => !ahead || (rest <= BRIEF && set.columns.is_some()),
+            Prefilter::Rare(rare) => rest < SAMPLE || rare.dense.is_none(),
+            Prefilter::Columns(_) => rest < SHORT,
+            _ => true,
+        }
+    }
+
+    /// The start of the first literal at or after `at` and its length,
+    /// found without a memo, for a caller that [`Prefilter::direct`] lets
+    /// search this way. A search call looks for its first candidate here
+    /// before it takes a cache, so a haystack without a literal costs this
+    /// search and nothing else.
+    #[inline]
+    pub(crate) fn first(&self, hay: &[u8], at: usize) -> Option<(usize, usize)> {
+        let rest = hay.get(at..)?;
+        let found = match self {
+            Prefilter::Substring(f) => f.find(rest).map(|i| (i, f.needle().len())),
+            Prefilter::Byte1(a) => memchr::memchr(*a, rest).map(|i| (i, 1)),
+            Prefilter::Byte2(a, b) => memchr::memchr2(*a, *b, rest).map(|i| (i, 1)),
+            Prefilter::Byte3(a, b, c) => memchr::memchr3(*a, *b, *c, rest).map(|i| (i, 1)),
+            Prefilter::Multi(m) => return m.find(hay, at),
+            Prefilter::Set(set) => return set.first(hay, at),
+            Prefilter::Rare(rare) => return rare.plain(hay, at),
+            Prefilter::Columns(columns) if rest.len() <= BRIEF => return columns.short(hay, at),
+            Prefilter::Columns(columns) => return columns.multi().find(hay, at),
+        };
+        found.map(|(i, len)| (at + i, len))
     }
 
     /// The start of the first literal at or after `at`. The length of that
@@ -686,8 +780,8 @@ impl Prefilter {
     /// which costs a set 34 instructions for each call.
     #[inline]
     pub(crate) fn find(&self, hay: &[u8], at: usize, memo: &mut Memo) -> Option<usize> {
-        if let Prefilter::Set(finders) = self {
-            return set_start(finders, hay, at, hay.len(), memo);
+        if let Prefilter::Set(set) = self {
+            return set.start(hay, at, memo);
         }
         self.search(hay, at, memo)
     }
@@ -697,7 +791,7 @@ impl Prefilter {
         let rest = hay.get(at..)?;
         let found = match self {
             Prefilter::Substring(f) => f.find(rest),
-            Prefilter::Set(finders) => return set_start(finders, hay, at, hay.len(), memo),
+            Prefilter::Set(set) => return set.start(hay, at, memo),
             Prefilter::Byte1(a) => memchr::memchr(*a, rest),
             Prefilter::Byte2(a, b) => memchr::memchr2(*a, *b, rest),
             Prefilter::Byte3(a, b, c) => memchr::memchr3(*a, *b, *c, rest),
@@ -926,7 +1020,10 @@ pub(crate) fn build(hir: &Hir, narrow: bool) -> Option<Prefilter> {
             },
         })),
         _ if lits.len() <= MAX_SET && shortest >= MIN_SET_LENGTH => {
-            Some(Prefilter::Set(finders(&lits)))
+            Some(Prefilter::Set(Box::new(Set {
+                finders: finders(&lits),
+                columns: Columns::build(&lits, shortest),
+            })))
         }
         _ => Some(Columns::build(&lits, shortest).map_or_else(
             || Prefilter::Multi(Box::new(Multi::new(&lits))),
@@ -975,7 +1072,8 @@ const MAX_DENSE_SET: usize = 3;
 /// and the names of the weekdays at 1.2 to 2.4 times its speed on lines of
 /// 257 bytes and more. With one call for each line that holds a word, which
 /// start 85 and 165 bytes apart for the first two sets, they ran at 0.92
-/// and 0.93.
+/// and 0.93. A rest of at most [`BRIEF`] bytes is left to neither of the
+/// two: [`Columns::short`] compares it in one pass.
 pub(crate) const SHORT: usize = 256;
 
 pub(crate) fn rate(needle: &[u8]) -> u32 {
