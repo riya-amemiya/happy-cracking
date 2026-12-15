@@ -815,7 +815,7 @@ fn a_literal_that_starts_with_another_one_adds_no_search_of_its_own() {
     ));
     assert!(matches!(
         prefilter("impl|implements|trait"),
-        Some(Prefilter::Set(finders)) if finders.len() == 2
+        Some(Prefilter::Set(set)) if set.finders.len() == 2
     ));
     assert!(matches!(
         prefilter(r"(?:impl|implements)\s+\w+ for"),
@@ -1146,6 +1146,102 @@ fn haystacks_around_the_lengths_at_which_a_search_changes_its_way_agree_with_the
                 agree_at(&ours, &theirs, &hay, at, &what);
             }
         }
+    }
+}
+
+#[test]
+fn haystacks_around_the_length_that_one_pass_compares_agree_with_the_regex_crate() {
+    let brief = super::columns::BRIEF;
+    let words: &[&[u8]] = &[
+        b"error", b"Error", b"ERR", b"warning", b"warn", b"failed", b"fo", b"foo", b"foobar",
+        b"ar", b"ring", b"if", b"fn", b"as", b"or", b"ing", b"ete", b"et", b"x", b"e", b"g", b" ",
+        b"  ", b"\n", b"\0", b"\0\0\0",
+    ];
+    let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
+    let mut next = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n as u64) as usize
+    };
+    for pattern in [
+        "error",
+        "fo|ar",
+        "if|fn|as|or",
+        "error|warning|failed",
+        "foo|foobar|ring",
+        "(?i)error",
+        "(?i)(?:error|warning)",
+        "(?:fo|ar)[a-z]*x",
+        r"(?:if|fn|as)\s+[a-z]",
+        r"(?:error|warning|failed)\s+[a-z]",
+        "[a-z]+ing",
+        r"\w+ing\b",
+        r"^\s*fn",
+        r"(?m)^\s*fn",
+        "[efg]+x?",
+        r"\bfn\b",
+        "",
+        r"\x00\x00\x00|ete",
+        r"(?i)\x00\x00\x00|ete",
+        r"(?:\x00\x00\x00|ete)x",
+    ] {
+        let ours = Regex::new(pattern).unwrap();
+        let theirs = regex::bytes::Regex::new(pattern).unwrap();
+        for len in (0..=2 * brief + 12).chain([255, 256, 257]) {
+            for _ in 0..10 {
+                let mut hay = Vec::new();
+                while hay.len() < len {
+                    hay.extend_from_slice(words[next(words.len())]);
+                }
+                hay.truncate(len);
+                let what = format!(
+                    "pattern {pattern:?} hay {:?}",
+                    String::from_utf8_lossy(&hay)
+                );
+                assert_eq!(
+                    spans_ours(&ours, &hay),
+                    spans_theirs(&theirs, &hay),
+                    "{what}"
+                );
+                for at in [0, next(len + 1), len.saturating_sub(next(brief + 6)), len] {
+                    agree_at(&ours, &theirs, &hay, at, &what);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_search_inside_a_loop_over_the_matches_of_the_same_regex_leaves_the_loop_intact() {
+    let hay = b"fn error() { if warning { failed } } // foobar ring, error or warning as if";
+    for pattern in [
+        "error",
+        "if|fn|as|or",
+        "error|warning|failed",
+        "(?i)(?:error|warning)",
+        r"(?:if|fn|as)\s+[a-z]",
+        "[a-z]+ing",
+        r"\bfn\b",
+        "[efg]+x?",
+    ] {
+        let re = Regex::new(pattern).unwrap();
+        let theirs = regex::bytes::Regex::new(pattern).unwrap();
+        let mut seen = Vec::new();
+        for m in re.find_iter(hay) {
+            assert_eq!(
+                re.is_match(b"no match here"),
+                theirs.is_match(b"no match here")
+            );
+            assert_eq!(
+                re.find(&hay[m.start()..]).map(|m| (m.start(), m.end())),
+                Some((0, m.end() - m.start())),
+                "{pattern:?}"
+            );
+            assert_eq!(re.find_iter(hay).count(), theirs.find_iter(hay).count());
+            seen.push((m.start(), m.end()));
+        }
+        assert_eq!(seen, spans_theirs(&theirs, hay), "{pattern:?}");
     }
 }
 
@@ -1655,7 +1751,7 @@ fn a_thread_keeps_the_caches_of_several_regexes_without_the_shared_pool() {
 fn a_thread_keeps_eight_caches_and_returns_the_others_to_the_shared_pool() {
     std::thread::spawn(|| {
         let regexes: Vec<Regex> = (1..=10)
-            .map(|n| Regex::new(&format!("a{{{n}}}")).unwrap())
+            .map(|n| Regex::new(&format!(r"\w{{{n}}}")).unwrap())
             .collect();
         for _ in 0..3 {
             for re in &regexes {
@@ -1678,7 +1774,7 @@ fn a_thread_keeps_eight_caches_and_returns_the_others_to_the_shared_pool() {
 fn the_slot_of_a_dropped_regex_goes_to_a_regex_that_had_none() {
     std::thread::spawn(|| {
         let mut regexes: Vec<Regex> = (1..=9)
-            .map(|n| Regex::new(&format!("a{{{n}}}")).unwrap())
+            .map(|n| Regex::new(&format!(r"\w{{{n}}}")).unwrap())
             .collect();
         for re in &regexes {
             assert!(re.is_match(b"aaaaaaaaa"));
@@ -1691,6 +1787,69 @@ fn the_slot_of_a_dropped_regex_goes_to_a_regex_that_had_none() {
         for re in &regexes {
             assert!(re.is_match(b"aaaaaaaaa"));
             assert!(re.inner.pool.lock().unwrap().is_empty());
+        }
+    })
+    .join()
+    .unwrap();
+}
+
+fn holds_a_cache(re: &Regex) -> bool {
+    let key = std::sync::Arc::as_ptr(&re.inner).addr();
+    super::LOCAL.with(|slots| slots.borrow().keys.contains(&key))
+        || !re.inner.pool.lock().unwrap().is_empty()
+}
+
+#[test]
+fn a_search_call_on_a_haystack_without_the_first_literal_of_a_match_takes_no_cache() {
+    std::thread::spawn(|| {
+        for (pattern, literal) in [
+            (r"(?:error|warning)\s+\d", &b"an error x"[..]),
+            (r"(?:if|fn|as)\s+[a-z]", b"as,"),
+            (r"unsafe\s+fn", b"unsafe"),
+            (r"[a-z]+ing", b"ing"),
+            (r"\w+@\w+", b"@"),
+        ] {
+            let re = Regex::new(pattern).unwrap();
+            assert!(re.inner.prefilter.is_some() || re.inner.split.is_some());
+            let hay = b"no match here";
+            let mut locs = re.capture_locations();
+            assert!(re.find(hay).is_none(), "{pattern:?}");
+            assert!(!re.is_match(hay), "{pattern:?}");
+            assert!(re.shortest_match(hay).is_none(), "{pattern:?}");
+            assert!(re.captures_read(&mut locs, hay).is_none(), "{pattern:?}");
+            assert!(re.find_iter(hay).next().is_none(), "{pattern:?}");
+            assert!(!holds_a_cache(&re), "{pattern:?}");
+            assert!(!re.is_match(literal), "{pattern:?}");
+            assert!(holds_a_cache(&re), "{pattern:?}");
+        }
+    })
+    .join()
+    .unwrap();
+}
+
+#[test]
+fn a_pattern_of_literals_alone_is_found_and_iterated_without_a_cache() {
+    std::thread::spawn(|| {
+        for pattern in ["unsafe", "fo|ar", "if|fn|as|or", "error|warning|failed"] {
+            let re = Regex::new(pattern).unwrap();
+            let theirs = regex::bytes::Regex::new(pattern).unwrap();
+            for hay in [
+                &b"fn far() { unsafe { foo() } } // an error or a warning as if"[..],
+                b"no match here",
+            ] {
+                assert_eq!(
+                    re.find(hay).map(|m| (m.start(), m.end())),
+                    theirs.find(hay).map(|m| (m.start(), m.end())),
+                    "{pattern:?}"
+                );
+                assert_eq!(re.is_match(hay), theirs.is_match(hay), "{pattern:?}");
+                assert_eq!(
+                    spans_ours(&re, hay),
+                    spans_theirs(&theirs, hay),
+                    "{pattern:?}"
+                );
+            }
+            assert!(!holds_a_cache(&re), "{pattern:?}");
         }
     })
     .join()
