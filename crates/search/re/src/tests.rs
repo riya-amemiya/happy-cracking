@@ -661,6 +661,46 @@ fn literal_sets_forget_the_previous_haystack_in_a_reused_buffer() {
 }
 
 #[test]
+fn literal_sets_find_matches_around_the_end_of_a_search_window() {
+    let window = super::prefilter::WINDOW;
+    let ours = Regex::new("error|warning|failed").unwrap();
+    let theirs = regex::bytes::Regex::new("error|warning|failed").unwrap();
+    let mut hay = vec![b'.'; 3 * window + 100];
+    let words: [(usize, &[u8]); 6] = [
+        (window - 3, b"warning"),
+        (window + 40, b"error"),
+        (2 * window - 5, b"error"),
+        (2 * window, b"failed"),
+        (3 * window - 1, b"failed"),
+        (3 * window + 95, b"error"),
+    ];
+    for (at, word) in words {
+        hay[at..at + word.len()].copy_from_slice(word);
+    }
+    assert_eq!(
+        spans_ours(&ours, &hay),
+        words.map(|(at, word)| (at, at + word.len()))
+    );
+    for at in [
+        0,
+        window - 4,
+        window - 3,
+        window - 2,
+        window,
+        2 * window - 4,
+        2 * window + 1,
+        3 * window,
+        hay.len(),
+    ] {
+        assert_eq!(
+            ours.find_at(&hay, at).map(|m| (m.start(), m.end())),
+            theirs.find_at(&hay, at).map(|m| (m.start(), m.end())),
+            "at {at}"
+        );
+    }
+}
+
+#[test]
 fn split_replaces_the_prefix_prefilter_only_when_its_literal_is_much_rarer() {
     let kept = Regex::new(r"fn [a-z_]+\(").unwrap();
     assert!(kept.inner.prefilter.is_some());

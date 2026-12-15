@@ -7,6 +7,7 @@ const MAX_LENGTH: usize = 16;
 const MAX_CLASS: u32 = 16;
 const MAX_SET: usize = 4;
 const MIN_SET_LENGTH: usize = 3;
+pub(crate) const WINDOW: usize = 32 << 10;
 
 #[derive(Clone, Debug)]
 pub(crate) enum Prefilter {
@@ -24,18 +25,33 @@ pub(crate) enum Prefilter {
     },
 }
 
-/// What a [`Prefilter::Set`] learned during one search: for each literal,
-/// the position its last scan started from and the first occurrence it
-/// found there. The occurrence stays the first one at or after any later
-/// position up to it, so a search that moves forward scans each literal
-/// about once. A memo belongs to one haystack and is reset before every
-/// search call.
+/// What one literal of a [`Prefilter::Set`] learned from its last scan,
+/// which started at `from` and ended with its window: `found` is the first
+/// place from there on where the literal starts, or `usize::MAX` when the
+/// rest of the window holds none, and that answer stands for every start
+/// from `from` up to `last`.
+#[derive(Clone, Copy, Debug)]
+struct Known {
+    from: usize,
+    last: usize,
+    found: usize,
+}
+
+const UNKNOWN: Known = Known {
+    from: usize::MAX,
+    last: 0,
+    found: usize::MAX,
+};
+
+/// What each literal of a [`Prefilter::Set`] learned during one search, so
+/// a search that moves forward scans each literal about once. A memo
+/// belongs to one haystack and is reset before every search call.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Memo(Vec<(usize, Option<usize>)>);
+pub(crate) struct Memo(Vec<Known>);
 
 impl Memo {
     pub(crate) fn reset(&mut self) {
-        self.0.fill((usize::MAX, None));
+        self.0.fill(UNKNOWN);
     }
 }
 
@@ -134,6 +150,11 @@ impl Multi {
         bits != 0 && self.verify(bits, rest)
     }
 
+    /// The first place at or after `at` where one of the literals starts.
+    /// It stays a call: inlined into [`Prefilter::find`] next to the window
+    /// search of [`find_set`], its loop takes two more instructions for
+    /// each block of eight positions.
+    #[inline(never)]
     fn find(&self, hay: &[u8], at: usize) -> Option<usize> {
         let [t0, t1, t2] = &self.tables;
         let last = hay.len().checked_sub(self.width)?;
@@ -176,24 +197,35 @@ impl Multi {
     }
 }
 
+/// The first place at or after `at` where a literal of a set starts. The
+/// search cuts the haystack into windows of `WINDOW` bytes at fixed
+/// positions and looks for every literal in one window before it moves to
+/// the next, so the scans of the later literals read bytes that the first
+/// scan left in the cache, instead of each literal running ahead to its own
+/// next occurrence.
 fn find_set(finders: &[Finder<'static>], hay: &[u8], at: usize, memo: &mut Memo) -> Option<usize> {
-    let mut best: Option<usize> = None;
-    for (finder, slot) in finders.iter().zip(&mut memo.0) {
-        let (from, found) = *slot;
-        let next = if from <= at && found.is_none_or(|p| p >= at) {
-            found
-        } else {
-            let next = finder.find(&hay[at..]).map(|p| p + at);
-            *slot = (at, next);
-            next
-        };
-        if let Some(p) = next
-            && best.is_none_or(|b| p < b)
-        {
-            best = Some(p);
+    let mut lo = at;
+    while lo < hay.len() {
+        let hi = ((lo / WINDOW + 1) * WINDOW).min(hay.len());
+        let mut start = usize::MAX;
+        for (finder, slot) in finders.iter().zip(&mut memo.0) {
+            if lo < slot.from || slot.last < lo {
+                let end = (hi + finder.needle().len() - 1).min(hay.len());
+                let found = finder.find(&hay[lo..end]).map_or(usize::MAX, |p| p + lo);
+                *slot = Known {
+                    from: lo,
+                    last: found.min(hi - 1),
+                    found,
+                };
+            }
+            start = start.min(slot.found);
         }
+        if start != usize::MAX {
+            return Some(start);
+        }
+        lo = hi;
     }
-    best
+    None
 }
 
 impl Prefilter {
@@ -215,7 +247,7 @@ impl Prefilter {
 
     pub(crate) fn memo(&self) -> Memo {
         match self {
-            Prefilter::Set(finders) => Memo(vec![(usize::MAX, None); finders.len()]),
+            Prefilter::Set(finders) => Memo(vec![UNKNOWN; finders.len()]),
             _ => Memo::default(),
         }
     }
