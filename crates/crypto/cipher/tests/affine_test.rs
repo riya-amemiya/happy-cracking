@@ -1,5 +1,7 @@
 use hc_cipher::affine;
 
+const CTRL_PLAIN: &str = "123\r\u{1b}[31;456";
+
 #[test]
 fn test_encrypt_basic() {
     // a=5, b=8: E(x) = (5x + 8) mod 26
@@ -116,4 +118,25 @@ fn encrypt_decrypt_accept_input_beyond_bruteforce_cap() {
     let original = "A".repeat(affine::MAX_BRUTEFORCE_BYTES + 8);
     let encrypted = affine::encrypt(&original, 5, 8).unwrap();
     assert_eq!(affine::decrypt(&encrypted, 5, 8).unwrap(), original);
+}
+
+#[test]
+fn display_affine_text_escapes_control_characters() {
+    assert_eq!(affine::display_affine_text("flag{affine}"), "flag{affine}");
+    assert_eq!(affine::display_affine_text("a\nb"), "a\\nb");
+    assert_eq!(affine::display_affine_text("a\tb"), "a\\tb");
+    assert_eq!(affine::display_affine_text("a\rb"), "a\\rb");
+    assert_eq!(affine::display_affine_text("a\0b"), "aU+0000b");
+    assert_eq!(affine::display_affine_text("a\u{1b}[31mb"), "aU+001B[31mb");
+    assert_eq!(affine::display_affine_text("a\u{7f}b"), "aU+007Fb");
+    assert!(!affine::display_affine_text("a\rb").contains('\r'));
+    assert!(!affine::display_affine_text("a\u{1b}b").contains('\u{1b}'));
+}
+
+#[test]
+fn decrypt_keeps_raw_control_characters() {
+    let decrypted = affine::decrypt(CTRL_PLAIN, 5, 8).unwrap();
+    assert_eq!(decrypted, CTRL_PLAIN);
+    assert!(decrypted.contains('\r'));
+    assert!(decrypted.contains('\u{1b}'));
 }
