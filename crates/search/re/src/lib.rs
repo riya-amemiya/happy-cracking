@@ -16,9 +16,32 @@
 //! looks for every literal in a window before the next window, so the later
 //! scans read bytes that the first one left in the cache, and it keeps the
 //! next place of each literal until it moves past it, so it scans each
-//! literal about once. A pattern that is only
-//! a set of literals, none of which starts another, returns the literal that
-//! the prefilter found. A literal that every match holds after its prefix
+//! literal about once. More literals, or shorter ones, are searched by two
+//! of their byte offsets: the byte pairs that the literals hold there, up
+//! to twelve of them, are compared with a block of up to 128 haystack
+//! positions in one loop whose length is known only at run time, a form
+//! that the compiler vectorizes for `x86_64` and `aarch64` with and without
+//! `lto = "fat"`, the two cases of a letter count as one byte, only the
+//! positions where both offsets of one literal match are checked against
+//! the literals, and a search keeps the candidates of its last block, so it
+//! compares each block once. A block pays for a search that reads 256 bytes
+//! or more before it finds a literal, so a rest of the haystack shorter than
+//! that is searched one position at a time, and so are the calls of a caller
+//! that searches line by line, once those that start within the first 2 KiB
+//! of a 32 KiB stretch are 256 bytes apart or less. Literals that all hold
+//! one of up to three uncommon bytes at one offset are searched with
+//! `memchr` for those bytes instead, and each place that it finds is checked
+//! against the literals. How often that check fails depends on the haystack,
+//! so unless the bytes are among the rarest, the search counts the failures
+//! within the first 2 KiB that it reads of each 32 KiB stretch, and once
+//! they reach a quota that grows with the literals of a `memmem` search or
+//! with the byte pairs of the two offsets, it searches the rest of the
+//! stretch with `memmem` or by two byte offsets. A haystack of less than
+//! 2 KiB is searched with `memchr` alone. An alternation of more
+//! literals than a prefilter keeps is searched by their first two to four
+//! bytes. A pattern that is only a set of literals, none of which starts
+//! another, returns the literal that the prefilter found. A literal that
+//! every match holds after its prefix
 //! gives the leftmost place where a match can start, and the anchored
 //! forward DFA runs from there; this literal takes the place of a prefilter
 //! on the start of the match when its two rarest bytes are much rarer than
@@ -37,6 +60,7 @@
 //! and `tables.rs` holds `Age`, `Grapheme_Cluster_Break`, `Sentence_Break`,
 //! `Word_Break`, and the binary properties that hc-pcre lacks.
 
+mod columns;
 mod dfa;
 mod hir;
 mod nfa;
@@ -553,7 +577,7 @@ impl Inner {
     ) -> Option<(usize, usize)> {
         if self.exact {
             let start = pf.find(hay, at, &mut cache.memo)?;
-            return Some((start, start + pf.matched_len(hay, start)));
+            return Some((start, start + pf.len(hay, start, &cache.memo)));
         }
         let mut budget = (hay.len() - at).saturating_mul(2).saturating_add(BUDGET);
         let mut from = at;
