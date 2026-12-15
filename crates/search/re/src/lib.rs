@@ -20,7 +20,11 @@
 //! looks for every literal in a window before the next window, so the later
 //! scans read bytes that the first one left in the cache, and it keeps the
 //! next place of each literal until it moves past it, so it scans each
-//! literal about once. More literals, or shorter ones, are searched by two
+//! literal about once. A rest of the haystack of at most 64 bytes, such as
+//! one line, is searched by two byte offsets of these literals instead, as
+//! described next, because one pass over the line costs less than a
+//! `memmem` call for each literal. More literals, or shorter ones, are
+//! searched by two
 //! of their byte offsets: the byte pairs that the literals hold there, up
 //! to twelve of them, are compared with a block of up to 128 haystack
 //! positions in one loop whose length is known only at run time, a form
@@ -29,10 +33,13 @@
 //! positions where both offsets of one literal match are checked against
 //! the literals, and a search keeps the candidates of its last block, so it
 //! compares each block once. A block pays for a search that reads 256 bytes
-//! or more before it finds a literal, so a rest of the haystack shorter than
-//! that is searched one position at a time, and so are the calls of a caller
-//! that searches line by line, once those that start within the first 2 KiB
-//! of a 32 KiB stretch are 256 bytes apart or less. Literals that all hold
+//! or more before it finds a literal, so a rest of the haystack of 65 to
+//! 255 bytes is searched one position at a time, and so are the calls of a
+//! caller that searches line by line, once those that start within the
+//! first 2 KiB of a 32 KiB stretch are 256 bytes apart or less. A rest of at
+//! most 64 bytes is compared in one pass over a copy that zeros follow, in
+//! whole lanes of 16 positions, so none of its positions is left to a loop
+//! that compares them one at a time. Literals that all hold
 //! one of up to three uncommon bytes at one offset are searched with
 //! `memchr` for those bytes instead, and each place that it finds is checked
 //! against the literals. How often that check fails depends on the haystack,
@@ -57,6 +64,19 @@
 //! resolves capture groups and takes over when a DFA gives up, which happens
 //! when its cache fills too often or when a Unicode word boundary meets a
 //! non-ASCII byte.
+//!
+//! The DFAs and the prefilter work on a search cache, of which a thread
+//! keeps one for each of the regexes that it used last. A search call that
+//! no later call continues looks for the first literal that a match needs,
+//! the one of the prefilter or the one inside the match, before it touches
+//! that cache, so a haystack without the literal costs one literal search
+//! and nothing else, and a pattern that is only a set of literals is found
+//! without a cache. Only a prefilter that learns from a long haystack as it
+//! goes takes the cache first. When the call does need the cache, it
+//! borrows the cache where the thread keeps it. A match iterator takes the
+//! cache out from its first search that needs one until it is dropped,
+//! because a search inside its loop would otherwise overwrite what the
+//! prefilter remembers of the haystack.
 //!
 //! `\p{...}` takes the properties and the names that the `regex` crate takes,
 //! with the data of Unicode 17.0.0. General categories, scripts, script
@@ -450,23 +470,66 @@ struct Guard<'r> {
 }
 
 impl Guard<'_> {
+    /// The cache that this guard keeps until it is dropped. The first call
+    /// takes it from the slot of this thread or from the pool, or builds it.
     fn get(&mut self) -> &mut Cache {
-        self.cache.get_or_insert_with(|| self.inner.new_cache())
+        self.cache.get_or_insert_with(|| {
+            let mut cache = take_local(&LOCAL, self.inner)
+                .or_else(|| {
+                    self.inner
+                        .pool
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .pop()
+                })
+                .unwrap_or_else(|| self.inner.new_cache());
+            cache.memo.reset();
+            cache
+        })
     }
-}
 
-impl Drop for Guard<'_> {
-    fn drop(&mut self) {
-        if let Some(cache) = self
-            .cache
-            .take()
-            .and_then(|cache| put_local(&LOCAL, self.inner, cache))
+    /// Runs `search` with the cache of this thread, for a search call that
+    /// no later call continues. It borrows the cache where the slot of the
+    /// thread holds it, which costs less than taking it out and putting it
+    /// back. A match iterator calls [`Guard::get`] instead and keeps the
+    /// cache, because a search that runs between two of its calls would
+    /// reset what the prefilter remembers of the haystack.
+    #[inline]
+    fn with<R>(&mut self, mut search: impl FnMut(&mut Cache) -> R) -> R {
+        if self.cache.is_none()
+            && let Ok(Some(found)) = LOCAL.try_with(|slots| {
+                let mut slots = slots.try_borrow_mut().ok()?;
+                let at = slots
+                    .keys
+                    .iter()
+                    .position(|&key| key == Arc::as_ptr(self.inner).addr())?;
+                let cache = slots.held[at].as_mut()?.1.as_mut()?;
+                cache.memo.reset();
+                Some(search(cache))
+            })
         {
+            return found;
+        }
+        search(self.get())
+    }
+
+    #[inline(never)]
+    fn put(&self, cache: Cache) {
+        if let Some(cache) = put_local(&LOCAL, self.inner, cache) {
             self.inner
                 .pool
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(cache);
+        }
+    }
+}
+
+impl Drop for Guard<'_> {
+    #[inline]
+    fn drop(&mut self) {
+        if let Some(cache) = self.cache.take() {
+            self.put(cache);
         }
     }
 }
@@ -523,7 +586,12 @@ impl Inner {
         }
     }
 
-    fn find(&self, cache: &mut Cache, hay: &[u8], at: usize) -> Option<(usize, usize)> {
+    /// The leftmost match at or after `at`, for a search call that no later
+    /// call continues. It looks for the first literal that a match needs,
+    /// the one of the prefilter or the one inside the match, before it
+    /// borrows a cache, so a haystack without that literal costs one literal
+    /// search and nothing else.
+    fn find(&self, guard: &mut Guard<'_>, hay: &[u8], at: usize) -> Option<(usize, usize)> {
         if at > hay.len() {
             return None;
         }
@@ -535,19 +603,91 @@ impl Inner {
         if self.anchored && at > 0 {
             return None;
         }
-        match (&self.prefilter, &self.split) {
-            (Some(pf), _) => self.find_prefixed(cache, pf, hay, at),
-            (None, Some(inner)) => self.find_split(cache, inner, hay, at),
-            (None, None) => self.find_unanchored(cache, hay, at),
+        let first = match (&self.prefilter, &self.split) {
+            (Some(pf), _) if pf.direct(hay, at, false) => {
+                let (start, len) = pf.first(hay, at)?;
+                if self.exact {
+                    return Some((start, start + len));
+                }
+                Some(start)
+            }
+            (None, Some(inner)) => Some(inner.literal(hay, at)?),
+            _ => None,
+        };
+        guard.with(|cache| self.find_with(cache, hay, at, first))
+    }
+
+    /// [`Inner::find`] for a match iterator, whose guard keeps the cache
+    /// from the first search that needs one. It stays small, so that it is
+    /// inlined into the loop of the iterator.
+    #[inline]
+    fn find_next(&self, guard: &mut Guard<'_>, hay: &[u8], at: usize) -> Option<(usize, usize)> {
+        if at > hay.len() {
+            return None;
+        }
+        if let Some(lit) = &self.literal {
+            return lit
+                .find(&hay[at..])
+                .map(|i| (at + i, at + i + lit.needle().len()));
+        }
+        if self.anchored && at > 0 {
+            return None;
+        }
+        match &mut guard.cache {
+            Some(cache) => self.find_with(cache, hay, at, None),
+            None => self.find_first(guard, hay, at),
         }
     }
 
+    /// [`Inner::find_next`] for a guard that holds no cache yet. Like
+    /// [`Inner::find`], it looks for the first literal before it takes the
+    /// cache.
+    #[inline(never)]
+    fn find_first(&self, guard: &mut Guard<'_>, hay: &[u8], at: usize) -> Option<(usize, usize)> {
+        let first = match (&self.prefilter, &self.split) {
+            (Some(pf), _) if pf.direct(hay, at, true) => {
+                let (start, len) = pf.first(hay, at)?;
+                if self.exact {
+                    return Some((start, start + len));
+                }
+                Some(start)
+            }
+            (None, Some(inner)) => Some(inner.literal(hay, at)?),
+            _ => None,
+        };
+        self.find_with(guard.get(), hay, at, first)
+    }
+
+    /// [`Inner::find`] with a cache, for a pattern that is no plain literal
+    /// and an `at` at which a match can start. `first` is what the caller
+    /// found without the cache. It is a call, because a search with the
+    /// cache that a guard keeps, one with the cache that it takes, and one
+    /// with the cache that it borrows all end here.
+    #[inline(never)]
+    fn find_with(
+        &self,
+        cache: &mut Cache,
+        hay: &[u8],
+        at: usize,
+        first: Option<usize>,
+    ) -> Option<(usize, usize)> {
+        match (&self.prefilter, &self.split) {
+            (Some(pf), _) => self.find_prefixed(cache, pf, hay, at, first),
+            (None, Some(inner)) => self.find_split(cache, inner, hay, at, first),
+            (None, None) => self.find_within(cache, hay, at),
+        }
+    }
+
+    /// [`Inner::find`] from the inner literal of `inner`. `found` is the
+    /// first place of that literal at or after `at` when the caller found it
+    /// without the cache.
     fn find_split(
         &self,
         cache: &mut Cache,
         inner: &split::Split,
         hay: &[u8],
         at: usize,
+        found: Option<usize>,
     ) -> Option<(usize, usize)> {
         let Parts {
             split: Some(scache),
@@ -557,7 +697,8 @@ impl Inner {
         else {
             return self.find_unanchored(cache, hay, at);
         };
-        let start = match inner.next(scache, hay, at, &mut None) {
+        let found = found.or_else(|| inner.literal(hay, at));
+        let start = match inner.after(scache, hay, at, found, &mut None) {
             Ok(Some(start)) => start,
             Ok(None) => return None,
             Err(dfa::GaveUp) => return self.find_unanchored(cache, hay, at),
@@ -572,21 +713,29 @@ impl Inner {
         }
     }
 
+    /// [`Inner::find`] from the literals of `pf`. `first` is the start of
+    /// the first of them at or after `at` when the caller found it without
+    /// the cache.
     fn find_prefixed(
         &self,
         cache: &mut Cache,
         pf: &Prefilter,
         hay: &[u8],
         at: usize,
+        first: Option<usize>,
     ) -> Option<(usize, usize)> {
         if self.exact {
             let start = pf.find(hay, at, &mut cache.memo)?;
             return Some((start, start + pf.len(hay, start, &cache.memo)));
         }
         let mut budget = (hay.len() - at).saturating_mul(2).saturating_add(BUDGET);
-        let mut from = at;
+        let mut start = if let Some(start) = first {
+            cache.memo.passed();
+            start
+        } else {
+            pf.find(hay, at, &mut cache.memo)?
+        };
         loop {
-            let start = pf.find(hay, from, &mut cache.memo)?;
             match self
                 .afwd
                 .scan_fwd(&self.nfa, &mut cache.afwd, hay, start, false, NoSkip)
@@ -598,14 +747,36 @@ impl Inner {
                         return self.find_unanchored(cache, hay, start + 1);
                     }
                     budget -= spent;
-                    from = start + 1;
+                    start = pf.find(hay, start + 1, &mut cache.memo)?;
                 }
                 Err(dfa::GaveUp) => return self.pike(cache, hay, start, false),
             }
         }
     }
 
+    /// The end of the leftmost match at or after `at`, from the forward
+    /// DFA.
+    #[inline]
     fn forward(
+        &self,
+        cache: &mut Cache,
+        hay: &[u8],
+        at: usize,
+        earliest: bool,
+    ) -> Result<Option<usize>, dfa::GaveUp> {
+        if self.prefilter.is_none() && self.split.is_none() {
+            return self
+                .fwd
+                .find_fwd(&self.nfa, &mut cache.fwd, hay, at, earliest, NoSkip);
+        }
+        self.forward_jumping(cache, hay, at, earliest)
+    }
+
+    /// [`Inner::forward`] for a pattern with a prefilter or an inner
+    /// literal, as a call, so that the search of a pattern without them
+    /// stays small where it is inlined.
+    #[inline(never)]
+    fn forward_jumping(
         &self,
         cache: &mut Cache,
         hay: &[u8],
@@ -639,35 +810,122 @@ impl Inner {
         }
     }
 
+    /// The end of the shortest match at or after `at`, from the forward
+    /// DFA. `first` is what the caller found without the cache at or after
+    /// `at`: the start of the first literal of the prefilter, or the first
+    /// place of the inner literal. The first jump of the DFA, which asks for
+    /// the first candidate from `at` on, takes it in place of a search.
+    fn shortest_with(
+        &self,
+        cache: &mut Cache,
+        hay: &[u8],
+        at: usize,
+        mut first: Option<usize>,
+    ) -> Result<Option<usize>, dfa::GaveUp> {
+        if first.is_none() {
+            return self.forward(cache, hay, at, true);
+        }
+        let Parts {
+            fwd, split, memo, ..
+        } = &mut **cache;
+        match (&self.prefilter, &self.split, split) {
+            (Some(pf), _, _) => {
+                memo.passed();
+                self.fwd.find_fwd(
+                    &self.nfa,
+                    fwd,
+                    hay,
+                    at,
+                    true,
+                    Jump(|i| {
+                        Ok(match first.take() {
+                            Some(start) => Some(start),
+                            None => pf.find(hay, i, memo),
+                        })
+                    }),
+                )
+            }
+            (None, Some(inner), Some(cache)) => {
+                let mut last = None;
+                if inner.after(cache, hay, at, first, &mut last)?.is_none() {
+                    return Ok(None);
+                }
+                self.fwd.find_fwd(
+                    &self.nfa,
+                    fwd,
+                    hay,
+                    at,
+                    true,
+                    Jump(|i| inner.next(cache, hay, i, &mut last)),
+                )
+            }
+            _ => self.fwd.find_fwd(&self.nfa, fwd, hay, at, true, NoSkip),
+        }
+    }
+
     fn find_unanchored(&self, cache: &mut Cache, hay: &[u8], at: usize) -> Option<(usize, usize)> {
         if at > hay.len() {
             return None;
         }
-        let end = match self.forward(cache, hay, at, false) {
-            Ok(None) => return None,
-            Ok(Some(end)) => end,
-            Err(dfa::GaveUp) => return self.pike(cache, hay, at, false),
-        };
+        self.find_within(cache, hay, at)
+    }
+
+    /// [`Inner::find_unanchored`] for an `at` inside `hay`.
+    #[inline]
+    fn find_within(&self, cache: &mut Cache, hay: &[u8], at: usize) -> Option<(usize, usize)> {
+        match self.forward(cache, hay, at, false) {
+            Ok(None) => None,
+            Ok(Some(end)) => self.find_start(cache, hay, at, end),
+            Err(dfa::GaveUp) => self.pike(cache, hay, at, false),
+        }
+    }
+
+    /// The leftmost match at or after `at` that ends at `end`, as a call,
+    /// so that a search without a match stays small where it is inlined.
+    #[inline(never)]
+    fn find_start(
+        &self,
+        cache: &mut Cache,
+        hay: &[u8],
+        at: usize,
+        end: usize,
+    ) -> Option<(usize, usize)> {
         match self.rev.find_rev(&self.rnfa, &mut cache.rev, hay, at, end) {
             Ok(Some(start)) => Some((start, end)),
             _ => self.pike(cache, hay, at, false),
         }
     }
 
-    fn find_end(&self, cache: &mut Cache, hay: &[u8], at: usize) -> Option<usize> {
+    fn find_end(&self, guard: &mut Guard<'_>, hay: &[u8], at: usize) -> Option<usize> {
         if self.literal.is_some() || self.prefilter.is_some() {
-            return self.find(cache, hay, at).map(|(_, end)| end);
+            return self.find_next(guard, hay, at).map(|(_, end)| end);
         }
         if at > hay.len() || (self.anchored && at > 0) {
             return None;
         }
+        let cache = guard.get();
         match self.forward(cache, hay, at, false) {
             Ok(end) => end,
             Err(dfa::GaveUp) => self.pike(cache, hay, at, false).map(|m| m.1),
         }
     }
 
-    fn shortest(&self, cache: &mut Cache, hay: &[u8], at: usize) -> Option<usize> {
+    /// Whether a match starts at or after `at`. A pattern that is only a
+    /// set of literals matches where its prefilter finds one.
+    fn is_match(&self, guard: &mut Guard<'_>, hay: &[u8], at: usize) -> bool {
+        let Some(rest) = hay.get(at..) else {
+            return false;
+        };
+        match (&self.literal, &self.prefilter) {
+            (Some(lit), _) => lit.find(rest).is_some(),
+            (None, Some(pf)) if self.exact && pf.direct(hay, at, false) => {
+                pf.first(hay, at).is_some()
+            }
+            _ => self.shortest(guard, hay, at).is_some(),
+        }
+    }
+
+    fn shortest(&self, guard: &mut Guard<'_>, hay: &[u8], at: usize) -> Option<usize> {
         if at > hay.len() {
             return None;
         }
@@ -677,21 +935,26 @@ impl Inner {
         if self.anchored && at > 0 {
             return None;
         }
-        match self.forward(cache, hay, at, true) {
+        let first = match (&self.prefilter, &self.split) {
+            (Some(pf), _) if pf.direct(hay, at, false) => Some(pf.first(hay, at)?.0),
+            (None, Some(inner)) => Some(inner.literal(hay, at)?),
+            _ => None,
+        };
+        guard.with(|cache| match self.shortest_with(cache, hay, at, first) {
             Ok(end) => end,
             Err(dfa::GaveUp) => self.pike(cache, hay, at, true).map(|m| m.1),
-        }
+        })
     }
 
     fn captures(
         &self,
-        cache: &mut Cache,
+        guard: &mut Guard<'_>,
         hay: &[u8],
         at: usize,
         out: &mut [Option<usize>],
     ) -> Option<(usize, usize)> {
         out.fill(None);
-        let (start, end) = self.find(cache, hay, at)?;
+        let (start, end) = self.find(guard, hay, at)?;
         let input = pike::Search {
             hay,
             at: start,
@@ -699,7 +962,8 @@ impl Inner {
             anchored: true,
             earliest: false,
         };
-        if !pike::search(&self.nfa, &mut cache.pike, &input, out) || out.get(1) != Some(&Some(end))
+        if !guard.with(|cache| pike::search(&self.nfa, &mut cache.pike, &input, out))
+            || out.get(1) != Some(&Some(end))
         {
             out.fill(None);
             out[0] = Some(start);
@@ -775,19 +1039,9 @@ impl Regex {
     }
 
     fn guard(&self) -> Guard<'_> {
-        let mut cache = take_local(&LOCAL, &self.inner).or_else(|| {
-            self.inner
-                .pool
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .pop()
-        });
-        if let Some(cache) = &mut cache {
-            cache.memo.reset();
-        }
         Guard {
             inner: &self.inner,
-            cache,
+            cache: None,
         }
     }
 
@@ -806,7 +1060,7 @@ impl Regex {
     /// Whether the regex matches in `hay` at or after `at`.
     #[must_use]
     pub fn is_match_at(&self, hay: &[u8], at: usize) -> bool {
-        self.shortest_match_at(hay, at).is_some()
+        self.inner.is_match(&mut self.guard(), hay, at)
     }
 
     /// The end of the first match that the search sees, which can come
@@ -820,8 +1074,7 @@ impl Regex {
     /// the bytes before it used only as context for assertions.
     #[must_use]
     pub fn shortest_match_at(&self, hay: &[u8], at: usize) -> Option<usize> {
-        let mut guard = self.guard();
-        self.inner.shortest(guard.get(), hay, at)
+        self.inner.shortest(&mut self.guard(), hay, at)
     }
 
     /// The leftmost-first match in `hay`.
@@ -834,9 +1087,8 @@ impl Regex {
     /// before `at` used only as context for assertions.
     #[must_use]
     pub fn find_at<'h>(&self, hay: &'h [u8], at: usize) -> Option<Match<'h>> {
-        let mut guard = self.guard();
         self.inner
-            .find(guard.get(), hay, at)
+            .find(&mut self.guard(), hay, at)
             .map(|(start, end)| Match { hay, start, end })
     }
 
@@ -878,9 +1130,8 @@ impl Regex {
         hay: &'h [u8],
         at: usize,
     ) -> Option<Match<'h>> {
-        let mut guard = self.guard();
         self.inner
-            .captures(guard.get(), hay, at, &mut locs.0)
+            .captures(&mut self.guard(), hay, at, &mut locs.0)
             .map(|(start, end)| Match { hay, start, end })
     }
 
@@ -908,7 +1159,7 @@ impl<'h> Iterator for Matches<'_, 'h> {
     fn next(&mut self) -> Option<Match<'h>> {
         let inner = self.guard.inner;
         loop {
-            let (start, end) = inner.find(self.guard.get(), self.hay, self.at)?;
+            let (start, end) = inner.find_next(&mut self.guard, self.hay, self.at)?;
             if start == end && Some(end) == self.last {
                 self.at += 1;
                 continue;
@@ -931,7 +1182,7 @@ impl<'h> Iterator for Matches<'_, 'h> {
     fn count(mut self) -> usize {
         let inner = self.guard.inner;
         let mut count = 0;
-        while let Some(end) = inner.find_end(self.guard.get(), self.hay, self.at) {
+        while let Some(end) = inner.find_end(&mut self.guard, self.hay, self.at) {
             if Some(end) == self.last {
                 self.at += 1;
                 continue;
