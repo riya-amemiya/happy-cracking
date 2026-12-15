@@ -43,15 +43,31 @@ const UNKNOWN: Known = Known {
     found: usize::MAX,
 };
 
+/// How far a search has come with a [`Prefilter::Set`]. [`find_first`]
+/// looks for the first candidate without the memo, and the memo is cleared
+/// only when the search asks for a second one, so a search whose first
+/// candidate matches never writes it.
+#[derive(Clone, Copy, Debug, Default)]
+enum Phase {
+    #[default]
+    First,
+    Second,
+    Windows,
+}
+
 /// What each literal of a [`Prefilter::Set`] learned during one search, so
 /// a search that moves forward scans each literal about once. A memo
-/// belongs to one haystack and is reset before every search call.
+/// belongs to one haystack and is reset before every search call and before
+/// the first match of a match iterator.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Memo(Vec<Known>);
+pub(crate) struct Memo {
+    set: Vec<Known>,
+    phase: Phase,
+}
 
 impl Memo {
     pub(crate) fn reset(&mut self) {
-        self.0.fill(UNKNOWN);
+        self.phase = Phase::First;
     }
 }
 
@@ -197,18 +213,18 @@ impl Multi {
     }
 }
 
-/// The first place at or after `at` where a literal of a set starts. The
-/// search cuts the haystack into windows of `WINDOW` bytes at fixed
-/// positions and looks for every literal in one window before it moves to
-/// the next, so the scans of the later literals read bytes that the first
-/// scan left in the cache, instead of each literal running ahead to its own
-/// next occurrence.
+/// The first place at or after `at` where a literal of a set starts, for
+/// the second and the later candidates of a search. The search cuts the
+/// haystack into windows of `WINDOW` bytes at fixed positions and looks for
+/// every literal in one window before it moves to the next, so the scans of
+/// the later literals read bytes that the first scan left in the cache,
+/// instead of each literal running ahead to its own next occurrence.
 fn find_set(finders: &[Finder<'static>], hay: &[u8], at: usize, memo: &mut Memo) -> Option<usize> {
     let mut lo = at;
     while lo < hay.len() {
         let hi = ((lo / WINDOW + 1) * WINDOW).min(hay.len());
         let mut start = usize::MAX;
-        for (finder, slot) in finders.iter().zip(&mut memo.0) {
+        for (finder, slot) in finders.iter().zip(&mut memo.set) {
             if lo < slot.from || slot.last < lo {
                 let end = (hi + finder.needle().len() - 1).min(hay.len());
                 let found = finder.find(&hay[lo..end]).map_or(usize::MAX, |p| p + lo);
@@ -224,6 +240,38 @@ fn find_set(finders: &[Finder<'static>], hay: &[u8], at: usize, memo: &mut Memo)
             return Some(start);
         }
         lo = hi;
+    }
+    None
+}
+
+/// The first chunk that [`find_first`] searches. Each chunk after it is
+/// `GROWTH` times as long, up to `WINDOW`.
+const FIRST: usize = 256;
+const GROWTH: usize = 4;
+
+/// The first place at or after `at` where a literal of a set starts, for
+/// the first candidate of a search. It searches one chunk after another,
+/// and in a chunk the scan of a literal stops where an earlier literal of
+/// the set was found, so a search whose first candidate matches reads each
+/// literal up to that candidate and no further. The chunks start small
+/// because the scan of the first literal has no hit to stop at.
+fn find_first(finders: &[Finder<'static>], hay: &[u8], at: usize) -> Option<usize> {
+    let mut lo = at;
+    let mut step = FIRST;
+    while lo < hay.len() {
+        let hi = lo.saturating_add(step).min(hay.len());
+        let mut start = hi;
+        for finder in finders {
+            let end = (start + finder.needle().len() - 1).min(hay.len());
+            if let Some(p) = finder.find(&hay[lo..end]) {
+                start = lo + p;
+            }
+        }
+        if start < hi {
+            return Some(start);
+        }
+        lo = hi;
+        step = (step * GROWTH).min(WINDOW);
     }
     None
 }
@@ -247,7 +295,10 @@ impl Prefilter {
 
     pub(crate) fn memo(&self) -> Memo {
         match self {
-            Prefilter::Set(finders) => Memo(vec![UNKNOWN; finders.len()]),
+            Prefilter::Set(finders) => Memo {
+                set: vec![UNKNOWN; finders.len()],
+                ..Memo::default()
+            },
             _ => Memo::default(),
         }
     }
@@ -272,7 +323,20 @@ impl Prefilter {
         let rest = hay.get(at..)?;
         let found = match self {
             Prefilter::Substring(f) => f.find(rest),
-            Prefilter::Set(finders) => return find_set(finders, hay, at, memo),
+            Prefilter::Set(finders) => {
+                match memo.phase {
+                    Phase::First => {
+                        memo.phase = Phase::Second;
+                        return find_first(finders, hay, at);
+                    }
+                    Phase::Second => {
+                        memo.set.fill(UNKNOWN);
+                        memo.phase = Phase::Windows;
+                    }
+                    Phase::Windows => {}
+                }
+                return find_set(finders, hay, at, memo);
+            }
             Prefilter::Byte1(a) => memchr::memchr(*a, rest),
             Prefilter::Byte2(a, b) => memchr::memchr2(*a, *b, rest),
             Prefilter::Byte3(a, b, c) => memchr::memchr3(*a, *b, *c, rest),

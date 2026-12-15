@@ -652,6 +652,7 @@ fn literal_sets_forget_the_previous_haystack_in_a_reused_buffer() {
     let re = Regex::new("error|warning|failed").unwrap();
     let mut buf = b"error .......... warning .......... failed ..........".to_vec();
     assert_eq!(re.find(&buf).map(|m| (m.start(), m.end())), Some((0, 5)));
+    assert_eq!(spans_ours(&re, &buf), [(0, 5), (17, 24), (36, 42)]);
     buf.copy_from_slice(b"........... failed ..... error ............ warning..");
     assert_eq!(
         re.find_at(&buf, 1).map(|m| (m.start(), m.end())),
@@ -696,6 +697,105 @@ fn literal_sets_find_matches_around_the_end_of_a_search_window() {
             ours.find_at(&hay, at).map(|m| (m.start(), m.end())),
             theirs.find_at(&hay, at).map(|m| (m.start(), m.end())),
             "at {at}"
+        );
+    }
+}
+
+#[test]
+fn literal_sets_find_matches_around_the_end_of_a_search_window_after_candidates_that_fail() {
+    let window = super::prefilter::WINDOW;
+    let pattern = r"(?:error|warning|failed)\b";
+    let ours = Regex::new(pattern).unwrap();
+    let theirs = regex::bytes::Regex::new(pattern).unwrap();
+    let mut hay = vec![b'.'; 3 * window + 100];
+    let words: [(usize, &[u8]); 10] = [
+        (10, b"failedx"),
+        (300, b"error"),
+        (window - 3, b"warnings"),
+        (window + 40, b"error"),
+        (2 * window - 5, b"errors"),
+        (2 * window, b"failed"),
+        (2 * window + 9, b"warnings"),
+        (3 * window - 8, b"errors"),
+        (3 * window - 1, b"failed"),
+        (3 * window + 90, b"errors"),
+    ];
+    for (at, word) in words {
+        hay[at..at + word.len()].copy_from_slice(word);
+    }
+    assert_eq!(
+        spans_ours(&ours, &hay),
+        [
+            (300, 305),
+            (window + 40, window + 45),
+            (2 * window, 2 * window + 6),
+            (3 * window - 1, 3 * window + 5),
+        ]
+    );
+    for at in [
+        0,
+        11,
+        301,
+        window - 4,
+        window - 2,
+        window + 41,
+        2 * window - 6,
+        2 * window - 4,
+        2 * window + 1,
+        3 * window - 9,
+        3 * window,
+        hay.len(),
+    ] {
+        assert_eq!(
+            ours.find_at(&hay, at).map(|m| (m.start(), m.end())),
+            theirs.find_at(&hay, at).map(|m| (m.start(), m.end())),
+            "find_at {at}"
+        );
+        assert_eq!(
+            ours.shortest_match_at(&hay, at),
+            theirs.shortest_match_at(&hay, at),
+            "shortest_match_at {at}"
+        );
+    }
+}
+
+#[test]
+fn the_first_candidate_of_a_search_is_the_leftmost_literal_of_a_set_in_every_chunk() {
+    let ours = Regex::new("error|warning|failed").unwrap();
+    let theirs = regex::bytes::Regex::new("error|warning|failed").unwrap();
+    let mut hay = vec![b'.'; 60_000];
+    let words: [(usize, &[u8]); 9] = [
+        (40, b"failed"),
+        (50, b"error"),
+        (253, b"warning"),
+        (1278, b"failed"),
+        (1290, b"error"),
+        (5376, b"error"),
+        (21_757, b"warning"),
+        (54_527, b"error"),
+        (59_994, b"failed"),
+    ];
+    for (at, word) in words {
+        hay[at..at + word.len()].copy_from_slice(word);
+    }
+    let starts = (0..300)
+        .chain(
+            words
+                .iter()
+                .flat_map(|&(at, _)| at.saturating_sub(300)..at + 9),
+        )
+        .chain([hay.len() - 1])
+        .filter(|&at| at <= hay.len());
+    for at in starts {
+        assert_eq!(
+            ours.find_at(&hay, at).map(|m| (m.start(), m.end())),
+            theirs.find_at(&hay, at).map(|m| (m.start(), m.end())),
+            "find_at {at}"
+        );
+        assert_eq!(
+            ours.shortest_match_at(&hay, at),
+            theirs.shortest_match_at(&hay, at),
+            "shortest_match_at {at}"
         );
     }
 }
