@@ -3,9 +3,9 @@ use clap::Subcommand;
 use std::collections::HashSet;
 use std::fmt::Write as _;
 
-use super::{
-    affine, atbash, autodecode, cipherid, frequency, railfence, rot, substitution, vigenere,
-};
+use crate::autodecode;
+use hc_analysis::{cipherid, frequency};
+use hc_cipher::{affine, atbash, railfence, rot, substitution, vigenere};
 
 const COMMON_WORDS: &[&str] = &[
     "the", "be", "to", "of", "and", "a", "in", "that", "have", "it", "for", "not", "on", "with",

@@ -3,9 +3,10 @@ use clap::Subcommand;
 use std::collections::{HashSet, VecDeque};
 use std::fmt::Write as _;
 
-use super::{
-    a1z26, baconian, base32, base45, base58, base62, base64, base85, base91, baudot, binary,
-    braille, hex, morse, nato, phone, quotedprintable, semaphore, tapcode, url, uuencode,
+use hc_cipher::baconian;
+use hc_encoding::{
+    a1z26, base32, base45, base58, base62, base64, base85, base91, baudot, binary, braille, hex,
+    morse, nato, phone, quotedprintable, semaphore, tapcode, url, uuencode,
 };
 
 pub const MAX_TREE_NODES: usize = 256;
