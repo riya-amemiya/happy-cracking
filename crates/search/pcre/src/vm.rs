@@ -969,15 +969,15 @@ impl<'a> Vm<'a> {
         }
         let mut c = c0;
         p += l0;
-        let full = super::ucd_tables::SCRIPT_COUNT;
+        let full = ucd::SCRIPT_COUNT;
         let mut require_state = 0u8;
         let mut require_map: Vec<bool> = vec![false; full];
         let mut require_digit: Option<u32> = None;
-        let han = super::ucd_tables::SCRIPT_HAN;
-        let hira = super::ucd_tables::SCRIPT_HIRAGANA;
-        let kata = super::ucd_tables::SCRIPT_KATAKANA;
-        let bopo = super::ucd_tables::SCRIPT_BOPOMOFO;
-        let hang = super::ucd_tables::SCRIPT_HANGUL;
+        let han = ucd::SCRIPT_HAN;
+        let hira = ucd::SCRIPT_HIRAGANA;
+        let kata = ucd::SCRIPT_KATAKANA;
+        let bopo = ucd::SCRIPT_BOPOMOFO;
+        let hang = ucd::SCRIPT_HANGUL;
         let special = |s: u8| -> Option<u8> {
             if s == han {
                 Some(1)
@@ -993,12 +993,12 @@ impl<'a> Vm<'a> {
         };
         loop {
             let script = ucd::script(c);
-            if script == super::ucd_tables::SCRIPT_UNKNOWN {
+            if script == ucd::SCRIPT_UNKNOWN {
                 return false;
             }
             let scx = ucd::script_extensions(c);
-            let common = super::ucd_tables::SCRIPT_COMMON;
-            let inherited = super::ucd_tables::SCRIPT_INHERITED;
+            let common = ucd::SCRIPT_COMMON;
+            let inherited = ucd::SCRIPT_INHERITED;
             if !scx.is_empty() || (script != inherited && script != common) {
                 let mut map = vec![false; full];
                 for &s in scx {
