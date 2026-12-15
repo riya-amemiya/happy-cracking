@@ -3,11 +3,16 @@ use super::prefilter::{Multi, frequency};
 type Mask = u128;
 type Flags = [u8; STEP];
 type Scan = fn(&Columns, &[u8], usize, usize, &mut Flags) -> Option<usize>;
+type Brief = fn(&Columns, &[u8]) -> u64;
 
 const STEP: usize = Mask::BITS as usize;
 const SPAN: u64 = 32;
 const MAX_TERMS: usize = 12;
 const VERIFY: u64 = 80;
+const LANE: usize = 16;
+
+/// The longest rest of a haystack that [`Columns::short`] searches.
+pub(super) const BRIEF: usize = u64::BITS as usize;
 
 const PLAIN: [Scan; MAX_TERMS] = [
     scan::<1, false>,
@@ -37,6 +42,36 @@ const FOLDED: [Scan; MAX_TERMS] = [
     scan::<10, true>,
     scan::<11, true>,
     scan::<12, true>,
+];
+
+const BRIEF_PLAIN: [Brief; MAX_TERMS] = [
+    brief::<1, false>,
+    brief::<2, false>,
+    brief::<3, false>,
+    brief::<4, false>,
+    brief::<5, false>,
+    brief::<6, false>,
+    brief::<7, false>,
+    brief::<8, false>,
+    brief::<9, false>,
+    brief::<10, false>,
+    brief::<11, false>,
+    brief::<12, false>,
+];
+
+const BRIEF_FOLDED: [Brief; MAX_TERMS] = [
+    brief::<1, true>,
+    brief::<2, true>,
+    brief::<3, true>,
+    brief::<4, true>,
+    brief::<5, true>,
+    brief::<6, true>,
+    brief::<7, true>,
+    brief::<8, true>,
+    brief::<9, true>,
+    brief::<10, true>,
+    brief::<11, true>,
+    brief::<12, true>,
 ];
 
 /// What a [`Columns`] filter learned from the block of positions that it
@@ -86,10 +121,14 @@ impl Seen {
 /// code for one processor. A loop over an array of a fixed length is not
 /// that form: with `lto = "fat"` the compiler unrolls it before it looks for
 /// vectors and then compares one position at a time. `multi` confirms each
-/// candidate.
+/// candidate. `brief` is that loop for a rest of the haystack of at most
+/// [`BRIEF`] bytes, such as one line, and `shortest` is the length of the
+/// shortest literal, below which a rest holds none.
 #[derive(Clone, Debug)]
 pub(crate) struct Columns {
     scan: Scan,
+    brief: Brief,
+    shortest: usize,
     offsets: [usize; 2],
     folds: [u8; 2],
     terms: [[u8; 2]; MAX_TERMS],
@@ -141,6 +180,59 @@ fn scan<const T: usize, const FOLD: bool>(
     None
 }
 
+/// The candidates among the positions of `rest`, which holds at most
+/// [`BRIEF`] bytes, as a mask with bit `k` set for position `k`. It compares
+/// a copy of `rest` that zeros follow, in a length rounded up to whole lanes
+/// of `LANE` positions. A block of [`scan`] that ends inside a lane leaves
+/// the positions after the last whole lane to a loop that compares them one
+/// at a time, and a rest of one short line is mostly such positions.
+fn brief<const T: usize, const FOLD: bool>(columns: &Columns, rest: &[u8]) -> u64 {
+    let [near, far] = columns.offsets;
+    let folds = columns.folds;
+    let terms: [[u8; 2]; T] = std::array::from_fn(|i| columns.terms[i]);
+    let Some(n) = rest.len().checked_sub(far).filter(|&n| n > 0) else {
+        return 0;
+    };
+    let mut copy = [0u8; BRIEF + LANE];
+    let Some(head) = copy.get_mut(..rest.len()) else {
+        return 0;
+    };
+    head.copy_from_slice(rest);
+    let lanes = n.next_multiple_of(LANE);
+    let mut flags = [0u8; BRIEF];
+    let mut found = false;
+    let first = &copy[near..][..lanes];
+    let second = &copy[far..][..lanes];
+    for ((slot, &a), &b) in flags[..lanes].iter_mut().zip(first).zip(second) {
+        let bytes = if FOLD {
+            [a | folds[0], b | folds[1]]
+        } else {
+            [a, b]
+        };
+        let mut hit = false;
+        for term in &terms {
+            let mut both = bytes[0] == term[0];
+            both &= bytes[1] == term[1];
+            hit |= both;
+        }
+        *slot = 0u8.wrapping_sub(u8::from(hit));
+        found |= hit;
+    }
+    if !found {
+        return 0;
+    }
+    let mask = flags
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .rev()
+        .fold(0, |mask, chunk| {
+            let ones = u64::from_le_bytes(*chunk) & 0x0101_0101_0101_0101;
+            mask << 8 | ones.wrapping_mul(0x0102_0408_1020_4080) >> 56
+        });
+    mask & u64::MAX >> (BRIEF - n)
+}
+
 fn bits(flags: &Flags) -> Mask {
     flags
         .as_chunks::<8>()
@@ -164,6 +256,7 @@ fn weight(value: u8, fold: u8) -> u64 {
 
 struct Plan {
     scan: Scan,
+    brief: Brief,
     offsets: [usize; 2],
     folds: [u8; 2],
     terms: [[u8; 2]; MAX_TERMS],
@@ -193,7 +286,11 @@ impl Plan {
                 count += 1;
             }
         }
-        let scans = if folds == [0, 0] { &PLAIN } else { &FOLDED };
+        let (scans, briefs) = if folds == [0, 0] {
+            (&PLAIN, &BRIEF_PLAIN)
+        } else {
+            (&FOLDED, &BRIEF_FOLDED)
+        };
         let rate = terms[..count]
             .iter()
             .map(|term| weight(term[0], folds[0]) * weight(term[1], folds[1]))
@@ -201,6 +298,7 @@ impl Plan {
         let step = (16 + 17 * count) as u64;
         Some(Plan {
             scan: *scans.get(count.checked_sub(1)?)?,
+            brief: *briefs.get(count.checked_sub(1)?)?,
             offsets,
             folds,
             terms,
@@ -219,6 +317,8 @@ impl Columns {
             .min_by_key(|plan| plan.cost)?;
         Some(Columns {
             scan: plan.scan,
+            brief: plan.brief,
+            shortest,
             offsets: plan.offsets,
             folds: plan.folds,
             terms: plan.terms,
@@ -250,6 +350,36 @@ impl Columns {
                 return Some((start, len));
             }
             seen.mask &= seen.mask - 1;
+        }
+        None
+    }
+
+    /// The first literal that starts at or after `at` and its length, for a
+    /// haystack that holds at most [`BRIEF`] bytes from `at` on. It compares
+    /// that rest in one pass and keeps nothing for a later search.
+    #[inline]
+    pub(super) fn short(&self, hay: &[u8], at: usize) -> Option<(usize, usize)> {
+        let rest = hay.get(at..)?;
+        if rest.len() < self.shortest {
+            return None;
+        }
+        match (self.brief)(self, rest) {
+            0 => None,
+            mask => self.settle(hay, at, mask),
+        }
+    }
+
+    /// The first candidate of `mask`, which counts positions from `at`,
+    /// where a literal starts. It is a call so that the search of a rest
+    /// without a candidate, the common one, stays small.
+    #[inline(never)]
+    fn settle(&self, hay: &[u8], at: usize, mut mask: u64) -> Option<(usize, usize)> {
+        while mask != 0 {
+            let start = at + mask.trailing_zeros() as usize;
+            if let Some(len) = self.multi.matched(&hay[start..]) {
+                return Some((start, len));
+            }
+            mask &= mask - 1;
         }
         None
     }
