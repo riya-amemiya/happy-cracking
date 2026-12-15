@@ -6,7 +6,11 @@
 //! that is a plain literal is searched with `memmem` alone. When every match
 //! starts with one of a few literals, a prefilter finds the next place where
 //! one of them starts and an anchored forward DFA runs from there, so the
-//! start of the match is known without a reverse scan. Up to four literals of
+//! start of the match is known without a reverse scan. A literal that starts
+//! with another one is left out of that search, because the shorter one
+//! occurs wherever it does, unless the pattern can also be searched from a
+//! literal after its prefix, where all of its literals take part in the
+//! choice between the two searches. Up to four literals of
 //! three bytes or more are each searched with `memmem`. For the first
 //! candidate of a search call or of a match iterator, the scans read chunks
 //! that grow from 256 bytes to 32 KiB, and the scan of a literal ends at the
@@ -724,13 +728,8 @@ impl Regex {
         let nfa = nfa::compile(&parsed.hir, groups, false, term, size_limit).map_err(too_big)?;
         let rnfa = nfa::compile(&parsed.hir, groups, true, term, size_limit).map_err(too_big)?;
         let anchored = anchored_start(&parsed.hir);
-        let prefilter = if anchored {
-            None
-        } else {
-            prefilter::build(&parsed.hir)
-        };
         let literal = prefilter::literal(&parsed.hir).map(|lit| Finder::new(&lit).into_owned());
-        let exact = prefilter.is_some() && prefilter::exact(&parsed.hir);
+        let exact = !anchored && prefilter::exact(&parsed.hir);
         let split = if anchored || exact {
             None
         } else {
@@ -741,6 +740,11 @@ impl Regex {
                 size_limit,
                 dfa_limit,
             )
+        };
+        let prefilter = if anchored {
+            None
+        } else {
+            prefilter::build(&parsed.hir, split.is_none())
         };
         let prefilter = match (prefilter, &split) {
             (Some(pf), Some(inner)) if pf.score().is_some_and(|s| inner.score() < s) => None,

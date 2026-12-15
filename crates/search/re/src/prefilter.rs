@@ -858,7 +858,18 @@ fn seq(hir: &Hir) -> Seq {
     }
 }
 
-pub(crate) fn build(hir: &Hir) -> Option<Prefilter> {
+/// The prefilter of a pattern, built from the literals that every match
+/// starts with. With `narrow`, a literal that starts with another one is
+/// left out, because the shorter one occurs wherever it does, so it adds no
+/// candidate. That takes no literal from a pattern for which [`exact`]
+/// holds, whose matches are the literals that the prefilter finds. A pattern
+/// that can also be searched from a literal after its prefix is built
+/// without `narrow`, because its prefilter is rated against that search and
+/// the rating depends on the literals. Without `errors`,
+/// `(?:error|errors)[^:]*: \d+` was searched from `error` in place of `: `
+/// and ran at 0.03 to 0.04 of the speed on a log that holds `error` on a
+/// third of its lines and no match.
+pub(crate) fn build(hir: &Hir, narrow: bool) -> Option<Prefilter> {
     let s = seq(hir);
     if s.lits.iter().any(Vec::is_empty) {
         return None;
@@ -866,6 +877,9 @@ pub(crate) fn build(hir: &Hir) -> Option<Prefilter> {
     let mut lits = s.lits;
     lits.sort();
     lits.dedup();
+    if narrow {
+        lits.dedup_by(|lit, kept| lit.starts_with(kept));
+    }
     if lits.len() == 1 {
         let lit = &lits[0];
         return Some(if lit.len() == 1 {
