@@ -1,7 +1,7 @@
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
-use hc_re::Regex;
+use hc_re::{Regex, RegexSetBuilder};
 
 const RUNS: usize = 7;
 
@@ -71,6 +71,203 @@ fn rate(bytes: usize, time: Duration) -> f64 {
     bytes as f64 / time.as_secs_f64() / f64::from(1 << 20)
 }
 
+struct Flags {
+    unicode: bool,
+    dot_matches_new_line: bool,
+    case_insensitive: bool,
+}
+
+struct SetCase {
+    name: &'static str,
+    patterns: &'static [&'static str],
+    flags: Flags,
+    names: bool,
+}
+
+const SETS: [SetCase; 3] = [
+    SetCase {
+        name: "ignore rules",
+        patterns: &[
+            r"^(?:.*/)?target$",
+            r"^(?:.*/)?node\x5Fmodules$",
+            r"^(?:.*/)?[^/]*\x2Elog$",
+            r"^(?:.*/)?[^/]*\x2Eo$",
+            r"^(?:.*/)?[^/]*\x2Etmp$",
+            r"^build/[^/]*\x2Ejson$",
+            r"^docs/(?:.*/)?[^/]*\x2Emd$",
+            r"^(?:.*/)?\x2Egit$",
+            r"^(?:.*/)?Cargo\x2Elock$",
+            r"^vendor$",
+            r"^(?:.*/)?notes\x2E[^/]*$",
+            r"^(?:.*/)?test\x5F[^/]*$",
+        ],
+        flags: Flags {
+            unicode: false,
+            dot_matches_new_line: true,
+            case_insensitive: false,
+        },
+        names: false,
+    },
+    SetCase {
+        name: "globs",
+        patterns: &[
+            r"(?-u)^(?:/?|.*/)src(?:/|/.*/)[^/]*\.rs$",
+            r"(?-u)^[^/]*\.(?:toml|lock)$",
+            r"(?-u)^(?:/?|.*/)target/.*$",
+            r"(?-u)^docs/[^/]*/[^/]*\.md$",
+            r"(?-u)^(?:/?|.*/)[^/]*[0-9][^/]*\.log$",
+            r"(?-u)^(?:/?|.*/)tests/[^/]*\.(?:rs|json)$",
+        ],
+        flags: Flags {
+            unicode: true,
+            dot_matches_new_line: true,
+            case_insensitive: false,
+        },
+        names: false,
+    },
+    SetCase {
+        name: "extensions",
+        patterns: &[r".\.rs$", r".\.toml$", r".\.md$", r".\.json$", r".\.lock$"],
+        flags: Flags {
+            unicode: true,
+            dot_matches_new_line: false,
+            case_insensitive: true,
+        },
+        names: true,
+    },
+];
+
+fn paths() -> Vec<Vec<u8>> {
+    let dirs = [
+        "src",
+        "crates",
+        "target",
+        "debug",
+        "node_modules",
+        "docs",
+        "tests",
+        "build",
+        "vendor",
+        ".git",
+        "search",
+        "re",
+    ];
+    let stems = [
+        "main",
+        "lib",
+        "mod",
+        "index",
+        "README",
+        "Cargo",
+        "config",
+        "notes",
+        "test_utils",
+        "build2",
+        "r\u{e9}sum\u{e9}",
+        "\u{65e5}\u{672c}\u{8a9e}",
+    ];
+    let exts = [
+        ".rs", ".toml", ".md", ".log", ".o", ".tmp", ".json", ".RS", ".lock", "",
+    ];
+    let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
+    let mut next = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n as u64) as usize
+    };
+    (0..200_000)
+        .map(|_| {
+            let mut path = Vec::new();
+            for _ in 0..next(6) {
+                path.extend_from_slice(dirs[next(dirs.len())].as_bytes());
+                path.push(b'/');
+            }
+            if next(4) == 0 {
+                path.extend_from_slice(dirs[next(dirs.len())].as_bytes());
+            } else {
+                path.extend_from_slice(stems[next(stems.len())].as_bytes());
+                path.extend_from_slice(exts[next(exts.len())].as_bytes());
+            }
+            path
+        })
+        .collect()
+}
+
+fn nanos(count: usize, time: Duration) -> f64 {
+    time.as_secs_f64() * 1e9 / count as f64
+}
+
+fn sets() {
+    let paths = paths();
+    let names: Vec<&[u8]> = paths
+        .iter()
+        .map(|path| path.rsplit(|&b| b == b'/').next().unwrap_or(path))
+        .collect();
+    let whole: Vec<&[u8]> = paths.iter().map(Vec::as_slice).collect();
+    println!();
+    println!(
+        "{:<14} {:>8} {:>9} {:>9} {:>6} {:>9} {:>9} {:>6} {:>10} {:>10}",
+        "set",
+        "matched",
+        "ours any",
+        "regex any",
+        "ratio",
+        "ours all",
+        "regex all",
+        "ratio",
+        "ours build",
+        "regex build"
+    );
+    for case in &SETS {
+        let hays = if case.names { &names } else { &whole };
+        let (ours_build, ours) = best(|| {
+            RegexSetBuilder::new(case.patterns)
+                .unicode(case.flags.unicode)
+                .dot_matches_new_line(case.flags.dot_matches_new_line)
+                .case_insensitive(case.flags.case_insensitive)
+                .build()
+                .unwrap()
+        });
+        let (theirs_build, theirs) = best(|| {
+            regex::bytes::RegexSetBuilder::new(case.patterns)
+                .unicode(case.flags.unicode)
+                .dot_matches_new_line(case.flags.dot_matches_new_line)
+                .case_insensitive(case.flags.case_insensitive)
+                .build()
+                .unwrap()
+        });
+        let (ours_any, ours_hits) = best(|| hays.iter().filter(|hay| ours.is_match(hay)).count());
+        let (theirs_any, theirs_hits) =
+            best(|| hays.iter().filter(|hay| theirs.is_match(hay)).count());
+        assert_eq!(ours_hits, theirs_hits, "{}", case.name);
+        let (ours_all, ours_sum) = best(|| {
+            hays.iter()
+                .map(|hay| ours.matches(hay).iter().sum::<usize>())
+                .sum::<usize>()
+        });
+        let (theirs_all, theirs_sum) = best(|| {
+            hays.iter()
+                .map(|hay| theirs.matches(hay).iter().sum::<usize>())
+                .sum::<usize>()
+        });
+        assert_eq!(ours_sum, theirs_sum, "{}", case.name);
+        println!(
+            "{:<14} {:>8} {:>7.1}ns {:>7.1}ns {:>6.2} {:>7.1}ns {:>7.1}ns {:>6.2} {:>8.1}us {:>8.1}us",
+            case.name,
+            ours_hits,
+            nanos(hays.len(), ours_any),
+            nanos(hays.len(), theirs_any),
+            theirs_any.as_secs_f64() / ours_any.as_secs_f64(),
+            nanos(hays.len(), ours_all),
+            nanos(hays.len(), theirs_all),
+            theirs_all.as_secs_f64() / ours_all.as_secs_f64(),
+            ours_build.as_secs_f64() * 1e6,
+            theirs_build.as_secs_f64() * 1e6,
+        );
+    }
+}
+
 fn main() {
     let hay = haystack();
     let patterns = [
@@ -111,4 +308,5 @@ fn main() {
             theirs_build.as_secs_f64() * 1e6,
         );
     }
+    sets();
 }

@@ -17,7 +17,7 @@ let re = Regex::new(r"flag\{[a-z]+\}").unwrap();
 assert!(re.is_match(b"the flag{hidden} is here"));
 ```
 
-The crate root exports `Regex`, `RegexBuilder`, `Match`, `CaptureLocations`, `Error`, and `escape`. `Regex` searches byte slices.
+The crate root exports `Regex`, `RegexBuilder`, `RegexSet`, `RegexSetBuilder`, `SetMatches`, `SetMatchesIter`, `Match`, `CaptureLocations`, `Error`, and `escape`. `Regex` and `RegexSet` search byte slices, and a `RegexSet` reports every pattern that matches a haystack in one scan.
 
 ## Benchmark
 

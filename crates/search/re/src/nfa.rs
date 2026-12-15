@@ -10,7 +10,7 @@ pub(crate) enum State {
     Split(Box<[u32]>),
     Look { look: Look, next: u32 },
     Save { slot: u32, next: u32 },
-    Match,
+    Match(u32),
     Fail,
 }
 
@@ -76,16 +76,8 @@ pub(crate) fn compile(
     reverse: bool,
     limit: usize,
 ) -> Result<Nfa, TooBig> {
-    let mut c = Compiler {
-        states: Vec::new(),
-        reverse,
-        limit,
-        size: 0,
-        ranges: HashMap::new(),
-        sparse: HashMap::new(),
-        fail: None,
-    };
-    let done = c.add(State::Match)?;
+    let mut c = Compiler::new(reverse, limit);
+    let done = c.add(State::Match(0))?;
     let start = if reverse {
         c.compile(hir, done)?
     } else {
@@ -99,42 +91,24 @@ pub(crate) fn compile(
             next: body,
         })?
     };
-    let unanchored = if reverse {
-        start
+    c.finish(std::slice::from_ref(hir), start, groups * 2)
+}
+
+/// Compiles the patterns of a set into one NFA whose match state of each
+/// pattern carries its index, and records no capture slots.
+pub(crate) fn compile_set(hirs: &[Hir], reverse: bool, limit: usize) -> Result<Nfa, TooBig> {
+    let mut c = Compiler::new(reverse, limit);
+    let mut alts = Vec::with_capacity(hirs.len());
+    for (index, hir) in hirs.iter().enumerate() {
+        let done = c.add(State::Match(index as u32))?;
+        alts.push(c.compile(hir, done)?);
+    }
+    let start = if let [only] = alts[..] {
+        only
     } else {
-        let lp = c.add(State::Fail)?;
-        let any = c.add(State::Range {
-            lo: 0,
-            hi: 255,
-            next: lp,
-        })?;
-        c.states[lp as usize] = State::Split(vec![start, any].into_boxed_slice());
-        lp
+        c.add(State::Split(alts.into_boxed_slice()))?
     };
-    let mut looks = Vec::new();
-    hir.looks(&mut looks);
-    let word = looks.iter().any(|l| l.is_word());
-    let line = looks.iter().any(|l| {
-        matches!(
-            l,
-            Look::StartLf | Look::EndLf | Look::StartCrlf | Look::EndCrlf
-        )
-    });
-    let unicode_word = looks.iter().any(|l| l.is_unicode_word());
-    let (classes, class_count) = byte_classes(&c.states, word, line);
-    Ok(Nfa {
-        states: c.states,
-        start,
-        unanchored,
-        slots: groups * 2,
-        classes,
-        class_count,
-        looks: Looks {
-            word,
-            line,
-            unicode_word,
-        },
-    })
+    c.finish(hirs, start, 0)
 }
 
 fn byte_classes(states: &[State], word: bool, line: bool) -> ([u8; 256], usize) {
@@ -181,6 +155,59 @@ fn byte_classes(states: &[State], word: bool, line: bool) -> ([u8; 256], usize) 
 }
 
 impl Compiler {
+    fn new(reverse: bool, limit: usize) -> Compiler {
+        Compiler {
+            states: Vec::new(),
+            reverse,
+            limit,
+            size: 0,
+            ranges: HashMap::new(),
+            sparse: HashMap::new(),
+            fail: None,
+        }
+    }
+
+    fn finish(mut self, hirs: &[Hir], start: u32, slots: usize) -> Result<Nfa, TooBig> {
+        let unanchored = if self.reverse {
+            start
+        } else {
+            let lp = self.add(State::Fail)?;
+            let any = self.add(State::Range {
+                lo: 0,
+                hi: 255,
+                next: lp,
+            })?;
+            self.states[lp as usize] = State::Split(vec![start, any].into_boxed_slice());
+            lp
+        };
+        let mut looks = Vec::new();
+        for hir in hirs {
+            hir.looks(&mut looks);
+        }
+        let word = looks.iter().any(|l| l.is_word());
+        let line = looks.iter().any(|l| {
+            matches!(
+                l,
+                Look::StartLf | Look::EndLf | Look::StartCrlf | Look::EndCrlf
+            )
+        });
+        let unicode_word = looks.iter().any(|l| l.is_unicode_word());
+        let (classes, class_count) = byte_classes(&self.states, word, line);
+        Ok(Nfa {
+            states: self.states,
+            start,
+            unanchored,
+            slots,
+            classes,
+            class_count,
+            looks: Looks {
+                word,
+                line,
+                unicode_word,
+            },
+        })
+    }
+
     fn add(&mut self, state: State) -> Result<u32, TooBig> {
         self.size += std::mem::size_of::<State>()
             + match &state {

@@ -157,7 +157,7 @@ fn add(
                         stack.push(Frame::Explore(*next));
                     }
                     State::Fail => {}
-                    State::Range { .. } | State::Sparse(_) | State::Match => {
+                    State::Range { .. } | State::Sparse(_) | State::Match(_) => {
                         let base = id as usize * width;
                         list.slots[base..base + width].copy_from_slice(scratch);
                     }
@@ -205,7 +205,7 @@ pub(crate) fn search(
         for k in 0..current.set.len() {
             let id = current.set.get(k);
             match &nfa.states[id as usize] {
-                State::Match => {
+                State::Match(_) => {
                     let base = id as usize * width;
                     let n = slots.len().min(width);
                     slots[..n].copy_from_slice(&current.slots[base..base + n]);

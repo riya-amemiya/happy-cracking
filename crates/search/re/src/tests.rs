@@ -1,4 +1,4 @@
-use super::{Regex, RegexBuilder};
+use super::{Regex, RegexBuilder, RegexSet, RegexSetBuilder};
 
 fn spans_ours(re: &Regex, hay: &[u8]) -> Vec<(usize, usize)> {
     re.find_iter(hay).map(|m| (m.start(), m.end())).collect()
@@ -602,4 +602,248 @@ fn split_replaces_the_prefix_prefilter_only_when_its_literal_is_much_rarer() {
     let replaced = Regex::new(r#"(?:https?|ftp|file)://[^\s<>"'`\\^{}|]+"#).unwrap();
     assert!(replaced.inner.prefilter.is_none());
     assert!(replaced.inner.split.is_some());
+}
+
+#[derive(Clone, Copy)]
+struct SetOptions {
+    case_insensitive: bool,
+    unicode: bool,
+    dot: bool,
+    dfa_limit: usize,
+}
+
+const SET_DEFAULT: SetOptions = SetOptions {
+    case_insensitive: false,
+    unicode: true,
+    dot: false,
+    dfa_limit: 2 * (1 << 20),
+};
+
+fn check_set(patterns: &[&str], opts: SetOptions, hays: &[&[u8]]) {
+    let ours = RegexSetBuilder::new(patterns)
+        .case_insensitive(opts.case_insensitive)
+        .unicode(opts.unicode)
+        .dot_matches_new_line(opts.dot)
+        .dfa_size_limit(opts.dfa_limit)
+        .build();
+    let theirs = regex::bytes::RegexSetBuilder::new(patterns)
+        .case_insensitive(opts.case_insensitive)
+        .unicode(opts.unicode)
+        .dot_matches_new_line(opts.dot)
+        .dfa_size_limit(opts.dfa_limit)
+        .build();
+    match (theirs, ours) {
+        (Ok(t), Ok(o)) => {
+            for hay in hays {
+                assert_eq!(
+                    o.matches(hay).iter().collect::<Vec<_>>(),
+                    t.matches(hay).iter().collect::<Vec<_>>(),
+                    "set {patterns:?} hay {:?}",
+                    String::from_utf8_lossy(hay)
+                );
+                assert_eq!(
+                    o.is_match(hay),
+                    t.is_match(hay),
+                    "is_match {patterns:?} hay {hay:?}"
+                );
+            }
+        }
+        (Err(_), Err(_)) => {}
+        (t, o) => panic!("set {patterns:?}: regex {:?} ours {:?}", t.err(), o.err()),
+    }
+}
+
+const PATHS: &[&[u8]] = &[
+    b"",
+    b"a",
+    b"src/main.rs",
+    b"target/debug/build/foo.o",
+    b"docs/README.MD",
+    b"a/b/c/d/e/f.tar.gz",
+    b".gitignore",
+    b"node_modules/x/index.js",
+    b"logs/2026/app.log",
+    b"caf\xc3\xa9/na\xc3\xafve.txt",
+    b"\xff\xfe/bad\x80.bin",
+    b"line\nbreak.rs",
+];
+
+#[test]
+fn set_matches_agree_with_the_regex_crate() {
+    let sets: &[&[&str]] = &[
+        &[],
+        &[""],
+        &["a", "b", "ab"],
+        &[
+            r"(?-u)^(?:.*/)?target$",
+            r"(?-u)^(?:.*/)?[^/]*\.o$",
+            r"(?-u)^logs/.*$",
+        ],
+        &[r"(?-u)^.*\.rs$", r"(?-u)^src/.*$", r"(?-u)^.*$"],
+        &[r"^tmp$", r"^a\.log$", r"^keep\.log$", r"^logs$"],
+        &[r".\.rs$", r".\.md$", r".\.gz$", r".\.txt$"],
+        &[r"\bnaïve\b", r"\w+\.txt", r"é"],
+        &[r"(?m)^break", r"line$", r"(?s)line.break"],
+        &[r"\d+", r"[a-z]+/[a-z]+", r"x{2,}", r"(a|b)*c"],
+        &[r"\Bb", r"\b{start}d", r"o\b{end}", r"(?i)readme"],
+        &["(", "a"],
+    ];
+    for &set in sets {
+        check_set(set, SET_DEFAULT, PATHS);
+        check_set(
+            set,
+            SetOptions {
+                case_insensitive: true,
+                ..SET_DEFAULT
+            },
+            PATHS,
+        );
+        check_set(
+            set,
+            SetOptions {
+                unicode: false,
+                ..SET_DEFAULT
+            },
+            PATHS,
+        );
+        check_set(
+            set,
+            SetOptions {
+                dot: true,
+                ..SET_DEFAULT
+            },
+            PATHS,
+        );
+    }
+}
+
+#[test]
+fn set_matches_agree_when_the_dfa_gives_up() {
+    let sets: &[&[&str]] = &[
+        &[r"\b\w+\b", r"é\b", r"\Bx"],
+        &[
+            r"[a-z]{3}\d",
+            r"\w{4}/\w",
+            r".*\.(?:rs|md|gz)$",
+            r"(?:a|b|c|d)+e",
+        ],
+    ];
+    for &set in sets {
+        check_set(
+            set,
+            SetOptions {
+                dfa_limit: 0,
+                ..SET_DEFAULT
+            },
+            PATHS,
+        );
+        check_set(set, SET_DEFAULT, PATHS);
+    }
+}
+
+#[test]
+fn set_reports_a_program_over_the_size_limit() {
+    let err = RegexSetBuilder::new([r"\w{100}", "a"])
+        .size_limit(1000)
+        .build()
+        .unwrap_err();
+    assert_eq!(err, super::Error::CompiledTooBig(1000));
+}
+
+#[test]
+fn set_matches_iterate_from_both_ends() {
+    let set = RegexSetBuilder::new(["a", "x", "b", "c"]).build().unwrap();
+    let found = set.matches(b"cab");
+    assert_eq!(found.iter().collect::<Vec<_>>(), vec![0, 2, 3]);
+    assert_eq!(found.iter().rev().collect::<Vec<_>>(), vec![3, 2, 0]);
+    assert_eq!((&found).into_iter().count(), 3);
+    assert!(!RegexSet::empty().is_match(b"anything"));
+    assert_eq!(RegexSet::empty().matches(b"").iter().count(), 0);
+}
+
+#[test]
+fn set_clones_search_from_several_threads() {
+    let patterns = [r".\.rs$", r"^src/", r"\d+", r"(?i)readme"];
+    let set = RegexSetBuilder::new(patterns).build().unwrap();
+    let theirs = regex::bytes::RegexSet::new(patterns).unwrap();
+    let expected: Vec<Vec<usize>> = PATHS
+        .iter()
+        .map(|hay| theirs.matches(hay).iter().collect())
+        .collect();
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            let set = set.clone();
+            let expected = &expected;
+            scope.spawn(move || {
+                for _ in 0..200 {
+                    for (hay, want) in PATHS.iter().zip(expected) {
+                        assert_eq!(&set.matches(hay).iter().collect::<Vec<_>>(), want);
+                        assert_eq!(set.is_match(hay), !want.is_empty());
+                    }
+                }
+            });
+        }
+    });
+}
+
+#[test]
+fn two_sets_searched_in_turn_on_one_thread_keep_their_answers() {
+    let groups: [&[&str]; 2] = [
+        &[r".\.rs$", r"^src/"],
+        &[r"\d+", r"(?i)readme", r"o$", r"^logs/.*\.log$"],
+    ];
+    let ours = groups.map(|patterns| RegexSetBuilder::new(patterns).build().unwrap());
+    let theirs = groups.map(|patterns| regex::bytes::RegexSet::new(patterns).unwrap());
+    for _ in 0..3 {
+        for hay in PATHS {
+            for (o, t) in ours.iter().zip(&theirs) {
+                assert_eq!(
+                    o.matches(hay).iter().collect::<Vec<_>>(),
+                    t.matches(hay).iter().collect::<Vec<_>>()
+                );
+                assert_eq!(o.is_match(hay), t.is_match(hay));
+            }
+        }
+    }
+}
+
+#[test]
+fn random_sets_agree_with_the_regex_crate() {
+    let atoms = [
+        "a", "b", "ab", ".", r"\w", r"\d", "[ab]", "[^a]", "^", "$", r"\b", "(?m:^)", "é", "/",
+        r"\.", "x",
+    ];
+    let reps = ["", "*", "+", "?", "{2}", "*?"];
+    let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+    let mut next = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n as u64) as usize
+    };
+    let hays: &[&[u8]] = &[
+        b"ab/ba.aab x\nxa\xc3\xa9b 12",
+        b"aaaa/bbbb.abab",
+        b"\n\nb a\n",
+        b"",
+    ];
+    for _ in 0..1500 {
+        let count = 1 + next(5);
+        let end = next(2) == 0;
+        let patterns: Vec<String> = (0..count)
+            .map(|_| {
+                let mut pattern = String::new();
+                for _ in 0..=next(3) {
+                    pattern.push_str(atoms[next(atoms.len())]);
+                    pattern.push_str(reps[next(reps.len())]);
+                }
+                if end {
+                    pattern.push('$');
+                }
+                pattern
+            })
+            .collect();
+        let set: Vec<&str> = patterns.iter().map(String::as_str).collect();
+        check_set(&set, SET_DEFAULT, hays);
+    }
 }

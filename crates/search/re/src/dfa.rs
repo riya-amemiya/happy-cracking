@@ -49,6 +49,25 @@ impl<F: FnMut(usize) -> Result<Option<usize>, GaveUp>> Skip for Jump<F> {
 struct Key {
     ctx: Kind,
     set: Box<[u32]>,
+    matched: Box<[u32]>,
+}
+
+/// The patterns of a set that a search has found so far: one flag for each
+/// pattern, and the indices of the flagged patterns in the order in which
+/// they were found. The list lets a caller read and reset the flags without
+/// walking all of them.
+pub(crate) struct Marks<'a> {
+    pub(crate) seen: &'a mut [bool],
+    pub(crate) list: &'a mut Vec<usize>,
+}
+
+impl Marks<'_> {
+    pub(crate) fn add(&mut self, pattern: usize) {
+        if !self.seen[pattern] {
+            self.seen[pattern] = true;
+            self.list.push(pattern);
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -62,6 +81,7 @@ pub(crate) struct Dfa {
     quit: Vec<bool>,
     looks: Looks,
     start_flag: bool,
+    all: bool,
     limit: usize,
 }
 
@@ -74,6 +94,7 @@ pub(crate) struct Cache {
     seen: SparseSet,
     stack: Vec<u32>,
     found: Vec<u32>,
+    matched: Vec<u32>,
     next: SparseSet,
     clears: usize,
     memory: usize,
@@ -122,7 +143,18 @@ impl Dfa {
             quit,
             looks: nfa.looks,
             start_flag: start_flag && !anchored && !reverse,
+            all: false,
             limit,
+        }
+    }
+
+    /// A DFA over the NFA of a set that keeps every thread past a match, so
+    /// that each state it reaches through a match lists the patterns that
+    /// matched just before the byte that led to it.
+    pub(crate) fn set(nfa: &Nfa, anchored: bool, reverse: bool, limit: usize) -> Dfa {
+        Dfa {
+            all: true,
+            ..Dfa::new(nfa, anchored, reverse, false, limit)
         }
     }
 
@@ -135,6 +167,7 @@ impl Dfa {
             seen: SparseSet::new(nfa.states.len()),
             stack: Vec::new(),
             found: Vec::new(),
+            matched: Vec::new(),
             next: SparseSet::new(nfa.states.len()),
             clears: 0,
             memory: 0,
@@ -155,6 +188,7 @@ impl Dfa {
             cache.keys.push(Key {
                 ctx,
                 set: Box::new([]),
+                matched: Box::new([]),
             });
         }
     }
@@ -179,7 +213,7 @@ impl Dfa {
         if let Some(&id) = cache.map.get(&key) {
             return Ok(id);
         }
-        let cost = self.stride * 4 + key.set.len() * 8 + 64;
+        let cost = self.stride * 4 + (key.set.len() + key.matched.len()) * 8 + 64;
         if cache.memory + cost > self.limit && cache.keys.len() > 2 {
             cache.clears += 1;
             if cache.clears > CLEAR_LIMIT {
@@ -210,6 +244,7 @@ impl Dfa {
             Key {
                 ctx,
                 set: Box::new([self.start]),
+                matched: Box::new([]),
             },
         )?;
         cache.starts[index] = id;
@@ -219,6 +254,7 @@ impl Dfa {
     fn closure(&self, nfa: &Nfa, cache: &mut Cache, state: usize, prev: Kind, next: Kind) -> bool {
         cache.seen.clear();
         cache.found.clear();
+        cache.matched.clear();
         let mut matched = false;
         let set = std::mem::take(&mut cache.keys[state].set);
         'outer: for &s in &*set {
@@ -240,9 +276,11 @@ impl Dfa {
                         }
                     }
                     State::Save { next: n, .. } => cache.stack.push(*n),
-                    State::Match => {
+                    State::Match(pattern) => {
                         matched = true;
-                        if !self.reverse {
+                        if self.all {
+                            cache.matched.push(*pattern);
+                        } else if !self.reverse {
                             cache.stack.clear();
                             break 'outer;
                         }
@@ -279,24 +317,33 @@ impl Dfa {
         };
         let matched = self.closure(nfa, cache, state, prev, next);
         let flag = if matched { MATCH } else { 0 };
-        let Some(byte) = byte else {
-            cache.trans[from as usize + class] = DEAD | flag;
-            return Ok(DEAD | flag);
-        };
         cache.next.clear();
-        for &id in &cache.found {
-            if let Some(n) = nfa.states[id as usize].step(byte) {
-                cache.next.insert(n);
+        if let Some(byte) = byte {
+            for &id in &cache.found {
+                if let Some(n) = nfa.states[id as usize].step(byte) {
+                    cache.next.insert(n);
+                }
             }
         }
-        if cache.next.is_empty() {
+        if cache.next.is_empty() && !(self.all && matched) {
             cache.trans[from as usize + class] = DEAD | flag;
             return Ok(DEAD | flag);
         }
         let set: Box<[u32]> = cache.next.as_slice().into();
+        cache.matched.sort_unstable();
+        cache.matched.dedup();
+        let matched: Box<[u32]> = cache.matched.as_slice().into();
         let start_like = self.start_flag && set.len() == 1 && set[0] == self.start;
         let clears = cache.clears;
-        let target = self.intern(nfa, cache, Key { ctx: here, set })?;
+        let target = self.intern(
+            nfa,
+            cache,
+            Key {
+                ctx: here,
+                set,
+                matched,
+            },
+        )?;
         let value = target | flag | if start_like { START } else { 0 };
         if cache.clears == clears {
             cache.trans[from as usize + class] = value;
@@ -400,6 +447,90 @@ impl Dfa {
             last = Some(len);
         }
         Ok((last, len))
+    }
+
+    /// Records in `marks` every pattern of a set DFA that matches somewhere
+    /// in `hay` and returns whether any did. Without `marks`, it returns at
+    /// the first match, and otherwise it stops once every pattern is
+    /// recorded. A reverse set DFA scans from the end of `hay` to its start.
+    pub(crate) fn scan_set(
+        &self,
+        nfa: &Nfa,
+        cache: &mut Cache,
+        hay: &[u8],
+        marks: Option<&mut Marks<'_>>,
+    ) -> Result<bool, GaveUp> {
+        if self.reverse {
+            self.scan_set_from::<true>(nfa, cache, hay, marks)
+        } else {
+            self.scan_set_from::<false>(nfa, cache, hay, marks)
+        }
+    }
+
+    fn scan_set_from<const REV: bool>(
+        &self,
+        nfa: &Nfa,
+        cache: &mut Cache,
+        hay: &[u8],
+        mut marks: Option<&mut Marks<'_>>,
+    ) -> Result<bool, GaveUp> {
+        cache.clears = 0;
+        let quit_id = self.stride as u32;
+        let mut left = marks.as_deref().map_or(0, |marks| marks.seen.len());
+        let mut any = false;
+        let len = hay.len();
+        let mut s = self.start_state(nfa, cache, Kind::Edge)?;
+        let mut k = 0;
+        while k < len {
+            let byte = hay[if REV { len - 1 - k } else { k }];
+            let class = usize::from(self.classes[usize::from(byte)]);
+            let t = cache.trans[s as usize + class];
+            if t < MASK && t > quit_id {
+                s = t;
+                k += 1;
+                continue;
+            }
+            let t = if t == UNKNOWN {
+                self.transition(nfa, cache, s, class)?
+            } else {
+                t
+            };
+            let n = t & MASK;
+            if t & MATCH != 0 {
+                let Some(marks) = marks.as_deref_mut() else {
+                    return Ok(true);
+                };
+                any = true;
+                left -= self.mark(cache, n, marks);
+                if left == 0 {
+                    return Ok(true);
+                }
+            }
+            if n == DEAD {
+                return Ok(any);
+            }
+            if n == quit_id {
+                return Err(GaveUp);
+            }
+            s = n;
+            k += 1;
+        }
+        let t = self.advance(nfa, cache, s, self.eoi)?;
+        if t & MATCH != 0 {
+            if let Some(marks) = marks {
+                self.mark(cache, t & MASK, marks);
+            }
+            return Ok(true);
+        }
+        Ok(any)
+    }
+
+    fn mark(&self, cache: &Cache, state: u32, marks: &mut Marks<'_>) -> usize {
+        let before = marks.list.len();
+        for &p in &cache.keys[state as usize / self.stride].matched {
+            marks.add(p as usize);
+        }
+        marks.list.len() - before
     }
 
     pub(crate) fn find_rev(
