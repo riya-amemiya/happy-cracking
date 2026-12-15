@@ -534,8 +534,8 @@ dependencies = [
 name = "hc-fs"
 version = "1.6.0"
 dependencies = [
+ "hc-re",
  "memchr",
- "regex",
  "unicode-normalization",
 ]
 
@@ -543,18 +543,18 @@ dependencies = [
 name = "hc-gnu"
 version = "1.6.0"
 dependencies = [
+ "hc-re",
  "memchr",
- "regex",
 ]
 
 [[package]]
 name = "hc-grep"
 version = "1.6.0"
 dependencies = [
+ "hc-re",
  "memchr",
  "memmap2",
  "rayon",
- "regex",
  "serde",
  "serde_json",
 ]
@@ -673,8 +673,8 @@ dependencies = [
 name = "hc-walker"
 version = "1.6.0"
 dependencies = [
+ "hc-re",
  "memchr",
- "regex",
  "rustix",
 ]
 
@@ -707,7 +707,6 @@ dependencies = [
  "anyhow",
  "clap",
  "hc-internal",
- "regex",
  "rustix",
 ]
 
@@ -728,7 +727,6 @@ dependencies = [
  "memchr",
  "memmap2",
  "rayon",
- "regex",
  "rustix",
  "serde_json",
 ]

@@ -905,7 +905,7 @@ fn find_cap_ref(replacement: &[u8]) -> Option<CaptureRef<'_>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use regex::bytes::{CaptureLocations, Regex};
+    use hc_re::{CaptureLocations, Regex};
     use std::collections::HashMap;
 
     macro_rules! find {

@@ -874,7 +874,7 @@ impl<'a> Translator<'a> {
 }
 
 fn probe_unicode_class(text: &str, ci: bool) -> CSet {
-    let Ok(re) = regex::bytes::RegexBuilder::new(text)
+    let Ok(re) = hc_re::RegexBuilder::new(text)
         .unicode(true)
         .case_insensitive(ci)
         .build()

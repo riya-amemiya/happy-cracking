@@ -19,7 +19,6 @@ path = "src/bin/hfind.rs"
 anyhow.workspace = true
 clap.workspace = true
 hc-internal.workspace = true
-regex.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true

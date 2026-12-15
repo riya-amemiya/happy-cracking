@@ -241,7 +241,7 @@ enum Starts {
 
 #[derive(Clone, Debug)]
 pub struct Prefilter {
-    pub re: regex::bytes::Regex,
+    pub re: hc_re::Regex,
     pub exact: bool,
 }
 
@@ -381,7 +381,7 @@ impl Engine {
         from: usize,
         limit: usize,
         not_eol: bool,
-        pf: Option<&regex::bytes::Regex>,
+        pf: Option<&hc_re::Regex>,
     ) -> Option<(usize, usize)> {
         let ctx = Ctx {
             hay,

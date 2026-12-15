@@ -4,7 +4,7 @@ use std::fmt::{self, Write as _};
 use std::hash::{BuildHasherDefault, Hasher};
 use std::path::{Path, is_separator};
 
-use regex::bytes::{Regex, RegexBuilder, RegexSet, RegexSetBuilder};
+use hc_re::{Regex, RegexBuilder, RegexSet, RegexSetBuilder};
 
 const REGEX_SIZE_LIMIT: usize = 10 * (1 << 20);
 

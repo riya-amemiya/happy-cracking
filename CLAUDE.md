@@ -762,7 +762,7 @@ All checks must pass before merging. The Mergify merge queue in `.mergify.yml` a
 | `urlencoding` | URL percent-encoding |
 | `zip` | ZIP archives for `zipcrack` |
 
-Each crate under `crates/` lists only the crates it uses in its own `Cargo.toml`. The crates under `crates/search/`, `hrg`, and `hfd` also use `memchr`, `memmap2`, `regex`, `rustix` (Unix), and `unicode-normalization` (macOS). Versions shared by several crates live in `[workspace.dependencies]` in the root `Cargo.toml`.
+Each crate under `crates/` lists only the crates it uses in its own `Cargo.toml`. The crates under `crates/search/`, `hrg`, and `hfd` also use `memchr`, `memmap2`, `rustix` (Unix), and `unicode-normalization` (macOS), and they search with `hc-re`. `regex` stays a dependency of `hc-pcre`, whose prefilter searches a set of literals with it, and a dev-dependency of `hc-re`, whose tests and benchmark compare with it. Versions shared by several crates live in `[workspace.dependencies]` in the root `Cargo.toml`.
 
 ## Adding New Features
 

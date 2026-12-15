@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
 use clap::FromArgMatches;
-use regex::bytes::{Regex, RegexBuilder};
+use hc_internal::re::{Regex, RegexBuilder};
 
 use cli::{ColorWhen, FileType, Flag, Flags, HyperlinkWhen, Opts};
 use complete::Shell;
@@ -285,7 +285,7 @@ fn build_pattern_regex(pattern: &str, opts: &Opts) -> Result<String> {
             .regex()
             .to_owned()
     } else if opts.flags.has(Flag::FixedStrings) {
-        regex::escape(pattern)
+        hc_internal::re::escape(pattern)
     } else {
         String::from(pattern)
     })
