@@ -1,5 +1,4 @@
 mod ast;
-pub mod charset;
 mod check;
 mod compile;
 mod error;
@@ -9,8 +8,6 @@ mod possess;
 mod prefilter;
 mod prog;
 mod start;
-pub mod ucd;
-mod ucd_tables;
 mod utf8check;
 mod vm;
 
@@ -20,6 +17,8 @@ use std::sync::Arc;
 pub use error::Error;
 #[cfg(test)]
 pub use error::ErrorKind;
+pub use hc_ucd as ucd;
+pub use hc_ucd::charset;
 
 use compile::LookInfo;
 use prefilter::Prefilter;
