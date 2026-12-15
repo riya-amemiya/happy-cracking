@@ -30,6 +30,12 @@
 //! resolves capture groups and takes over when a DFA gives up, which happens
 //! when its cache fills too often or when a Unicode word boundary meets a
 //! non-ASCII byte.
+//!
+//! `\p{...}` takes the properties and the names that the `regex` crate takes,
+//! with the data of Unicode 17.0.0. General categories, scripts, script
+//! extensions, and most binary properties come from the tables of hc-pcre,
+//! and `tables.rs` holds `Age`, `Grapheme_Cluster_Break`, `Sentence_Break`,
+//! `Word_Break`, and the binary properties that hc-pcre lacks.
 
 mod dfa;
 mod hir;
@@ -40,6 +46,7 @@ mod prefilter;
 mod set;
 mod sparse;
 mod split;
+mod tables;
 #[cfg(test)]
 mod tests;
 mod unicode;
