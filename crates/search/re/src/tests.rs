@@ -801,6 +801,63 @@ fn the_first_candidate_of_a_search_is_the_leftmost_literal_of_a_set_in_every_chu
 }
 
 #[test]
+fn a_literal_that_starts_with_another_one_adds_no_search_of_its_own() {
+    use super::prefilter::{Dense, Prefilter};
+    let prefilter = |pattern: &str| Regex::new(pattern).unwrap().inner.prefilter.clone();
+    assert!(matches!(
+        prefilter("http|https"),
+        Some(Prefilter::Substring(_))
+    ));
+    assert!(matches!(
+        prefilter("https|http|ftp"),
+        Some(Prefilter::Rare(rare))
+            if matches!(&rare.dense, Some(Dense::Set(finders)) if finders.len() == 2)
+    ));
+    assert!(matches!(
+        prefilter("impl|implements|trait"),
+        Some(Prefilter::Set(finders)) if finders.len() == 2
+    ));
+    assert!(matches!(
+        prefilter(r"(?:impl|implements)\s+\w+ for"),
+        Some(Prefilter::Substring(_))
+    ));
+    let hays: [&[u8]; 7] = [
+        b"http https ftp httpx ftps",
+        b"https",
+        b"htt",
+        b"impl implements trait imp traits",
+        b"impl Display for Point implements Debug for",
+        b"implements\tClone for",
+        b"",
+    ];
+    check("http|https", &hays);
+    check("http|https|ftp", &hays);
+    check("https|http|ftp", &hays);
+    check("(?:https|http|ftp)://", &hays);
+    check("impl|implements|trait", &hays);
+    check(r"(?:impl|implements)\s+\w+ for", &hays);
+}
+
+#[test]
+fn a_pattern_with_an_inner_literal_keeps_the_literals_that_start_with_another_one() {
+    use super::prefilter::Prefilter;
+    let inner = Regex::new(r"(?:error|errors)[^:]*: \d+").unwrap();
+    assert!(inner.inner.prefilter.is_none());
+    assert!(inner.inner.split.is_some());
+    let prefix = Regex::new(r"(?:warn|warning)\w* in \d+").unwrap();
+    assert!(matches!(prefix.inner.prefilter, Some(Prefilter::Rare(_))));
+    let hays: [&[u8]; 5] = [
+        b"error: 12 errors found: 3",
+        b"errors in 4 files: 17 error",
+        b"warning in 12 warn in 3 warnings in 45",
+        b"warn in x",
+        b"",
+    ];
+    check(r"(?:error|errors)[^:]*: \d+", &hays);
+    check(r"(?:warn|warning)\w* in \d+", &hays);
+}
+
+#[test]
 fn split_replaces_the_prefix_prefilter_only_when_its_literal_is_much_rarer() {
     let kept = Regex::new(r"fn [a-z_]+\(").unwrap();
     assert!(kept.inner.prefilter.is_some());
