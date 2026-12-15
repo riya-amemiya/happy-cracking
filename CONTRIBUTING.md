@@ -5,9 +5,12 @@ pull request.
 
 ## Setup
 
-This repository is a Rust 2024 Cargo workspace. The root package is
-`happy-cracking`, and `crates/` holds `hrg`, `hfd`, and their shared
-`hc-internal` library. Stable Rust builds and tests the project. CI formats
+This repository is a Rust 2024 Cargo workspace. The root `Cargo.toml` is a
+virtual manifest, and every package sits under `crates/` in a group directory:
+`crates/app` holds `happy-cracking`, `hrg`, and `hfd`, `crates/crypto` and
+`crates/tools` hold the crates of the `happy-cracking` modules, and
+`crates/search` holds the search crates and their shared `hc-internal`
+library. Stable Rust builds and tests the project. CI formats
 with nightly `rustfmt`.
 
 ```sh
@@ -42,8 +45,9 @@ warnings.
 
 ## Tests
 
-Integration tests live in `tests/`, or in `crates/<package>/tests/` for `hrg`
-and `hfd`, and are named `{module}_test.rs`. When
+Integration tests live in the `tests/` directory of the crate whose module
+they test, such as `crates/crypto/encoding/tests/` or `crates/app/hrg/tests/`,
+and are named `{module}_test.rs`. When
 encoding or cipher behavior changes, cover empty input, round trips, error
 cases, and a `flag{...}` example. Reject zero moduli and other inputs that
 would loop or panic.

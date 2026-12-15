@@ -1,18 +1,18 @@
 [workspace]
 members = [
+    "crates/app/happy-cracking",
+    "crates/app/hfd",
+    "crates/app/hrg",
     "crates/crypto/cipher",
     "crates/crypto/encoding",
     "crates/crypto/hash",
     "crates/crypto/math",
     "crates/crypto/symmetric",
-    "crates/hc-internal",
-    "crates/hc-tls-provider",
-    "crates/hfd",
-    "crates/hrg",
     "crates/search/charset",
     "crates/search/fs",
     "crates/search/gnu",
     "crates/search/grep",
+    "crates/search/internal",
     "crates/search/pcre",
     "crates/search/re",
     "crates/search/walker",
@@ -20,7 +20,9 @@ members = [
     "crates/tools/crack",
     "crates/tools/net",
     "crates/tools/solve",
+    "crates/tools/tls-provider",
 ]
+resolver = "3"
 
 [workspace.package]
 edition = "2024"
@@ -38,14 +40,14 @@ hc-fs = { path = "crates/search/fs", version = "=1.6.0" }
 hc-gnu = { path = "crates/search/gnu", version = "=1.6.0" }
 hc-grep = { path = "crates/search/grep", version = "=1.6.0" }
 hc-hash = { path = "crates/crypto/hash", version = "=1.6.0" }
-hc-internal = { path = "crates/hc-internal", version = "=1.6.0" }
+hc-internal = { path = "crates/search/internal", version = "=1.6.0" }
 hc-math = { path = "crates/crypto/math", version = "=1.6.0" }
 hc-net = { path = "crates/tools/net", version = "=1.6.0" }
 hc-pcre = { path = "crates/search/pcre", version = "=1.6.0" }
 hc-re = { path = "crates/search/re", version = "=1.6.0" }
 hc-solve = { path = "crates/tools/solve", version = "=1.6.0" }
 hc-symmetric = { path = "crates/crypto/symmetric", version = "=1.6.0" }
-hc-tls-provider = { path = "crates/hc-tls-provider", version = "=1.6.0" }
+hc-tls-provider = { path = "crates/tools/tls-provider", version = "=1.6.0" }
 hc-walker = { path = "crates/search/walker", version = "=1.6.0" }
 aes = "0.9.4"
 anyhow = "1.0.105"
@@ -74,54 +76,6 @@ missing_errors_doc = "allow"
 missing_panics_doc = "allow"
 too_many_lines = "allow"
 
-[package]
-edition.workspace = true
-name = "happy-cracking"
-version.workspace = true
-default-run = "happy-cracking"
-autobins = false
-description = "A fast, comprehensive CTF toolkit for cryptographic encoding/decoding, classic ciphers, hash operations, and analysis tools"
-license.workspace = true
-repository.workspace = true
-keywords = ["ctf", "cryptography", "cipher", "encoding", "security"]
-categories = ["command-line-utilities", "cryptography"]
-
-[[bin]]
-name = "happy-cracking"
-path = "src/main.rs"
-
-[dependencies]
-anyhow = "1.0.105"
-base64 = "0.23.1"
-cipher = { version = "0.5.2", features = ["block-padding"] }
-clap = { version = "4.6.10", features = ["derive"] }
-hex = "0.4.3"
-md-5 = "0.11.0"
-sha1 = "0.11.0"
-sha2.workspace = true
-num-bigint.workspace = true
-num-traits = "0.2.19"
-hc-analysis.workspace = true
-hc-cipher.workspace = true
-hc-encoding.workspace = true
-hc-hash.workspace = true
-hc-math.workspace = true
-hc-net.workspace = true
-hc-solve.workspace = true
-hc-symmetric.workspace = true
-serde_json = "1.0.157"
-rayon = "1.12.0"
-hc-crack.workspace = true
-
-[dev-dependencies]
-zip = { version = "9.9.0", default-features = false, features = [
-    "aes-crypto",
-    "deflate",
-] }
-
 [profile.release]
 lto = "fat"
 codegen-units = 1
-
-[lints]
-workspace = true

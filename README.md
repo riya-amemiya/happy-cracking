@@ -123,15 +123,15 @@ This installs the `happy-cracking` CLI only. The companion tools are separate pa
 
 ### Companion tools
 
-The companion tools ship as separate crates in this repository. `cargo install hrg` installs `hrg`, `hgrep`, and `hg`, and `cargo install hfd` installs `hfd` and `hfind`. Both are built on [`hc-internal`](crates/hc-internal/README.md), a library of shared walker, search, printer, regex, and encoding helpers that other crates can also depend on. TLS in `httpload` runs on [`hc-tls-provider`](crates/hc-tls-provider/README.md), a pure Rust rustls crypto provider in this repository. All five crates share one version number.
+The companion tools ship as separate crates in this repository. `cargo install hrg` installs `hrg`, `hgrep`, and `hg`, and `cargo install hfd` installs `hfd` and `hfind`. Both are built on [`hc-internal`](crates/search/internal/README.md), a library of shared walker, search, printer, regex, and encoding helpers that other crates can also depend on. TLS in `httpload` runs on [`hc-tls-provider`](crates/tools/tls-provider/README.md), a pure Rust rustls crypto provider in this repository. Every crate in this repository shares one version number.
 
-| Command | Crate                            | Description                                                        |
-| ------- | -------------------------------- | ------------------------------------------------------------------ |
-| `hgrep` | [`hrg`](crates/hrg/README.md)    | Searcher accepting GNU grep 3.12 and ripgrep 15.1.0 command lines  |
-| `hg`    | [`hrg`](crates/hrg/README.md)    | Same binary with ripgrep meanings for colliding short flags        |
-| `hrg`   | [`hrg`](crates/hrg/README.md)    | Same as `hg`                                                       |
-| `hfind` | [`hfd`](crates/hfd/README.md)    | Walker accepting find expressions and fd 10.4.2 command lines      |
-| `hfd`   | [`hfd`](crates/hfd/README.md)    | Same binary that reads bare positionals as fd's pattern and paths  |
+| Command | Crate                                | Description                                                        |
+| ------- | ------------------------------------ | ------------------------------------------------------------------ |
+| `hgrep` | [`hrg`](crates/app/hrg/README.md)    | Searcher accepting GNU grep 3.12 and ripgrep 15.1.0 command lines  |
+| `hg`    | [`hrg`](crates/app/hrg/README.md)    | Same binary with ripgrep meanings for colliding short flags        |
+| `hrg`   | [`hrg`](crates/app/hrg/README.md)    | Same as `hg`                                                       |
+| `hfind` | [`hfd`](crates/app/hfd/README.md)    | Walker accepting find expressions and fd 10.4.2 command lines      |
+| `hfd`   | [`hfd`](crates/app/hfd/README.md)    | Same binary that reads bare positionals as fd's pattern and paths  |
 
 `hgrep`, `hg`, and `hrg` share one implementation that accepts every GNU grep flag and every ripgrep flag. The short flags whose meanings collide between the two tools (`-r -h -L -s -E -z -I -T -U -u -0`) take the GNU grep meaning under `hgrep` and the ripgrep meaning under `hg` and `hrg`; their other meaning stays reachable through the long option. Directory operands without `-r` are searched like ripgrep (ignore files, hidden-file and binary filtering); `-r`/`-R` search like GNU grep. `hgrep` defaults to GNU grep's BRE syntax and output conventions, `hg`/`hrg` to ripgrep's regex syntax and output conventions.
 
@@ -410,7 +410,7 @@ cargo fmt --all          # Format code
 cargo clippy --workspace -- -D warnings  # Lint
 ```
 
-`cargo run -- <command>` runs `happy-cracking`. Companion binaries ship in the `hrg` and `hfd` workspace packages under `crates/`: `cargo run -p hrg --bin hgrep -- <args>` and `cargo run -p hfd --bin hfind -- <args>`. `hg` and `hrg` are argv0 variants of `hgrep`. `hfd` is an argv0 variant of `hfind`. Both packages depend on the shared `hc-internal` library.
+`cargo run -- <command>` runs `happy-cracking`. Companion binaries ship in the `hrg` and `hfd` workspace packages under `crates/app/`: `cargo run -p hrg --bin hgrep -- <args>` and `cargo run -p hfd --bin hfind -- <args>`. `hg` and `hrg` are argv0 variants of `hgrep`. `hfd` is an argv0 variant of `hfind`. Both packages depend on the shared `hc-internal` library.
 
 ## Community
 

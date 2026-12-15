@@ -10,7 +10,7 @@ shared:
     - check-success = CodeQL
     - or:
         - check-success = PR (address)
-        - -files ~= ^(src/|fuzz/|\.clusterfuzzlite/|Cargo\.toml$|Cargo\.lock$|\.github/workflows/cflite_.*\.yml$)
+        - -files ~= ^(crates/|fuzz/|\.clusterfuzzlite/|Cargo\.toml$|Cargo\.lock$|\.github/workflows/cflite_.*\.yml$)
 
 merge_protections_settings:
   auto_merge_conditions:
