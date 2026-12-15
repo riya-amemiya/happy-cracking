@@ -621,9 +621,9 @@ dependencies = [
 name = "hc-pcre"
 version = "1.6.0"
 dependencies = [
+ "hc-re",
  "hc-ucd",
  "memchr",
- "regex",
 ]
 
 [[package]]
