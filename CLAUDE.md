@@ -784,3 +784,6 @@ Companion binaries ship from separate workspace packages: `cargo install hrg` in
 - The `chain` module in `hc-solve` references the encoding modules via `hc_encoding::*`
 - Math and primes modules use `u128` for number representation, with Montgomery optimization for odd moduli
 - Security regression tests in the `tests/` directories of the crates (like `crates/crypto/math/tests/ec_dos.rs`) ensure robustness against DoS attacks
+- CI runs the tests, fmt, clippy, the builds, and the benchmarks. Open a pull request as soon as its change is written, put the `benchmark` label on a pull request that changes a search engine so that `.github/workflows/bench.yml` measures it against its base, and repair a check that fails by a push to the same pull request instead of running the workspace checks or the benchmarks locally first
+- Open pull requests in parallel. One that changes the same files as an open pull request is based on the branch of that pull request
+- The CLAUDE.md of another repository, such as Dartel's, binds that repository only and is never given as the reason for work here
