@@ -253,7 +253,9 @@ happy-cracking/
 │           └── tests/        # {module}_test.rs files, with shared helpers in tests/common/mod.rs
 ├── fuzz/                     # cargo-fuzz targets, a nested workspace that depends on crates/app/happy-cracking
 ├── .clusterfuzzlite/         # ClusterFuzzLite Dockerfile, build.sh, and project.yaml
+├── .github/bench/            # hc-re.py and tools.py, which bench.yml runs to compare a pull request with its base
 └── .github/workflows/
+    ├── bench.yml             # Benchmarks of hc-re and the search tools when the benchmark label is put on a pull request
     ├── cflite_batch.yml      # ClusterFuzzLite batch fuzzing
     ├── cflite_cron.yml       # ClusterFuzzLite pruning and coverage
     ├── cflite_pr.yml         # ClusterFuzzLite PR fuzzing
@@ -728,6 +730,8 @@ All checks must pass before merging. The Mergify merge queue in `.mergify.yml` a
 `.github/workflows/release.yml` runs when a version tag such as `1.3.0` is pushed. It checks that the tag matches `version` in `[workspace.package]` of the root `Cargo.toml` and publishes every workspace member under `crates/` to crates.io with `cargo publish --workspace` through Trusted Publishing. The `cflite_*.yml` workflows run ClusterFuzzLite on pull requests and on a schedule.
 
 `.github/workflows/pr-body.yml` runs when a pull request to `main` is opened, edited, reopened, or pushed to. It removes the lines that match `.github/pr-body/attribution.jq` from the body with the token of the workflow, because the GitHub proxy of Claude Code appends the Claude Code footer to every body it sends. It is not a check that gates merging.
+
+`.github/workflows/bench.yml` runs when the `benchmark` label is put on a pull request to `main`, and again on every push while the label stays. It checks out the head and the base commit of the pull request side by side. The `hc-re` job builds the `re` bench of `hc-re` for both and runs them in turn five times with `.github/bench/hc-re.py`, and the `tools` job builds `hrg` and `hfd` for both and times 23 commands over the Cargo registry sources nine times in turn with `.github/bench/tools.py`. Each job prints the best number of each side and their ratio as a table in its log and its job summary, and marks a command whose output differs. It is not a check that gates merging.
 
 ## Dependencies
 

@@ -1,0 +1,82 @@
+name: Benchmark
+
+on:
+  pull_request:
+    types: [labeled, synchronize]
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  hc-re:
+    if: >-
+      (github.event.action == 'labeled' && github.event.label.name == 'benchmark') ||
+      (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'benchmark'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: head
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+
+      - name: Cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-cargo-${{ hashFiles('head/Cargo.lock') }}
+
+      - name: Build
+        run: |
+          for side in base head; do
+            cargo bench --manifest-path "$side/Cargo.toml" -p hc-re --bench re --no-run --message-format=json \
+              | jq -r 'select(.executable != null and .target.name == "re") | .executable' > "$side.path"
+          done
+
+      - name: Compare
+        run: python3 head/.github/bench/hc-re.py "$(cat base.path)" "$(cat head.path)" 5 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  tools:
+    if: >-
+      (github.event.action == 'labeled' && github.event.label.name == 'benchmark') ||
+      (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'benchmark'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: head
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+
+      - name: Cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-cargo-${{ hashFiles('head/Cargo.lock') }}
+
+      - name: Build
+        run: |
+          for side in base head; do
+            cargo build --manifest-path "$side/Cargo.toml" --release -p hrg -p hfd
+          done
+
+      - name: Compare
+        run: python3 head/.github/bench/tools.py base/target/release head/target/release ~/.cargo/registry/src 9 | tee -a "$GITHUB_STEP_SUMMARY"
