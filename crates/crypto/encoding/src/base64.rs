@@ -47,12 +47,9 @@ fn letters(value: u32) -> [u8; 4] {
 pub fn encode(input: &str) -> String {
     let bytes = input.as_bytes();
     let mut out = Vec::with_capacity(bytes.len().div_ceil(3) * 4);
-    let chunks = bytes.chunks_exact(3);
-    let rest = chunks.remainder();
-    for chunk in chunks {
-        out.extend_from_slice(&letters(u32::from_be_bytes([
-            0, chunk[0], chunk[1], chunk[2],
-        ])));
+    let (triples, rest) = bytes.as_chunks::<3>();
+    for &[first, second, third] in triples {
+        out.extend_from_slice(&letters(u32::from_be_bytes([0, first, second, third])));
     }
     match *rest {
         [first] => {
@@ -70,18 +67,18 @@ pub fn encode(input: &str) -> String {
 
 fn decode_bytes(input: &str) -> Result<Vec<u8>> {
     let bytes = input.as_bytes();
-    if !bytes.len().is_multiple_of(4) {
+    let (quads, rest) = bytes.as_chunks::<4>();
+    if !rest.is_empty() {
         anyhow::bail!("Invalid Base64 length: {}", bytes.len());
     }
-    let quads = bytes.len() / 4;
-    let mut result = Vec::with_capacity(quads * 3);
-    for (index, chunk) in bytes.chunks_exact(4).enumerate() {
+    let mut result = Vec::with_capacity(quads.len() * 3);
+    for (index, chunk) in quads.iter().enumerate() {
         let padding = match chunk {
             [.., b'=', b'='] => 2,
             [.., b'='] => 1,
             _ => 0,
         };
-        if padding > 0 && index + 1 < quads {
+        if padding > 0 && index + 1 < quads.len() {
             anyhow::bail!("Invalid Base64 padding");
         }
         let mut value: u32 = 0;
