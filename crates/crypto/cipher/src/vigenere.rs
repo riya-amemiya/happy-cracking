@@ -1,6 +1,5 @@
 use anyhow::{Context, Result};
 use clap::Subcommand;
-use std::collections::HashMap;
 use std::fmt::Write as _;
 
 #[derive(Subcommand)]
@@ -139,43 +138,52 @@ const ENGLISH_IOC: f64 = 0.0667;
 
 fn extract_alpha(input: &str) -> Vec<u8> {
     input
-        .chars()
-        .filter(char::is_ascii_alphabetic)
-        .map(|c| c.to_ascii_uppercase() as u8 - b'A')
+        .as_bytes()
+        .iter()
+        .copied()
+        .filter(u8::is_ascii_alphabetic)
+        .map(|b| b.to_ascii_uppercase() - b'A')
         .collect()
 }
 
-fn kasiski_examination(input: &str, max_key_len: usize) -> HashMap<usize, usize> {
-    let letters = extract_alpha(input);
+fn kasiski_examination(letters: &[u8], max_key_len: usize) -> Vec<usize> {
     let mut distances: Vec<usize> = Vec::new();
 
     for trigram_len in 3..=5 {
         if letters.len() < trigram_len {
             break;
         }
-        let mut positions: HashMap<u32, Vec<usize>> = HashMap::new();
+        let mut pairs: Vec<(u32, usize)> = Vec::with_capacity(letters.len() - trigram_len + 1);
         for i in 0..=letters.len() - trigram_len {
             let mut trigram: u32 = 0;
             for j in 0..trigram_len {
                 trigram = trigram * 26 + u32::from(letters[i + j]);
             }
-            positions.entry(trigram).or_default().push(i);
+            pairs.push((trigram, i));
         }
-        for pos_list in positions.values() {
-            if pos_list.len() >= 2 {
-                for i in 0..pos_list.len() - 1 {
-                    distances.push(pos_list[i + 1] - pos_list[i]);
+        pairs.sort_unstable();
+        let mut k = 0;
+        while k < pairs.len() {
+            let t = pairs[k].0;
+            let start = k;
+            k += 1;
+            while k < pairs.len() && pairs[k].0 == t {
+                k += 1;
+            }
+            if k - start >= 2 {
+                for i in start..k - 1 {
+                    distances.push(pairs[i + 1].1 - pairs[i].1);
                 }
             }
         }
     }
 
-    let mut factor_counts: HashMap<usize, usize> = HashMap::new();
-    for d in &distances {
-        let limit = (*d).min(max_key_len);
-        for f in 2..=limit {
-            if d % f == 0 {
-                *factor_counts.entry(f).or_insert(0) += 1;
+    let mut factor_counts = vec![0usize; max_key_len + 1];
+    for d in distances {
+        let limit = d.min(max_key_len);
+        for (f, count) in factor_counts.iter_mut().enumerate().take(limit + 1).skip(2) {
+            if d.is_multiple_of(f) {
+                *count += 1;
             }
         }
     }
@@ -260,13 +268,13 @@ pub fn estimate_key_length(input: &str, max_length: usize) -> Vec<(usize, f64)> 
         }
     }
 
-    let kasiski = kasiski_examination(input, max_length);
+    let kasiski = kasiski_examination(&letters, max_length);
 
     results.sort_by(|a, b| {
         let a_diff = (a.1 - ENGLISH_IOC).abs();
         let b_diff = (b.1 - ENGLISH_IOC).abs();
-        let a_kasiski = *kasiski.get(&a.0).unwrap_or(&0) as f64;
-        let b_kasiski = *kasiski.get(&b.0).unwrap_or(&0) as f64;
+        let a_kasiski = kasiski.get(a.0).copied().unwrap_or(0) as f64;
+        let b_kasiski = kasiski.get(b.0).copied().unwrap_or(0) as f64;
         a_diff
             .partial_cmp(&b_diff)
             .unwrap_or(std::cmp::Ordering::Equal)
