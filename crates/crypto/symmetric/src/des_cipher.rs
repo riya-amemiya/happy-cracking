@@ -1,8 +1,7 @@
 use anyhow::{Context, Result};
 use clap::Subcommand;
 
-use des::cipher::{Array, BlockCipherDecrypt, BlockCipherEncrypt, KeyInit};
-use des::{Des, TdesEde3};
+use crate::des::{Des, TripleDes};
 
 #[derive(Subcommand)]
 pub enum DesCipherAction {
@@ -93,14 +92,16 @@ pub fn des_encrypt(hex_input: &str, hex_key: &str) -> Result<String> {
         );
     }
     let plaintext = parse_des_blocks(hex_input)?;
-    let cipher =
-        Des::new(&Array::try_from(key_bytes.as_slice()).context("DES key must be 8 bytes")?);
+    let cipher = Des::new(
+        key_bytes
+            .as_slice()
+            .try_into()
+            .context("DES key must be 8 bytes")?,
+    );
 
     let mut output = Vec::with_capacity(plaintext.len());
-    for block in plaintext.chunks(8) {
-        let mut block_array = Array::try_from(block).context("DES block must be 8 bytes")?;
-        cipher.encrypt_block(&mut block_array);
-        output.extend_from_slice(&block_array);
+    for block in plaintext.as_chunks::<8>().0 {
+        output.extend_from_slice(&cipher.encrypt(*block));
     }
     Ok(hc_encoding::hex::encode_bytes(&output))
 }
@@ -114,14 +115,16 @@ pub fn des_decrypt(hex_input: &str, hex_key: &str) -> Result<String> {
         );
     }
     let ciphertext = parse_des_blocks(hex_input)?;
-    let cipher =
-        Des::new(&Array::try_from(key_bytes.as_slice()).context("DES key must be 8 bytes")?);
+    let cipher = Des::new(
+        key_bytes
+            .as_slice()
+            .try_into()
+            .context("DES key must be 8 bytes")?,
+    );
 
     let mut output = Vec::with_capacity(ciphertext.len());
-    for block in ciphertext.chunks(8) {
-        let mut block_array = Array::try_from(block).context("DES block must be 8 bytes")?;
-        cipher.decrypt_block(&mut block_array);
-        output.extend_from_slice(&block_array);
+    for block in ciphertext.as_chunks::<8>().0 {
+        output.extend_from_slice(&cipher.decrypt(*block));
     }
     Ok(hc_encoding::hex::encode_bytes(&output))
 }
@@ -135,15 +138,16 @@ pub fn tdes_encrypt(hex_input: &str, hex_key: &str) -> Result<String> {
         );
     }
     let plaintext = parse_des_blocks(hex_input)?;
-    let cipher = TdesEde3::new(
-        &Array::try_from(key_bytes.as_slice()).context("Triple-DES key must be 24 bytes")?,
+    let cipher = TripleDes::new(
+        key_bytes
+            .as_slice()
+            .try_into()
+            .context("Triple-DES key must be 24 bytes")?,
     );
 
     let mut output = Vec::with_capacity(plaintext.len());
-    for block in plaintext.chunks(8) {
-        let mut block_array = Array::try_from(block).context("DES block must be 8 bytes")?;
-        cipher.encrypt_block(&mut block_array);
-        output.extend_from_slice(&block_array);
+    for block in plaintext.as_chunks::<8>().0 {
+        output.extend_from_slice(&cipher.encrypt(*block));
     }
     Ok(hc_encoding::hex::encode_bytes(&output))
 }
@@ -157,15 +161,16 @@ pub fn tdes_decrypt(hex_input: &str, hex_key: &str) -> Result<String> {
         );
     }
     let ciphertext = parse_des_blocks(hex_input)?;
-    let cipher = TdesEde3::new(
-        &Array::try_from(key_bytes.as_slice()).context("Triple-DES key must be 24 bytes")?,
+    let cipher = TripleDes::new(
+        key_bytes
+            .as_slice()
+            .try_into()
+            .context("Triple-DES key must be 24 bytes")?,
     );
 
     let mut output = Vec::with_capacity(ciphertext.len());
-    for block in ciphertext.chunks(8) {
-        let mut block_array = Array::try_from(block).context("DES block must be 8 bytes")?;
-        cipher.decrypt_block(&mut block_array);
-        output.extend_from_slice(&block_array);
+    for block in ciphertext.as_chunks::<8>().0 {
+        output.extend_from_slice(&cipher.decrypt(*block));
     }
     Ok(hc_encoding::hex::encode_bytes(&output))
 }

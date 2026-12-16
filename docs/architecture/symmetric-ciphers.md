@@ -10,8 +10,8 @@
 commands of `ClassicCipherCommands`, whose design
 [Classic ciphers](classic-ciphers.md) explains.
 
-The block functions of AES-128, DES, and Triple-DES come from the `aes` and
-`des` crates. The ECB and CBC modes, RC4, the one-time pad, XOR and its
+The block function of AES-128 comes from the `aes` crate. DES and Triple-DES,
+the ECB and CBC modes, RC4, the one-time pad, XOR and its
 attacks, bit rotation, and padding are written in the crate. It depends on
 `hc-encoding` for hex, and has no `unsafe` code.
 
@@ -93,14 +93,42 @@ removes padding. `test_ecb_known_vector` pins the NIST vector
 
 ## DES and Triple-DES
 
-`des_cipher` runs `Des` and `TdesEde3` of the `des` crate in ECB, 8 bytes at a
-time, and decodes and encodes hex with `hc_encoding::hex`.
+`des_cipher` runs `Des` and `TripleDes` of the private `des` module in ECB, 8
+bytes at a time, and decodes and encodes hex with `hc_encoding::hex`.
 `decode_des_hex_with_limit` decodes the key with a limit of 8 or 24 bytes, so
 a longer key text is refused as Denial of Service, and a shorter key with
 `DES key must be exactly 8 bytes (16 hex chars), got N bytes` or
 `Triple-DES key must be exactly 24 bytes (48 hex chars), got N bytes`.
 `parse_des_blocks` refuses an empty input and a byte count that is not a
 multiple of 8.
+
+`des` builds its tables at compile time from the tables of FIPS 46-3. `SP`
+joins each S-box with the permutation P: for an S-box and a 6-bit input it
+holds the 4 output bits moved to their places by P, rotated left by 1 bit.
+`Des::new` runs PC-1 through 8 tables of 256 entries, one for each key byte,
+rotates the two 28-bit halves by the shifts of the 16 rounds, and runs PC-2
+through 7 such tables. Each subkey is stored as two 32-bit words: the
+6-bit groups of S-boxes 1, 3, 5, and 7 in the high word and those of 2, 4, 6,
+and 8 in the low word, one group in the low 6 bits of each byte.
+
+```mermaid
+flowchart TD
+    block["8 bytes, big-endian u64"] --> first["first: IP with 5 bit exchanges, both halves rotated left by 1"]
+    first --> rounds["forward or backward: 16 rounds, 2 per step"]
+    rounds --> feistel["feistel: right rotated right by 4 XOR high key word, right XOR low key word, 8 SP lookups"]
+    feistel --> rounds
+    rounds --> swap["halves swapped"]
+    swap --> last["last: rotations undone, FP with the exchanges in reverse"]
+    last --> out["8 bytes"]
+```
+
+The halves stay rotated left by 1 bit through the rounds, so the expansion E
+needs no work: the bytes of the right half rotated right by 4 hold the 6-bit
+inputs of S-boxes 1, 3, 5, and 7, and the bytes of the right half hold those
+of S-boxes 2, 4, 6, and 8. `decrypt` runs the subkeys in reverse. `TripleDes`
+holds three `Des` and runs encrypt, decrypt, and encrypt for EDE3 encryption,
+and the reverse for decryption, without FP and IP between the three, which
+cancel each other.
 
 ## RC4
 
