@@ -412,6 +412,16 @@ impl<'a> Batch<'a> {
         }
     }
 
+    fn check(&mut self, word: &[u8]) -> Option<String> {
+        let hit = match (self.algo, self.salt) {
+            (HashAlgo::Sha1, None) => Sha1::digest(word).as_ref() == self.target,
+            (HashAlgo::Sha256, None) => Sha256::digest(word).as_ref() == self.target,
+            (HashAlgo::Sha512, None) => Sha512::digest(word).as_ref() == self.target,
+            _ => return self.push(|input| input.extend_from_slice(word)),
+        };
+        hit.then(|| candidate(word))
+    }
+
     fn push(&mut self, write: impl FnOnce(&mut Vec<u8>)) -> Option<String> {
         let lane = self.filled;
         let input = &mut self.inputs[lane];
@@ -566,7 +576,7 @@ pub fn find_in_candidates<S: AsRef<str> + Sync>(
         let mut batch = Batch::new(algo, &target, salt, pos);
         chunk
             .iter()
-            .find_map(|word| batch.push(|input| input.extend_from_slice(word.as_ref().as_bytes())))
+            .find_map(|word| batch.check(word.as_ref().as_bytes()))
             .or_else(|| batch.flush())
     })
 }
@@ -697,7 +707,7 @@ fn search_range(
             }
             *end = word.len();
         }
-        let found = batch.push(|input| input.extend_from_slice(&word));
+        let found = batch.check(&word);
         if found.is_some() {
             return found;
         }
@@ -1000,7 +1010,7 @@ where
             .find_map(|word| {
                 rules.iter().find_map(|rule| {
                     apply_rule_into(word.as_ref(), rule.as_ref(), &mut candidate);
-                    batch.push(|input| input.extend_from_slice(candidate.as_bytes()))
+                    batch.check(candidate.as_bytes())
                 })
             })
             .or_else(|| batch.flush())

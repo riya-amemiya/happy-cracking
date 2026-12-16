@@ -141,6 +141,10 @@ filled lane is never reported, and the batch returns that candidate without
 its salt. For `ntlm`, `flush` turns each input into UTF-16 code units in
 little-endian order before MD4. Each mode splits its work into chunks, gives
 every chunk its own `Batch`, and flushes the batch at the end of the chunk.
+`dict`, `rule`, `brute`, and `mask` hand a finished candidate to
+`Batch::check`, which hashes an unsalted `sha1`, `sha256`, or `sha512`
+candidate where it lies, without copying it into a buffer, and passes every
+other candidate to `Batch::push`.
 
 ### Wordlists
 

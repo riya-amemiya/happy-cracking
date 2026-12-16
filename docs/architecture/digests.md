@@ -2,10 +2,12 @@
 
 `hc-digest`, in `crates/crypto/digest`, puts MD4, MD5, SHA-1, SHA-256,
 SHA-384, and SHA-512 behind one `Digest` trait. MD4 and MD5 are written in
-the crate without `unsafe`. SHA-1, SHA-256, SHA-384, and SHA-512 wrap the
-`sha1` and `sha2` crates, which check the CPU at run time through
-`cpufeatures` and compress with its SHA instructions when it has them, or
-with AVX2 for SHA-512 on x86-64. `hc-hash` takes the digests of `hash`,
+the crate without `unsafe`. SHA-1, SHA-256, SHA-384, and SHA-512 keep their
+state and padding in the crate and call the public compression functions of
+the `sha1` and `sha2` crates, `sha1::block_api::compress`,
+`sha2::block_api::compress256`, and `sha2::block_api::compress512`. Those
+check the CPU at run time through `cpufeatures` and compress with its SHA
+instructions when it has them, or with AVX2 for SHA-512 on x86-64. `hc-hash` takes the digests of `hash`,
 `hmac`, and `jwt` from the crate, and the SHA-256 compression function of
 `hash_ext`, and `hc-crack` takes the digests of `hashcrack`. `hc-encoding`
 is its dev-dependency for the hex of the test vectors.
@@ -16,17 +18,18 @@ is its dev-dependency for the hex of the test vectors.
 the constants `OUTPUT_SIZE` and `BLOCK_SIZE` and an `Output` array.
 `digest_lanes` takes `LANES`, 8, messages and returns their digests in the
 same order. Its default calls `digest` once for each message, which the SHA
-types keep, and MD4 and MD5 replace it. The SHA types forward `new`,
-`update`, `finalize`, and `digest` to the `Digest` trait of the `sha1` and
-`sha2` crates.
+types keep, and MD4 and MD5 replace it.
 
-MD4 and MD5 hold their chaining state and a `Buffer` of one block. `update`
+Every type holds its chaining state and a `Buffer` of one block. `update`
 fills the buffer, compresses it when it is full, and hands the whole blocks
 of the input to the compression function without copying them. `finalize`
 pads the bytes left in the buffer. `digest` hashes one slice without a
 `Buffer`. `oneshot` compresses the whole blocks of the slice where they are
 and pads the tail in a stack array of two blocks, so a short message costs
-one compression and no copy of the hash state.
+one compression and no copy of the hash state. The `digest` of the `sha1`
+and `sha2` crates goes through the block buffer and the output types of the
+`digest` crate instead, and `hashcrack` and `jwt crack` call `digest` once
+for each SHA candidate.
 
 ```mermaid
 flowchart LR
@@ -41,7 +44,8 @@ flowchart LR
     lanes["Digest::digest_lanes"] --> run["lanes::run"]
     run --> batch["oneshot_lanes"]
     run -- "block counts differ" --> digest
-    compress --> single["lanes::single"]
+    compress -- "MD4 and MD5" --> single["lanes::single"]
+    compress -- "SHA" --> blockapi["block_api of sha1 and sha2"]
     single --> rounds["rounds"]
     batch --> rounds
 ```
@@ -59,16 +63,19 @@ every message to take the same number of blocks. When the counts differ,
 message instead. Messages shorter than 56 bytes take one block each, so a
 batch of such candidates runs as one.
 
-`compress`, which `update`, `finalize`, and `digest` call, runs the same
-`rounds` with one lane through `lanes::single`, so streaming, one-shot, and
-eight-lane hashing share one round function.
+`compress` of MD4 and MD5, which `update`, `finalize`, and `digest` call,
+runs the same `rounds` with one lane through `lanes::single`, so streaming,
+one-shot, and eight-lane hashing share one round function.
 
 ## Padding
 
 `pad` writes the tail, the byte `0x80`, zeros, and the length of the message
 in bits into one block, or into two when the tail leaves no room for the
 `0x80` byte and the length field. MD4 and MD5 write the length as 64
-little-endian bits.
+little-endian bits, SHA-1 and SHA-256 as 64 big-endian bits, and SHA-384
+and SHA-512 as 128 big-endian bits in blocks of 128 bytes. The SHA types
+write their state out as big-endian words, and SHA-384 keeps the first 48
+bytes of the 64.
 
 ## Rounds
 

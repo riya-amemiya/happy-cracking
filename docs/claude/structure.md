@@ -85,9 +85,9 @@ happy-cracking/
 │   │   │   │   ├── lib.rs            # Digest trait
 │   │   │   │   ├── md4.rs            # MD4
 │   │   │   │   ├── md5.rs            # MD5
-│   │   │   │   ├── sha1.rs           # SHA-1 of the sha1 crate
-│   │   │   │   ├── sha256.rs         # SHA-256 of the sha2 crate and its public compression function
-│   │   │   │   └── sha512.rs         # SHA-384 and SHA-512 of the sha2 crate
+│   │   │   │   ├── sha1.rs           # SHA-1 around the compression function of the sha1 crate
+│   │   │   │   ├── sha256.rs         # SHA-256 around the compression function of the sha2 crate, which it makes public
+│   │   │   │   └── sha512.rs         # SHA-384 and SHA-512 around the compression function of the sha2 crate
 │   │   │   └── tests/
 │   │   │       ├── md4_test.rs
 │   │   │       ├── md5_test.rs

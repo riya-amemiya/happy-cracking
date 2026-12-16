@@ -13,8 +13,8 @@
 | `rayon` | Parallel search in `hashcrack`, `zipcrack`, `jwt`, and `enigma` |
 | `rustls` / `webpki-roots` | TLS for `httpload`, with crypto from `hc-tls-provider` |
 | `serde` / `serde_json` | JSON for `jwt` and `httpload` output |
-| `sha1` | SHA-1 behind the `Digest` trait of `hc-digest` |
-| `sha2` | SHA-256, SHA-384, and SHA-512 behind the `Digest` trait of `hc-digest`, and for the `Hash` and `Hmac` of `hc-tls-provider` |
+| `sha1` | The SHA-1 compression function under the `Sha1` of `hc-digest` |
+| `sha2` | The SHA-256 and SHA-512 compression functions under the `Sha256`, `Sha384`, and `Sha512` of `hc-digest`, and the `Hash` and `Hmac` of `hc-tls-provider` |
 | `url` | URL parsing |
 | `zip` | ZIP archives for `zipcrack` |
 
