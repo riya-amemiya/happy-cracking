@@ -463,7 +463,6 @@ dependencies = [
  "anyhow",
  "clap",
  "num-bigint",
- "num-traits",
 ]
 
 [[package]]
@@ -530,8 +529,6 @@ dependencies = [
  "clap",
  "hc-encoding",
  "num-bigint",
- "num-integer",
- "num-traits",
 ]
 
 [[package]]

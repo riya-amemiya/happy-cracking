@@ -2,8 +2,8 @@
 use anyhow::{Context, Result};
 use clap::Subcommand;
 use num_bigint::{BigInt, BigUint};
-use num_integer::Integer;
-use num_traits::One;
+
+use crate::euclid::extended_gcd;
 
 #[derive(Subcommand)]
 pub enum MathAction {
@@ -99,19 +99,14 @@ pub fn modinv(a: u128, m: u128) -> Result<u128> {
     let a_big = BigInt::from(a);
     let m_big = BigInt::from(m);
 
-    let extended = a_big.extended_gcd(&m_big);
+    let (gcd, x, _) = extended_gcd(&a_big, &m_big);
 
-    if extended.gcd != BigInt::one() {
-        anyhow::bail!(
-            "Modular inverse does not exist (gcd({}, {}) = {})",
-            a,
-            m,
-            extended.gcd
-        );
+    if gcd != BigInt::ONE {
+        anyhow::bail!("Modular inverse does not exist (gcd({a}, {m}) = {gcd})");
     }
 
     // x might be negative, ensure positive result in [0, m)
-    let res = (extended.x % &m_big + &m_big) % &m_big;
+    let res = (x % &m_big + &m_big) % &m_big;
 
     Ok(res.try_into().unwrap())
 }

@@ -1,10 +1,9 @@
 use anyhow::{Context, Result};
 use clap::Subcommand;
 use num_bigint::{BigInt, BigUint, ToBigInt};
-use num_integer::Integer;
-use num_traits::{One, ToPrimitive, Zero};
 use std::collections::HashMap;
 
+use crate::euclid::extended_gcd;
 use crate::primes;
 
 // Safety limit for BSGS algorithm (approx 4 million entries in hash map).
@@ -85,7 +84,7 @@ pub fn run(action: EcAction) -> Result<()> {
             let a = parse_ec_int(&a, "a")?;
             let b = parse_ec_int(&b, "b")?;
             let p = parse_ec_int(&p, "p")?;
-            if p.is_zero() {
+            if p == BigInt::ZERO {
                 anyhow::bail!("Modulus p must be non-zero");
             }
             validate_point_on_curve(&p1, &a, &b, &p)?;
@@ -99,7 +98,7 @@ pub fn run(action: EcAction) -> Result<()> {
             let a = parse_ec_int(&a, "a")?;
             let b = parse_ec_int(&b, "b")?;
             let p = parse_ec_int(&p, "p")?;
-            if p.is_zero() {
+            if p == BigInt::ZERO {
                 anyhow::bail!("Modulus p must be non-zero");
             }
             validate_point_on_curve(&pt, &a, &b, &p)?;
@@ -111,7 +110,7 @@ pub fn run(action: EcAction) -> Result<()> {
             let a = parse_ec_int(&a, "a")?;
             let b = parse_ec_int(&b, "b")?;
             let p = parse_ec_int(&p, "p")?;
-            if p.is_zero() {
+            if p == BigInt::ZERO {
                 anyhow::bail!("Modulus p must be non-zero");
             }
             validate_point_on_curve(&pt, &a, &b, &p)?;
@@ -131,7 +130,7 @@ pub fn run(action: EcAction) -> Result<()> {
             let a = parse_ec_int(&a, "a")?;
             let b = parse_ec_int(&b, "b")?;
             let p = parse_ec_int(&p, "p")?;
-            if p.is_zero() {
+            if p == BigInt::ZERO {
                 anyhow::bail!("Modulus p must be non-zero");
             }
             let order = parse_ec_uint(&order, "order")?;
@@ -223,7 +222,7 @@ pub fn format_point(point: &ECPoint) -> String {
 
 #[must_use]
 pub fn is_on_curve(point: &ECPoint, a: &BigInt, b: &BigInt, p: &BigInt) -> bool {
-    if p.is_zero() {
+    if *p == BigInt::ZERO {
         return false;
     }
     match point {
@@ -254,11 +253,11 @@ fn validate_point_on_curve(point: &ECPoint, a: &BigInt, b: &BigInt, p: &BigInt) 
 }
 
 fn mod_inverse(a: &BigInt, p: &BigInt) -> Result<BigInt> {
-    let ext = a.extended_gcd(p);
-    if ext.gcd != BigInt::one() {
+    let (gcd, x, _) = extended_gcd(a, p);
+    if gcd != BigInt::ONE {
         anyhow::bail!("Modular inverse does not exist");
     }
-    Ok(((ext.x % p) + p) % p)
+    Ok(((x % p) + p) % p)
 }
 
 fn modp(a: &BigInt, p: &BigInt) -> BigInt {
@@ -266,7 +265,7 @@ fn modp(a: &BigInt, p: &BigInt) -> BigInt {
 }
 
 pub fn point_add(p1: &ECPoint, p2: &ECPoint, a: &BigInt, p: &BigInt) -> Result<ECPoint> {
-    if p.is_zero() {
+    if *p == BigInt::ZERO {
         anyhow::bail!("Modulus p must be non-zero");
     }
     check_max_bits(a.bits(), "Curve parameter a")?;
@@ -283,7 +282,7 @@ pub fn point_add(p1: &ECPoint, p2: &ECPoint, a: &BigInt, p: &BigInt) -> Result<E
             let y2m = modp(y2, p);
 
             // If P = -Q (same x, opposite y), result is the point at infinity
-            if x1m == x2m && modp(&(&y1m + &y2m), p).is_zero() {
+            if x1m == x2m && modp(&(&y1m + &y2m), p) == BigInt::ZERO {
                 return Ok(ECPoint::Infinity);
             }
 
@@ -291,7 +290,7 @@ pub fn point_add(p1: &ECPoint, p2: &ECPoint, a: &BigInt, p: &BigInt) -> Result<E
                 // Point doubling: lambda = (3*x1^2 + a) / (2*y1) mod p
                 let num = modp(&(BigInt::from(3) * &x1m * &x1m + a), p);
                 let den = modp(&(BigInt::from(2) * &y1m), p);
-                if den.is_zero() {
+                if den == BigInt::ZERO {
                     return Ok(ECPoint::Infinity);
                 }
                 let den_inv = mod_inverse(&den, p)?;
@@ -312,14 +311,14 @@ pub fn point_add(p1: &ECPoint, p2: &ECPoint, a: &BigInt, p: &BigInt) -> Result<E
 }
 
 pub fn scalar_multiply(point: &ECPoint, n: &BigUint, a: &BigInt, p: &BigInt) -> Result<ECPoint> {
-    if p.is_zero() {
+    if *p == BigInt::ZERO {
         anyhow::bail!("Modulus p must be non-zero");
     }
     check_max_bits(a.bits(), "Curve parameter a")?;
     check_max_bits(p.bits(), "Modulus p")?;
     check_max_bits(n.bits(), "Scalar n")?;
     check_point_bits(point)?;
-    if n.is_zero() {
+    if *n == BigUint::ZERO {
         return Ok(ECPoint::Infinity);
     }
     if *point == ECPoint::Infinity {
@@ -339,22 +338,22 @@ pub fn scalar_multiply(point: &ECPoint, n: &BigUint, a: &BigInt, p: &BigInt) -> 
 }
 
 pub fn point_order(point: &ECPoint, a: &BigInt, p: &BigInt) -> Result<BigUint> {
-    if p.is_zero() {
+    if *p == BigInt::ZERO {
         anyhow::bail!("Modulus p must be non-zero");
     }
     check_max_bits(a.bits(), "Curve parameter a")?;
     check_max_bits(p.bits(), "Modulus p")?;
     check_point_bits(point)?;
     if *point == ECPoint::Infinity {
-        return Ok(BigUint::one());
+        return Ok(BigUint::ONE);
     }
 
     let p_uint: BigUint = p.to_biguint().context("Prime p must be positive")?;
     // Hasse's theorem: group order is at most p + 1 + 2*sqrt(p)
-    let max_order = &p_uint + BigUint::one() + BigUint::from(2u32) * p_uint.sqrt();
+    let max_order = &p_uint + BigUint::ONE + BigUint::from(2u32) * p_uint.sqrt();
 
     let mut current = point.clone();
-    let mut n = BigUint::one();
+    let mut n = BigUint::ONE;
     let mut iterations = 0u64;
 
     loop {
@@ -370,7 +369,7 @@ pub fn point_order(point: &ECPoint, a: &BigInt, p: &BigInt) -> Result<BigUint> {
             return Ok(n);
         }
         current = point_add(&current, point, a, p)?;
-        n += BigUint::one();
+        n += BigUint::ONE;
         iterations += 1;
     }
 }
@@ -382,7 +381,7 @@ fn bsgs_ecdlp(
     p: &BigInt,
     order: &BigUint,
 ) -> Result<BigUint> {
-    let m_val = order.sqrt() + BigUint::one();
+    let m_val = order.sqrt() + BigUint::ONE;
 
     if m_val > BigUint::from(MAX_BSGS_ITERATIONS) {
         anyhow::bail!(
@@ -391,20 +390,20 @@ fn bsgs_ecdlp(
     }
 
     let mut table: HashMap<ECPoint, BigUint> =
-        HashMap::with_capacity(m_val.to_usize().unwrap_or(0));
+        HashMap::with_capacity(usize::try_from(&m_val).unwrap_or(0));
     let mut baby = ECPoint::Infinity;
-    let mut j = BigUint::zero();
+    let mut j = BigUint::ZERO;
     while j < m_val {
         table.insert(baby.clone(), j.clone());
         baby = point_add(&baby, generator, a, p)?;
-        j += BigUint::one();
+        j += BigUint::ONE;
     }
 
     let mg = scalar_multiply(generator, &m_val, a, p)?;
     let neg_mg = negate_point(&mg, p);
 
     let mut gamma = target.clone();
-    let mut i = BigUint::zero();
+    let mut i = BigUint::ZERO;
     while i < m_val {
         if let Some(j_val) = table.get(&gamma) {
             // k = i*m + j mod order
@@ -412,7 +411,7 @@ fn bsgs_ecdlp(
             return Ok(k);
         }
         gamma = point_add(&gamma, &neg_mg, a, p)?;
-        i += BigUint::one();
+        i += BigUint::ONE;
     }
 
     anyhow::bail!("BSGS failed to find discrete log");
@@ -436,7 +435,7 @@ pub fn pohlig_hellman(
     p: &BigInt,
     order: &BigUint,
 ) -> Result<BigUint> {
-    if p.is_zero() {
+    if *p == BigInt::ZERO {
         anyhow::bail!("Modulus p must be non-zero");
     }
     check_max_bits(a.bits(), "Curve parameter a")?;
@@ -482,7 +481,7 @@ fn solve_prime_power_ecdlp(
 
     // k = d0 + d1*prime + d2*prime^2 + ... + d_{exp-1}*prime^{exp-1}
     let prime_power = prime.pow(exp);
-    let mut k = BigUint::zero();
+    let mut k = BigUint::ZERO;
     let mut remainder = target.clone();
 
     // g_base = (prime^(exp-1)) * gen, which has order prime
@@ -515,9 +514,9 @@ fn crt(residues: &[BigUint], moduli: &[BigUint]) -> Result<BigUint> {
         anyhow::bail!("CRT requires at least one congruence");
     }
 
-    let big_m: BigUint = moduli.iter().fold(BigUint::one(), |acc, m| acc * m);
+    let big_m: BigUint = moduli.iter().fold(BigUint::ONE, |acc, m| acc * m);
 
-    let mut x = BigInt::zero();
+    let mut x = BigInt::ZERO;
     let big_m_int = big_m.to_bigint().unwrap();
 
     for (r_i, m_i) in residues.iter().zip(moduli.iter()) {
@@ -526,11 +525,10 @@ fn crt(residues: &[BigUint], moduli: &[BigUint]) -> Result<BigUint> {
         let modulus_int = m_i.to_bigint().unwrap();
         let residue_int = r_i.to_bigint().unwrap();
 
-        let ext = cofactor.extended_gcd(&modulus_int);
-        if ext.gcd != BigInt::one() {
+        let (gcd, yi, _) = extended_gcd(&cofactor, &modulus_int);
+        if gcd != BigInt::ONE {
             anyhow::bail!("Moduli must be pairwise coprime for CRT");
         }
-        let yi = ext.x;
 
         x = (x + residue_int * cofactor * yi) % &big_m_int;
     }

@@ -10,7 +10,6 @@ repository.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 num-bigint.workspace = true
-num-traits = "0.2.19"
 
 [lints]
 workspace = true

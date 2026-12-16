@@ -1,7 +1,6 @@
 use anyhow::{Context, Result};
 use clap::Subcommand;
 use num_bigint::BigUint;
-use num_traits::Zero;
 use std::sync::LazyLock;
 
 pub const MAX_BASE62_BYTES: usize = 64 * 1024;
@@ -64,7 +63,7 @@ pub fn encode(input: &str) -> String {
     let leading_zeros = bytes.iter().take_while(|&&b| b == 0).count();
     let num = BigUint::from_bytes_be(bytes);
 
-    let digits = if num.is_zero() {
+    let digits = if num == BigUint::ZERO {
         Vec::new()
     } else {
         num.to_radix_be(BASE)

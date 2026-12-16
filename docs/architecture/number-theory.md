@@ -1,12 +1,16 @@
 # Number theory
 
 `hc-math` in `crates/crypto/math` holds six modules. Each one defines a
-`clap::Subcommand` enum and a `run` function.
+`clap::Subcommand` enum and a `run` function, and the private module
+`euclid` holds the GCD and the extended GCD of big integers that they share.
 `crates/app/happy-cracking/src/main.rs` wires `math`, `primes`, and
 `numconv` in `UtilitiesCommands`, `rsa` in `HashCryptoCommands`, and `ec`
 and `dh` in `AdvancedCryptoCommands`. The crate depends on `hc-encoding` of
-the workspace for hex output. It takes big integers from `num-bigint`,
-`num-integer`, and `num-traits`. The options and the output of `rsa`
+the workspace for hex output. It takes big integers from `num-bigint` and
+uses only its inherent methods and constants. `euclid::gcd` is Stein's binary
+GCD on `BigUint`, and `euclid::extended_gcd` runs the extended Euclidean
+algorithm on `BigInt` and returns a non-negative GCD with its Bezout
+coefficients. The options and the output of `rsa`
 are in [Hash and crypto](../readme/hash-and-crypto.md), and those of `ec` and
 `dh` in [Advanced crypto](../readme/advanced-crypto.md).
 
@@ -212,7 +216,7 @@ subtracts 1 from them, because the subtraction would go below zero on
   the CRT through `big_modinv`. The `e`-th root of the result must be exact.
   The command also refuses a list of more than `MAX_HASTAD_E` values while it
   parses it.
-- `common_modulus_attack` finds `s` and `t` with `extended_gcd_bigint` on
+- `common_modulus_attack` finds `s` and `t` with `euclid::extended_gcd` on
   `BigInt` and needs `gcd(e1, e2) = 1`. A negative coefficient raises the
   inverse of its ciphertext modulo `n` to the opposite power.
 - `pollard_p1` refuses a bound above `MAX_POLLARD_P1_BOUND` and `n <= 1`,

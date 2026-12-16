@@ -1,5 +1,4 @@
 use num_bigint::{BigInt, BigUint};
-use num_traits::One;
 
 use hc_math::ec;
 
@@ -94,7 +93,7 @@ fn test_scalar_multiply_one() {
         x: BigInt::from(2),
         y: BigInt::from(4),
     };
-    let result = ec::scalar_multiply(&pt, &BigUint::one(), &a, &p).unwrap();
+    let result = ec::scalar_multiply(&pt, &BigUint::ONE, &a, &p).unwrap();
     assert_eq!(result, pt);
 }
 
@@ -136,7 +135,7 @@ fn test_point_order_basic() {
         y: BigInt::from(6),
     };
     let order = ec::point_order(&pt, &a, &p).unwrap();
-    assert!(order > BigUint::one());
+    assert!(order > BigUint::ONE);
     let result = ec::scalar_multiply(&pt, &order, &a, &p).unwrap();
     assert_eq!(result, ec::ECPoint::Infinity);
 }
@@ -146,7 +145,7 @@ fn test_point_order_infinity() {
     let a = small_curve_a();
     let p = small_curve_p();
     let order = ec::point_order(&ec::ECPoint::Infinity, &a, &p).unwrap();
-    assert_eq!(order, BigUint::one());
+    assert_eq!(order, BigUint::ONE);
 }
 
 #[test]

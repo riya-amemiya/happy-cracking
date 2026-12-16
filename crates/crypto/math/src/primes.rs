@@ -2,9 +2,8 @@
 use anyhow::Result;
 use clap::Subcommand;
 use num_bigint::BigUint;
-use num_integer::Integer;
-use num_traits::{One, ToPrimitive};
 
+use crate::euclid::gcd;
 use crate::mathtools::{Montgomery, Montgomery64};
 
 #[derive(Subcommand)]
@@ -451,11 +450,11 @@ pub fn format_factors(factors: &[(u128, u32)]) -> String {
 #[must_use]
 pub fn factorize_biguint(n: BigUint) -> Vec<(BigUint, u32)> {
     let mut factors_list = Vec::new();
-    if n <= BigUint::one() {
+    if n <= BigUint::ONE {
         return Vec::new();
     }
 
-    if let Some(n_u128) = n.to_u128() {
+    if let Ok(n_u128) = u128::try_from(&n) {
         let factors = factorize(n_u128);
         return factors
             .into_iter()
@@ -486,11 +485,11 @@ pub fn factorize_biguint(n: BigUint) -> Vec<(BigUint, u32)> {
 }
 
 fn factor_recursive_biguint(n: BigUint, factors: &mut Vec<BigUint>) {
-    if n <= BigUint::one() {
+    if n <= BigUint::ONE {
         return;
     }
 
-    if let Some(n_u128) = n.to_u128() {
+    if let Ok(n_u128) = u128::try_from(&n) {
         let sub_factors = factorize(n_u128);
         for (p, e) in sub_factors {
             for _ in 0..e {
@@ -512,17 +511,17 @@ fn factor_recursive_biguint(n: BigUint, factors: &mut Vec<BigUint>) {
 }
 
 pub fn pollard_rho_biguint(n: &BigUint) -> Result<(BigUint, BigUint)> {
-    if n <= &BigUint::one() {
+    if n <= &BigUint::ONE {
         anyhow::bail!("Cannot factorize n <= 1");
     }
 
-    if n.is_even() {
+    if !n.bit(0) {
         let two = BigUint::from(2u32);
         let other = n / &two;
         return Ok((two, other));
     }
 
-    if let Some(n_u128) = n.to_u128() {
+    if let Ok(n_u128) = u128::try_from(n) {
         let factor = pollard_rho(n_u128);
         if factor == n_u128 || factor == 1 {
             anyhow::bail!("Pollard's Rho failed to factor n");
@@ -535,7 +534,7 @@ pub fn pollard_rho_biguint(n: &BigUint) -> Result<(BigUint, BigUint)> {
     for c_val in 1u64..20 {
         let c = BigUint::from(c_val);
         if let Some(d) = pollard_rho_brent(n, &c)
-            && d > BigUint::one()
+            && d > BigUint::ONE
             && &d < n
         {
             let q = n / &d;
@@ -551,13 +550,13 @@ fn pollard_rho_brent(n: &BigUint, c: &BigUint) -> Option<BigUint> {
 
     let mut y = BigUint::from(2u32);
     let mut r: u64 = 1;
-    let mut q = BigUint::one();
+    let mut q = BigUint::ONE;
 
     let mut x = y.clone();
     let mut ys = y.clone();
-    let mut g = BigUint::one();
+    let mut g = BigUint::ONE;
 
-    while g == BigUint::one() {
+    while g == BigUint::ONE {
         x.clone_from(&y);
 
         for _ in 0..r {
@@ -565,7 +564,7 @@ fn pollard_rho_brent(n: &BigUint, c: &BigUint) -> Option<BigUint> {
         }
 
         let mut k: u64 = 0;
-        while k < r && g == BigUint::one() {
+        while k < r && g == BigUint::ONE {
             ys.clone_from(&y);
 
             let batch_size = std::cmp::min(128, r - k);
@@ -575,7 +574,7 @@ fn pollard_rho_brent(n: &BigUint, c: &BigUint) -> Option<BigUint> {
                 q = (q * diff) % n;
             }
 
-            g = q.gcd(n);
+            g = gcd(&q, n);
             k += batch_size;
         }
 
@@ -590,8 +589,8 @@ fn pollard_rho_brent(n: &BigUint, c: &BigUint) -> Option<BigUint> {
         loop {
             ys = f(&ys);
             let diff = if x > ys { &x - &ys } else { &ys - &x };
-            g = diff.gcd(n);
-            if g > BigUint::one() {
+            g = gcd(&diff, n);
+            if g > BigUint::ONE {
                 break;
             }
         }
