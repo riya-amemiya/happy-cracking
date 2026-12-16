@@ -1,4 +1,4 @@
-use super::ucd;
+use crate as ucd;
 
 #[derive(Clone, Debug, PartialEq, Eq, Default, Hash)]
 pub struct CharSet {

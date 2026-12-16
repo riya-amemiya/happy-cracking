@@ -80,9 +80,9 @@
 //!
 //! `\p{...}` takes the properties and the names that the `regex` crate takes,
 //! with the data of Unicode 17.0.0. General categories, scripts, script
-//! extensions, and most binary properties come from the tables of hc-pcre,
+//! extensions, and most binary properties come from the tables of hc-ucd,
 //! and `tables.rs` holds `Age`, `Grapheme_Cluster_Break`, `Sentence_Break`,
-//! `Word_Break`, and the binary properties that hc-pcre lacks.
+//! `Word_Break`, and the binary properties that hc-ucd lacks.
 
 mod columns;
 mod dfa;
