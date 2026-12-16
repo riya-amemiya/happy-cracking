@@ -1,5 +1,7 @@
 use hc_cipher::railfence;
 
+const CTRL_PLAIN: &str = "123\r\u{1b}[31;456";
+
 #[test]
 fn test_encrypt_3_rails() {
     let original = "WEAREDISCOVEREDFLEEATONCE";
@@ -130,4 +132,32 @@ fn encrypt_decrypt_accept_input_beyond_bruteforce_cap() {
     let original = "A".repeat(railfence::MAX_BRUTEFORCE_BYTES + 8);
     let encrypted = railfence::encrypt(&original, 3).unwrap();
     assert_eq!(railfence::decrypt(&encrypted, 3).unwrap(), original);
+}
+
+#[test]
+fn display_railfence_text_escapes_control_characters() {
+    assert_eq!(
+        railfence::display_railfence_text("flag{railfence}"),
+        "flag{railfence}"
+    );
+    assert_eq!(railfence::display_railfence_text("a\nb"), "a\\nb");
+    assert_eq!(railfence::display_railfence_text("a\tb"), "a\\tb");
+    assert_eq!(railfence::display_railfence_text("a\rb"), "a\\rb");
+    assert_eq!(railfence::display_railfence_text("a\0b"), "aU+0000b");
+    assert_eq!(
+        railfence::display_railfence_text("a\u{1b}[31mb"),
+        "aU+001B[31mb"
+    );
+    assert_eq!(railfence::display_railfence_text("a\u{7f}b"), "aU+007Fb");
+    assert!(!railfence::display_railfence_text("a\rb").contains('\r'));
+    assert!(!railfence::display_railfence_text("a\u{1b}b").contains('\u{1b}'));
+}
+
+#[test]
+fn decrypt_keeps_raw_control_characters() {
+    let encrypted = railfence::encrypt(CTRL_PLAIN, 3).unwrap();
+    let decrypted = railfence::decrypt(&encrypted, 3).unwrap();
+    assert_eq!(decrypted, CTRL_PLAIN);
+    assert!(decrypted.contains('\r'));
+    assert!(decrypted.contains('\u{1b}'));
 }
