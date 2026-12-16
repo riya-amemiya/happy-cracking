@@ -7,8 +7,8 @@ the common ports. `httpload`, in `src/httpload/mod.rs` and
 and reports throughput and latency. The crate depends on `httparse` for
 response heads, `hdrhistogram` without default features for latencies,
 `rustls` and `webpki-roots` for TLS, with the crypto of `hc-tls-provider`,
-`socket2` for socket options, `url` for URLs, `base64` for basic
-authentication, and `serde` and `serde_json` for the JSON summary. The
+`rustix` with its `net` feature on Linux and Android for `TCP_QUICKACK`,
+`url` for URLs, `hc-encoding` for the Base64 of basic authentication, and `serde` and `serde_json` for the JSON summary. The
 options and messages of both commands are in the user guide
 [Attack and recon](../readme/attack-and-recon.md).
 
@@ -200,7 +200,7 @@ Each worker keeps one connection, plain or TLS, and reuses it while the
 server keeps it open, so keep-alive runs open one connection per worker,
 which `completes_keepalive_requests` checks with at most 4 accepts for 40
 requests on 4 connections. `connect_plain` connects with `--timeout`, sets
-`TCP_NODELAY`, sets `TCP_QUICKACK` through `socket2` on Linux and Android,
+`TCP_NODELAY`, sets `TCP_QUICKACK` through `rustix::net::sockopt` on Linux and Android,
 and uses `--timeout` as the read and write timeout. An error drops the
 connection, and the next request opens a new one. After
 `MAX_CONSECUTIVE_ERRORS`, 32, failures in a row, the worker adds what is left

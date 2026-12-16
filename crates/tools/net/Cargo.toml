@@ -8,17 +8,19 @@ repository.workspace = true
 
 [dependencies]
 anyhow.workspace = true
-base64 = "0.23.1"
 clap.workspace = true
+hc-encoding.workspace = true
 hc-tls-provider.workspace = true
 hdrhistogram = { version = "7.6.0", default-features = false }
 httparse = "1.10.1"
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-socket2 = { version = "0.6.7", features = ["all"] }
 url = "2.5.9"
 webpki-roots = "1.0.12"
+
+[target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
+rustix = { workspace = true, features = ["net"] }
 
 [lints]
 workspace = true

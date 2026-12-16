@@ -6,7 +6,6 @@ use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{
     ClientConfig, ClientConnection, DigitallySignedStruct, Error as TlsError, SignatureScheme,
 };
-use socket2::SockRef;
 use std::collections::BTreeMap;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
@@ -496,10 +495,8 @@ fn connect_plain(addr: SocketAddr, timeout: Duration) -> std::result::Result<Tcp
 
 fn tune(stream: &TcpStream) {
     let _ = stream.set_nodelay(true);
-    let sock = SockRef::from(stream);
     #[cfg(any(target_os = "linux", target_os = "android"))]
-    let _ = sock.set_tcp_quickack(true);
-    let _ = sock;
+    let _ = rustix::net::sockopt::set_tcp_quickack(stream, true);
 }
 
 fn resolve(prep: &Prepared) -> Result<SocketAddr> {

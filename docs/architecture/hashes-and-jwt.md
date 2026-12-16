@@ -4,8 +4,9 @@
 `clap::Subcommand` enum and a `run` function, and `HashCryptoCommands` in
 `crates/app/happy-cracking/src/main.rs` turns them into the commands below.
 The same enum also holds `hashcrack` and `zipcrack`, which belong to
-`hc-crack`. The crate depends on no other crate of the workspace. It takes
-its digests from `md-5`, `sha1`, and `sha2`, base64url from `base64`, JSON
+`hc-crack`. The crate depends on `hc-encoding` of the workspace. It takes
+its digests from `md-5`, `sha1`, and `sha2`, base64url from
+`hc_encoding::base64::encode_url_safe` and `decode_url_safe`, JSON
 from `serde_json`, and parallel iteration from `rayon`. The options and the
 output of each command are in [Hash and crypto](../readme/hash-and-crypto.md).
 
@@ -33,7 +34,7 @@ flowchart LR
     hmac --> digests
     ext -- "compress256" --> block["sha2::block_api"]
     jwt --> digests
-    jwt --> b64["base64 URL_SAFE_NO_PAD"]
+    jwt --> b64["hc_encoding::base64 encode_url_safe, decode_url_safe"]
     jwt --> json["serde_json"]
     jwt --> par["rayon par_split"]
 ```

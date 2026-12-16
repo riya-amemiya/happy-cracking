@@ -215,6 +215,7 @@ happy-cracking/
 │       ├── crack/            # hc-crack: password cracking and wordlists
 │       │   ├── src/
 │       │   │   ├── hashcrack.rs      # Hash cracking (dictionary, rules, mask, hybrid, brute-force, lookup)
+│       │   │   ├── md4.rs            # MD4 digest for the md4 and ntlm algorithms of hashcrack
 │       │   │   ├── wordgen.rs        # Random, exhaustive, and mask string generation
 │       │   │   └── zipcrack.rs       # ZIP password cracking (ZipCrypto and WinZip AES)
 │       │   └── tests/

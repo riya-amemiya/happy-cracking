@@ -88,3 +88,61 @@ fn decode_rejects_nonzero_trailing_bits() {
 fn decode_rejects_invalid_utf8() {
     assert!(base64::decode("/w==").is_err());
 }
+
+#[test]
+fn encode_url_safe_empty() {
+    assert_eq!(base64::encode_url_safe(b""), "");
+}
+
+#[test]
+fn encode_url_safe_omits_padding() {
+    assert_eq!(base64::encode_url_safe(b"flag{x}"), "ZmxhZ3t4fQ");
+}
+
+#[test]
+fn encode_url_safe_uses_dash_and_underscore() {
+    assert_eq!(base64::encode_url_safe(&[0xfb, 0xff]), "-_8");
+}
+
+#[test]
+fn decode_url_safe_empty() {
+    assert_eq!(base64::decode_url_safe("").unwrap(), b"");
+}
+
+#[test]
+fn decode_url_safe_without_padding() {
+    assert_eq!(base64::decode_url_safe("ZmxhZ3t4fQ").unwrap(), b"flag{x}");
+}
+
+#[test]
+fn decode_url_safe_dash_and_underscore() {
+    assert_eq!(base64::decode_url_safe("-_8").unwrap(), [0xfb, 0xff]);
+}
+
+#[test]
+fn decode_url_safe_rejects_padding() {
+    assert!(base64::decode_url_safe("ZmxhZ3t4fQ==").is_err());
+}
+
+#[test]
+fn decode_url_safe_rejects_standard_alphabet() {
+    assert!(base64::decode_url_safe("+/8").is_err());
+}
+
+#[test]
+fn decode_url_safe_rejects_one_leftover_char() {
+    assert!(base64::decode_url_safe("ZmxhZ").is_err());
+}
+
+#[test]
+fn decode_url_safe_rejects_nonzero_trailing_bits() {
+    assert!(base64::decode_url_safe("ZmxhZ3t4fR").is_err());
+}
+
+#[test]
+fn url_safe_roundtrip_all_bytes() {
+    let bytes = (0..=255u8).collect::<Vec<_>>();
+    let encoded = base64::encode_url_safe(&bytes);
+    assert!(encoded.ends_with("_P3-_w"));
+    assert_eq!(base64::decode_url_safe(&encoded).unwrap(), bytes);
+}
