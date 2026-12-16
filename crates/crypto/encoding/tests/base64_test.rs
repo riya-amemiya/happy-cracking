@@ -58,3 +58,33 @@ fn roundtrip() {
 fn decode_invalid_base64() {
     assert!(base64::decode("!!!invalid!!!").is_err());
 }
+
+#[test]
+fn decode_trims_surrounding_whitespace() {
+    assert_eq!(base64::decode("  SGVsbG8=\n").unwrap(), "Hello");
+}
+
+#[test]
+fn decode_rejects_missing_padding() {
+    assert!(base64::decode("SGVsbG8").is_err());
+}
+
+#[test]
+fn decode_rejects_padding_before_last_quad() {
+    assert!(base64::decode("SG==bG8=").is_err());
+}
+
+#[test]
+fn decode_rejects_padding_inside_quad() {
+    assert!(base64::decode("SG=sbG8=").is_err());
+}
+
+#[test]
+fn decode_rejects_nonzero_trailing_bits() {
+    assert!(base64::decode("SGVsbG9=").is_err());
+}
+
+#[test]
+fn decode_rejects_invalid_utf8() {
+    assert!(base64::decode("/w==").is_err());
+}

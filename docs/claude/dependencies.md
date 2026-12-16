@@ -22,7 +22,6 @@
 | `sha1` | SHA1 hash generation |
 | `sha2` | SHA256/SHA512 hash generation |
 | `socket2` | Socket setup for `httpload` |
-| `umt_rust` | Base64 helpers behind the `base64` command |
 | `url` | URL parsing |
 | `urlencoding` | URL percent-encoding |
 | `zip` | ZIP archives for `zipcrack` |

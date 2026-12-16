@@ -49,7 +49,7 @@ Integration tests go in the `tests/` directory of the crate whose module they te
 - Keep functions pure and testable where possible
 - Prefer `&str` for input parameters, return owned `String` for results
 - Commands in `crates/app/happy-cracking/src/main.rs` are organized by category with comments
-- Base32, Base45, Base58, Base62, Base85, Base91, uuencode, and Quoted-Printable are implemented without external encoding crates
+- Base32, Base45, Base58, Base62, Base64, Base85, Base91, uuencode, and Quoted-Printable are implemented without external encoding crates
 - The `chain` module in `hc-solve` references the encoding modules via `hc_encoding::*`
 - Math and primes modules use `u128` for number representation, with Montgomery optimization for odd moduli
 - Security regression tests in the `tests/` directories of the crates (like `crates/crypto/math/tests/ec_dos.rs`) ensure robustness against DoS attacks
