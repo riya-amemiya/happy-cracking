@@ -19,7 +19,7 @@ flowchart TD
     parse["portscan parse FILE or -"] --> read["read up to 16 MiB"]
     scan["portscan scan TARGET"] --> validate["validate target and --args"]
     validate --> nmap["run nmap, capture stdout and stderr"]
-    nmap --> raw["print nmap output"]
+    nmap --> raw["print nmap output through display_nmap_output"]
     raw --> table
     read --> table["parse_nmap_output"]
     table --> map["BTreeMap keyed by port and protocol"]
@@ -66,7 +66,9 @@ list of the other open ports. The protocol, the state, and the service pass
 through `display_scan_text`, so a service name from a crafted file cannot
 reach the terminal as an escape sequence, and `parse_nmap_output` keeps the
 raw name, which `parse_nmap_output_keeps_raw_control_characters_in_service`
-checks.
+checks. The dump of `portscan scan` goes through `display_nmap_output`
+instead, so nmap's line layout stays, which
+`display_nmap_output_escapes_control_characters` pins.
 
 ### Running nmap
 
@@ -96,8 +98,12 @@ calling thread and its standard error on a second thread, each through
 `read_nmap_output_with_limit`, and the child is killed when either read
 fails. A failed exit status becomes the error
 `nmap exited with <status>: <stderr>`. `portscan scan` prints the output of
-nmap as it came, then `=== Common open ports ===` and the table of
-`print_ports`.
+nmap through `display_nmap_output`, which keeps newline and tab and writes a
+carriage return as `\r` and every other control character as `U+` and four
+hex digits, then `=== Common open ports ===` and the table of
+`print_ports`. `run_nmap` still returns the raw text, which
+`parse_nmap_output` reads, and a failed nmap status uses the same helper on
+the error output.
 
 ## httpload
 

@@ -339,6 +339,25 @@ fn display_scan_text_escapes_control_characters() {
 }
 
 #[test]
+fn display_nmap_output_escapes_control_characters() {
+    assert_eq!(
+        portscan::display_nmap_output("Nmap scan report for 127.0.0.1\n"),
+        "Nmap scan report for 127.0.0.1\n"
+    );
+    assert_eq!(portscan::display_nmap_output("a\nb"), "a\nb");
+    assert_eq!(portscan::display_nmap_output("a\tb"), "a\tb");
+    assert_eq!(portscan::display_nmap_output("a\rb"), "a\\rb");
+    assert_eq!(portscan::display_nmap_output("a\0b"), "aU+0000b");
+    assert_eq!(
+        portscan::display_nmap_output("banner\u{1b}[31m"),
+        "bannerU+001B[31m"
+    );
+    assert_eq!(portscan::display_nmap_output("a\u{7f}b"), "aU+007Fb");
+    assert!(!portscan::display_nmap_output("a\rb").contains('\r'));
+    assert!(!portscan::display_nmap_output("a\u{1b}b").contains('\u{1b}'));
+}
+
+#[test]
 fn parse_nmap_output_keeps_raw_control_characters_in_service() {
     let text = "Host: 127.0.0.1 ()  Ports: 12345/open/tcp//http\r\u{1b}[31m///\n";
     let ports = parse_nmap_output(text);
