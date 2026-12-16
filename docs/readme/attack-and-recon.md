@@ -77,7 +77,7 @@ An input larger than 16777216 bytes, 16 MiB, fails with `Input exceeds maximum s
 
 ### scan
 
-`portscan scan TARGET` runs the `nmap` found on `PATH` against a host name, an address, a range, or a CIDR block, prints the output of nmap as it is, and then prints `=== Common open ports ===` and the table of `parse`.
+`portscan scan TARGET` runs the `nmap` found on `PATH` against a host name, an address, a range, or a CIDR block, prints the output of nmap with newline and tab kept and other control characters written as `\r` or `U+` and four hex digits, and then prints `=== Common open ports ===` and the table of `parse`.
 
 - `-a`, `--args ARGS` passes extra options to nmap as one string, split at whitespace. Without it, nmap runs with `-sT --top-ports 100`, and with it, the given options replace those.
 - `--all` lists every open port in the table.
