@@ -13,7 +13,7 @@ enum Searcher {
     Byte3(u8, u8, u8),
     Table(Box<[bool; 256]>, bool),
     Memmem(Box<memmem::Finder<'static>>),
-    Multi(regex::bytes::Regex),
+    Multi(hc_re::Regex),
 }
 
 impl Searcher {
@@ -52,7 +52,7 @@ impl Searcher {
             }
         }
         pat.push(')');
-        regex::bytes::RegexBuilder::new(&pat)
+        hc_re::RegexBuilder::new(&pat)
             .unicode(false)
             .build()
             .ok()

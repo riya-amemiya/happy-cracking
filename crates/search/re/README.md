@@ -28,7 +28,7 @@ cargo bench -p hc-re
 ## Related crates
 
 - [`hc-ucd`](https://crates.io/crates/hc-ucd): Unicode character data and sets of code points, from which this crate builds its Unicode classes
-- [`hc-pcre`](https://crates.io/crates/hc-pcre): PCRE2 compatible engine
+- [`hc-pcre`](https://crates.io/crates/hc-pcre): PCRE2 compatible engine, which searches with this crate for the literals that a match starts with
 - [`hc-internal`](https://crates.io/crates/hc-internal): re-exports this crate as `hc_internal::re`
 
 ## License

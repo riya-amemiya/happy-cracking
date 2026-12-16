@@ -20,7 +20,7 @@ The crate root exports `Regex`, `Config`, `MatchOptions`, `CaptureLocations`, `E
 ## Related crates
 
 - [`hc-ucd`](https://crates.io/crates/hc-ucd): Unicode character data and sets of code points, which this crate re-exports as `ucd` and `charset`
-- [`hc-re`](https://crates.io/crates/hc-re): regex engine with the syntax of the `regex` crate
+- [`hc-re`](https://crates.io/crates/hc-re): regex engine with the syntax of the `regex` crate, with which this crate searches for the literals that a match starts with
 - [`hc-internal`](https://crates.io/crates/hc-internal): re-exports this crate as `hc_internal::pcre`
 
 ## License
