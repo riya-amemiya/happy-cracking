@@ -1,5 +1,4 @@
 use num_bigint::BigUint;
-use num_traits::One;
 
 use hc_math::rsa;
 
@@ -162,7 +161,7 @@ fn test_pollard_p1_full_ctf_scenario() {
     let c = rsa::big_modpow(&m, &e, &n).unwrap();
 
     let (fp, fq) = rsa::pollard_p1(&n, 1000).unwrap();
-    let phi = (&fp - BigUint::one()) * (&fq - BigUint::one());
+    let phi = (&fp - BigUint::ONE) * (&fq - BigUint::ONE);
     let d = rsa::big_modinv(&e, &phi).unwrap();
     let decrypted = rsa::big_modpow(&c, &d, &n).unwrap();
     assert_eq!(decrypted, m);
@@ -216,7 +215,7 @@ fn test_pollard_rho_full_ctf_scenario() {
     let c = rsa::big_modpow(&m, &e, &n).unwrap();
 
     let (fp, fq) = hc_math::primes::pollard_rho_biguint(&n).unwrap();
-    let phi = (&fp - BigUint::one()) * (&fq - BigUint::one());
+    let phi = (&fp - BigUint::ONE) * (&fq - BigUint::ONE);
     let d = rsa::big_modinv(&e, &phi).unwrap();
     let decrypted = rsa::big_modpow(&c, &d, &n).unwrap();
     assert_eq!(decrypted, m);

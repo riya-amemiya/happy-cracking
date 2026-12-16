@@ -1,5 +1,4 @@
 use num_bigint::BigUint;
-use num_traits::One;
 
 use hc_math::rsa;
 
@@ -23,7 +22,7 @@ fn auto_fermat_close_primes() {
     let n = &p * &q;
     let e = BigUint::from(65537u32);
     // Ensure e is coprime to phi
-    let phi = (&p - BigUint::one()) * (&q - BigUint::one());
+    let phi = (&p - BigUint::ONE) * (&q - BigUint::ONE);
     let d = rsa::big_modinv(&e, &phi).unwrap();
     let m = BigUint::from(42u32);
     let c = rsa::big_modpow(&m, &e, &n).unwrap();

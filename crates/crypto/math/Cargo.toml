@@ -11,8 +11,6 @@ anyhow.workspace = true
 clap.workspace = true
 hc-encoding.workspace = true
 num-bigint.workspace = true
-num-integer = "0.1.47"
-num-traits = "0.2.19"
 
 [lints]
 workspace = true

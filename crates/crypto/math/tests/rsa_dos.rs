@@ -1,10 +1,9 @@
 use hc_math::rsa;
 use num_bigint::BigUint;
-use num_traits::{One, Zero};
 
 #[test]
 fn test_common_modulus_zero_modulus_panic() {
-    let n = BigUint::zero();
+    let n = BigUint::ZERO;
     let e1 = BigUint::from(19u32);
     let e2 = BigUint::from(17u32);
     let c1 = BigUint::from(1u32);
@@ -19,7 +18,7 @@ fn test_hastad_zero_modulus_panic() {
     let c1 = BigUint::from(1u32);
     let c2 = BigUint::from(2u32);
     let c3 = BigUint::from(3u32);
-    let n1 = BigUint::zero(); // Panic here
+    let n1 = BigUint::ZERO; // Panic here
     let n2 = BigUint::from(5u32);
     let n3 = BigUint::from(7u32);
     let e = 3;
@@ -33,7 +32,7 @@ fn test_hastad_zero_modulus_panic() {
 
 #[test]
 fn test_pollard_p1_zero_modulus_no_panic() {
-    let n = BigUint::zero();
+    let n = BigUint::ZERO;
     let b = 100;
     let res = rsa::pollard_p1(&n, b);
     assert!(res.is_err());
@@ -41,21 +40,21 @@ fn test_pollard_p1_zero_modulus_no_panic() {
 
 #[test]
 fn test_pollard_rho_factor_zero_modulus_no_panic() {
-    let n = BigUint::zero();
+    let n = BigUint::ZERO;
     let res = hc_math::primes::pollard_rho_biguint(&n);
     assert!(res.is_err());
 }
 
 #[test]
 fn test_fermat_factor_zero_modulus_no_panic() {
-    let n = BigUint::zero();
+    let n = BigUint::ZERO;
     let res = rsa::fermat_factor(&n, 100);
     assert!(res.is_err());
 }
 
 #[test]
 fn test_wiener_attack_zero_modulus_no_panic() {
-    let n = BigUint::zero();
+    let n = BigUint::ZERO;
     let e = BigUint::from(17u32);
     let res = rsa::wiener_attack(&e, &n);
     assert!(res.is_err());
@@ -63,7 +62,7 @@ fn test_wiener_attack_zero_modulus_no_panic() {
 
 #[test]
 fn test_fermat_factor_one_modulus() {
-    let n = BigUint::one();
+    let n = BigUint::ONE;
     let res = rsa::fermat_factor(&n, 100);
     assert!(res.is_err());
 }

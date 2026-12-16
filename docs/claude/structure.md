@@ -143,6 +143,7 @@ happy-cracking/
 │   │   │   ├── src/
 │   │   │   │   ├── dh.rs             # Diffie-Hellman key exchange
 │   │   │   │   ├── ec.rs             # Elliptic curve operations
+│   │   │   │   ├── euclid.rs         # GCD and extended GCD of big integers
 │   │   │   │   ├── mathtools.rs      # Number theory (GCD, modinv, modpow, Montgomery)
 │   │   │   │   ├── numbersys.rs      # Number base conversion (2-36)
 │   │   │   │   ├── primes.rs         # Prime factorization and primality test

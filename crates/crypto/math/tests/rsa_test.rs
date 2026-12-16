@@ -1,5 +1,4 @@
 use num_bigint::BigUint;
-use num_traits::One;
 
 use hc_math::rsa;
 
@@ -9,7 +8,7 @@ fn test_compute_d_small() {
     let p = BigUint::from(61u32);
     let q = BigUint::from(53u32);
     let e = BigUint::from(17u32);
-    let phi = (&p - BigUint::one()) * (&q - BigUint::one()); // 3120
+    let phi = (&p - BigUint::ONE) * (&q - BigUint::ONE); // 3120
     let d = rsa::big_modinv(&e, &phi).unwrap();
     assert_eq!(d, BigUint::from(2753u32));
 }
@@ -34,7 +33,7 @@ fn test_encrypt_decrypt_roundtrip_larger() {
     let q = BigUint::from(263u32);
     let n = &p * &q; // 67591
     let e = BigUint::from(17u32);
-    let phi = (&p - BigUint::one()) * (&q - BigUint::one()); // 67072
+    let phi = (&p - BigUint::ONE) * (&q - BigUint::ONE); // 67072
     let d = rsa::big_modinv(&e, &phi).unwrap();
 
     let m = BigUint::from(12345u32);
@@ -122,7 +121,7 @@ fn test_wiener_attack() {
     let p = BigUint::from(503u32);
     let q = BigUint::from(509u32);
     let n = &p * &q; // 256027
-    let phi = (&p - BigUint::one()) * (&q - BigUint::one()); // 255016
+    let phi = (&p - BigUint::ONE) * (&q - BigUint::ONE); // 255016
     let d_expected = BigUint::from(7u32);
     let e = rsa::big_modinv(&d_expected, &phi).unwrap(); // 36431
 
@@ -200,7 +199,7 @@ fn test_full_rsa_ctf_scenario() {
     let q = BigUint::from(131u32);
     let n = &p * &q; // 16637
     let e = BigUint::from(65537u32);
-    let phi = (&p - BigUint::one()) * (&q - BigUint::one());
+    let phi = (&p - BigUint::ONE) * (&q - BigUint::ONE);
     let d = rsa::big_modinv(&e, &phi).unwrap();
 
     let m = BigUint::from(9999u32);
@@ -209,7 +208,7 @@ fn test_full_rsa_ctf_scenario() {
     let (fp, fq) = rsa::fermat_factor(&n, 1_000_000).unwrap();
     assert_eq!(&fp * &fq, n);
 
-    let recovered_phi = (&fp - BigUint::one()) * (&fq - BigUint::one());
+    let recovered_phi = (&fp - BigUint::ONE) * (&fq - BigUint::ONE);
     let recovered_d = rsa::big_modinv(&e, &recovered_phi).unwrap();
     assert_eq!(recovered_d, d);
 

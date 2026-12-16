@@ -1,7 +1,6 @@
 use anyhow::{Context, Result};
 use clap::Subcommand;
 use num_bigint::BigUint;
-use num_traits::{One, ToPrimitive, Zero};
 use std::collections::HashMap;
 
 #[derive(Subcommand)]
@@ -95,7 +94,7 @@ pub fn parse_dh_int(s: &str, name: &str) -> Result<BigUint> {
 }
 
 pub fn compute_pubkey(g: &BigUint, a: &BigUint, p: &BigUint) -> Result<BigUint> {
-    if p.is_zero() {
+    if *p == BigUint::ZERO {
         anyhow::bail!("Modulus p must be non-zero");
     }
     check_max_bits(g, "Generator g")?;
@@ -105,7 +104,7 @@ pub fn compute_pubkey(g: &BigUint, a: &BigUint, p: &BigUint) -> Result<BigUint> 
 }
 
 pub fn compute_shared_secret(public_key: &BigUint, a: &BigUint, p: &BigUint) -> Result<BigUint> {
-    if p.is_zero() {
+    if *p == BigUint::ZERO {
         anyhow::bail!("Modulus p must be non-zero");
     }
     check_max_bits(public_key, "Public key")?;
@@ -125,17 +124,17 @@ pub fn baby_step_giant_step(
     p: &BigUint,
     order: &BigUint,
 ) -> Result<BigUint> {
-    if p.is_zero() {
+    if *p == BigUint::ZERO {
         anyhow::bail!("Modulus p must be non-zero");
     }
-    if order.is_zero() {
+    if *order == BigUint::ZERO {
         anyhow::bail!("Order must be non-zero");
     }
     check_max_bits(g, "Generator g")?;
     check_max_bits(target, "Target")?;
     check_max_bits(p, "Modulus p")?;
 
-    let m = order.sqrt() + BigUint::one();
+    let m = order.sqrt() + BigUint::ONE;
 
     if m > BigUint::from(MAX_BSGS_ITERATIONS) {
         anyhow::bail!(
@@ -143,9 +142,9 @@ pub fn baby_step_giant_step(
         );
     }
 
-    let m_steps = m.to_usize().unwrap_or(0);
+    let m_steps = usize::try_from(&m).unwrap_or(0);
     let mut table: HashMap<BigUint, usize> = HashMap::with_capacity(m_steps);
-    let mut g_j = BigUint::one();
+    let mut g_j = BigUint::ONE;
     for j in 0..m_steps {
         table.insert(g_j.clone(), j);
         g_j = (&g_j * g) % p;
@@ -153,7 +152,7 @@ pub fn baby_step_giant_step(
 
     // Giant step factor: g^(-m) mod p
     // g^(-m) = (g^(-1))^m = (g^(order-1))^m mod p (since g^order = 1)
-    let g_inv = g.modpow(&(order - BigUint::one()), p);
+    let g_inv = g.modpow(&(order - BigUint::ONE), p);
     let g_neg_m = g_inv.modpow(&m, p);
 
     let mut gamma = target % p;

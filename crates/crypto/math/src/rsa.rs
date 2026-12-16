@@ -1,8 +1,8 @@
 use anyhow::{Context, Result};
 use clap::Subcommand;
 use num_bigint::{BigInt, BigUint, ToBigInt};
-use num_integer::Integer;
-use num_traits::{One, Zero};
+
+use crate::euclid::{extended_gcd, gcd};
 
 #[derive(Subcommand)]
 pub enum RsaAction {
@@ -271,10 +271,10 @@ pub fn auto_attack(
     pollard_b: u64,
     fermat_iters: u64,
 ) -> Result<RsaAutoResult> {
-    if n.is_zero() {
+    if *n == BigUint::ZERO {
         anyhow::bail!("Modulus must be non-zero");
     }
-    if e.is_zero() {
+    if *e == BigUint::ZERO {
         anyhow::bail!("Exponent e must be non-zero");
     }
     check_max_bits(n, "Modulus n")?;
@@ -404,31 +404,31 @@ pub fn parse_rsa_int(s: &str, name: &str) -> Result<BigUint> {
 // Rejects p == 0 or q == 0 because BigUint subtraction would panic on the
 // resulting negative intermediate.
 pub fn compute_d(p: &BigUint, q: &BigUint, e: &BigUint) -> Result<BigUint> {
-    if p.is_zero() || q.is_zero() {
+    if *p == BigUint::ZERO || *q == BigUint::ZERO {
         anyhow::bail!("RSA primes p and q must be non-zero");
     }
     check_max_bits(p, "Prime p")?;
     check_max_bits(q, "Prime q")?;
     check_max_bits(e, "Exponent e")?;
-    let phi = (p - BigUint::one()) * (q - BigUint::one());
+    let phi = (p - BigUint::ONE) * (q - BigUint::ONE);
     big_modinv(e, &phi)
 }
 
 pub fn big_modinv(a: &BigUint, m: &BigUint) -> Result<BigUint> {
-    if m.is_zero() {
+    if *m == BigUint::ZERO {
         anyhow::bail!("Modulus must be non-zero");
     }
-    if m.is_one() {
-        return Ok(BigUint::zero());
+    if *m == BigUint::ONE {
+        return Ok(BigUint::ZERO);
     }
 
     let a_int = a.to_bigint().unwrap();
     let m_int = m.to_bigint().unwrap();
 
     let (mut old_r, mut r) = (a_int.clone(), m_int.clone());
-    let (mut old_s, mut s) = (BigInt::one(), BigInt::zero());
+    let (mut old_s, mut s) = (BigInt::ONE, BigInt::ZERO);
 
-    while !r.is_zero() {
+    while r != BigInt::ZERO {
         let q = &old_r / &r;
         let tmp_r = r.clone();
         r = &old_r - &q * &r;
@@ -438,7 +438,7 @@ pub fn big_modinv(a: &BigUint, m: &BigUint) -> Result<BigUint> {
         old_s = tmp_s;
     }
 
-    if old_r != BigInt::one() {
+    if old_r != BigInt::ONE {
         anyhow::bail!("Modular inverse does not exist (gcd is {old_r})");
     }
 
@@ -447,7 +447,7 @@ pub fn big_modinv(a: &BigUint, m: &BigUint) -> Result<BigUint> {
 }
 
 pub fn big_modpow(base: &BigUint, exp: &BigUint, modulus: &BigUint) -> Result<BigUint> {
-    if modulus.is_zero() {
+    if *modulus == BigUint::ZERO {
         anyhow::bail!("Modulus must be non-zero");
     }
     check_max_bits(base, "Base")?;
@@ -459,7 +459,7 @@ pub fn big_modpow(base: &BigUint, exp: &BigUint, modulus: &BigUint) -> Result<Bi
 #[must_use]
 pub fn integer_nth_root(n: &BigUint, k: u32) -> BigUint {
     if k == 0 {
-        return BigUint::zero();
+        return BigUint::ZERO;
     }
     n.nth_root(k)
 }
@@ -475,11 +475,11 @@ pub fn fermat_factor(n: &BigUint, max_iter: u64) -> Result<(BigUint, BigUint)> {
     }
     check_max_bits(n, "Modulus n")?;
 
-    if n <= &BigUint::one() {
+    if n <= &BigUint::ONE {
         anyhow::bail!("Cannot factorize n <= 1");
     }
 
-    if n.is_even() {
+    if !n.bit(0) {
         let two = BigUint::from(2u32);
         let other = n / &two;
         return Ok((two, other));
@@ -487,13 +487,13 @@ pub fn fermat_factor(n: &BigUint, max_iter: u64) -> Result<(BigUint, BigUint)> {
 
     let mut a = n.sqrt();
     if &a * &a < *n {
-        a += BigUint::one();
+        a += BigUint::ONE;
     }
 
     for _ in 0..max_iter {
         let a_sq = &a * &a;
         if a_sq < *n {
-            a += BigUint::one();
+            a += BigUint::ONE;
             continue;
         }
         let b_sq = &a_sq - n;
@@ -501,18 +501,18 @@ pub fn fermat_factor(n: &BigUint, max_iter: u64) -> Result<(BigUint, BigUint)> {
         if &b * &b == b_sq {
             let p = &a + &b;
             let q = &a - &b;
-            if !q.is_one() && !p.is_one() {
+            if q != BigUint::ONE && p != BigUint::ONE {
                 return Ok((q, p));
             }
         }
-        a += BigUint::one();
+        a += BigUint::ONE;
     }
 
     anyhow::bail!("Fermat factorization failed after {max_iter} iterations")
 }
 
 pub fn wiener_attack(e: &BigUint, n: &BigUint) -> Result<BigUint> {
-    if n.is_zero() {
+    if *n == BigUint::ZERO {
         anyhow::bail!("Modulus must be non-zero");
     }
     check_max_bits(e, "Exponent e")?;
@@ -520,11 +520,11 @@ pub fn wiener_attack(e: &BigUint, n: &BigUint) -> Result<BigUint> {
 
     let convergents = continued_fraction_convergents(e, n);
 
-    let one = BigUint::one();
+    let one = BigUint::ONE;
     let three = BigUint::from(3u32);
 
     for (k, d) in convergents {
-        if k.is_zero() || d.is_zero() {
+        if k == BigUint::ZERO || d == BigUint::ZERO {
             continue;
         }
 
@@ -534,8 +534,8 @@ pub fn wiener_attack(e: &BigUint, n: &BigUint) -> Result<BigUint> {
             continue;
         }
         let ed_minus_1 = &ed - &one;
-        let (phi_candidate, rem) = ed_minus_1.div_rem(&k);
-        if !rem.is_zero() {
+        let (phi_candidate, rem) = (&ed_minus_1 / &k, &ed_minus_1 % &k);
+        if rem != BigUint::ZERO {
             continue;
         }
 
@@ -575,17 +575,17 @@ fn continued_fraction_convergents(a: &BigUint, b: &BigUint) -> Vec<(BigUint, Big
     let mut x = a.clone();
     let mut y = b.clone();
 
-    let mut p_prev = BigUint::one();
-    let mut p_curr = BigUint::zero();
-    let mut q_prev = BigUint::zero();
-    let mut q_curr = BigUint::one();
+    let mut p_prev = BigUint::ONE;
+    let mut p_curr = BigUint::ZERO;
+    let mut q_prev = BigUint::ZERO;
+    let mut q_curr = BigUint::ONE;
 
-    if y.is_zero() {
+    if y == BigUint::ZERO {
         return convergents;
     }
 
     loop {
-        let (quotient, remainder) = x.div_rem(&y);
+        let (quotient, remainder) = (&x / &y, &x % &y);
 
         // Update convergents: h_n = a_n * h_{n-1} + h_{n-2}
         let p_new = &quotient * &p_prev + &p_curr;
@@ -598,7 +598,7 @@ fn continued_fraction_convergents(a: &BigUint, b: &BigUint) -> Vec<(BigUint, Big
         q_curr = q_prev;
         q_prev = q_new;
 
-        if remainder.is_zero() {
+        if remainder == BigUint::ZERO {
             break;
         }
 
@@ -621,7 +621,7 @@ pub fn hastad_broadcast(ciphertexts: &[BigUint], moduli: &[BigUint], e: u32) -> 
     let cs = &ciphertexts[..e_usize];
     let ns = &moduli[..e_usize];
 
-    if ns.iter().any(num_traits::Zero::is_zero) {
+    if ns.contains(&BigUint::ZERO) {
         anyhow::bail!("All moduli must be non-zero");
     }
     for c in cs {
@@ -632,7 +632,7 @@ pub fn hastad_broadcast(ciphertexts: &[BigUint], moduli: &[BigUint], e: u32) -> 
     }
 
     let big_n: BigUint = ns.iter().product();
-    let mut x = BigUint::zero();
+    let mut x = BigUint::ZERO;
 
     for i in 0..e_usize {
         let ni_cap = &big_n / &ns[i];
@@ -658,7 +658,7 @@ pub fn common_modulus_attack(
     c1: &BigUint,
     c2: &BigUint,
 ) -> Result<BigUint> {
-    if n.is_zero() {
+    if *n == BigUint::ZERO {
         anyhow::bail!("Modulus must be non-zero");
     }
     check_max_bits(n, "Modulus n")?;
@@ -670,9 +670,9 @@ pub fn common_modulus_attack(
     let e1_int = e1.to_bigint().unwrap();
     let e2_int = e2.to_bigint().unwrap();
 
-    let (g, s, t) = extended_gcd_bigint(&e1_int, &e2_int);
+    let (g, s, t) = extended_gcd(&e1_int, &e2_int);
 
-    if g != BigInt::one() {
+    if g != BigInt::ONE {
         anyhow::bail!("Common modulus attack requires gcd(e1, e2) = 1, got {g}");
     }
 
@@ -681,14 +681,14 @@ pub fn common_modulus_attack(
     let second_cipher = c2.to_bigint().unwrap();
 
     // For negative exponents, use modular inverse of the ciphertext
-    let part1 = if s < BigInt::zero() {
+    let part1 = if s < BigInt::ZERO {
         let first_inverse = big_modinv_signed(&first_cipher, &n_int)?;
         mod_pow_bigint(&first_inverse, &(-&s), &n_int)?
     } else {
         mod_pow_bigint(&first_cipher, &s, &n_int)?
     };
 
-    let part2 = if t < BigInt::zero() {
+    let part2 = if t < BigInt::ZERO {
         let second_inverse = big_modinv_signed(&second_cipher, &n_int)?;
         mod_pow_bigint(&second_inverse, &(-&t), &n_int)?
     } else {
@@ -701,41 +701,16 @@ pub fn common_modulus_attack(
     Ok(m_int.to_biguint().unwrap())
 }
 
-// Returns (gcd, s, t) where a*s + b*t = gcd.
-fn extended_gcd_bigint(a: &BigInt, b: &BigInt) -> (BigInt, BigInt, BigInt) {
-    let mut old_r = a.clone();
-    let mut r = b.clone();
-    let mut old_s = BigInt::one();
-    let mut s = BigInt::zero();
-    let mut old_t = BigInt::zero();
-    let mut t = BigInt::one();
-
-    while !r.is_zero() {
-        let q = &old_r / &r;
-        let tmp_r = r.clone();
-        r = &old_r - &q * &r;
-        old_r = tmp_r;
-        let tmp_s = s.clone();
-        s = &old_s - &q * &s;
-        old_s = tmp_s;
-        let tmp_t = t.clone();
-        t = &old_t - &q * &t;
-        old_t = tmp_t;
-    }
-
-    (old_r, old_s, old_t)
-}
-
 fn big_modinv_signed(a: &BigInt, m: &BigInt) -> Result<BigInt> {
-    let (g, x, _) = extended_gcd_bigint(a, m);
-    if g != BigInt::one() && g != -BigInt::one() {
+    let (g, x, _) = extended_gcd(a, m);
+    if g != BigInt::ONE && g != -BigInt::ONE {
         anyhow::bail!("Modular inverse does not exist");
     }
     Ok(((x % m) + m) % m)
 }
 
 fn mod_pow_bigint(base: &BigInt, exp: &BigInt, modulus: &BigInt) -> Result<BigInt> {
-    if modulus.is_zero() {
+    if *modulus == BigInt::ZERO {
         anyhow::bail!("Modulus must be non-zero");
     }
     let base_uint = ((base % modulus) + modulus) % modulus;
@@ -756,11 +731,11 @@ pub fn pollard_p1(n: &BigUint, b: u64) -> Result<(BigUint, BigUint)> {
     }
     check_max_bits(n, "Modulus n")?;
 
-    if n <= &BigUint::one() {
+    if n <= &BigUint::ONE {
         anyhow::bail!("Cannot factorize n <= 1");
     }
 
-    if n.is_even() {
+    if !n.bit(0) {
         let two = BigUint::from(2u32);
         let other = n / &two;
         return Ok((two, other));
@@ -773,13 +748,13 @@ pub fn pollard_p1(n: &BigUint, b: u64) -> Result<(BigUint, BigUint)> {
         let k_big = BigUint::from(k);
         a = a.modpow(&k_big, n);
 
-        let a_minus_1 = if a > BigUint::one() {
-            &a - BigUint::one()
+        let a_minus_1 = if a > BigUint::ONE {
+            &a - BigUint::ONE
         } else {
             continue;
         };
-        let g = a_minus_1.gcd(n);
-        if g > BigUint::one() && &g < n {
+        let g = gcd(&a_minus_1, n);
+        if g > BigUint::ONE && &g < n {
             let q = n / &g;
             return Ok((g, q));
         }
@@ -788,10 +763,10 @@ pub fn pollard_p1(n: &BigUint, b: u64) -> Result<(BigUint, BigUint)> {
         }
     }
 
-    if a > BigUint::one() {
-        let a_minus_1 = &a - BigUint::one();
-        let g = a_minus_1.gcd(n);
-        if g > BigUint::one() && &g < n {
+    if a > BigUint::ONE {
+        let a_minus_1 = &a - BigUint::ONE;
+        let g = gcd(&a_minus_1, n);
+        if g > BigUint::ONE && &g < n {
             let q = n / &g;
             return Ok((g, q));
         }
@@ -802,7 +777,7 @@ pub fn pollard_p1(n: &BigUint, b: u64) -> Result<(BigUint, BigUint)> {
 
 #[must_use]
 pub fn bigint_to_ascii(n: &BigUint) -> String {
-    if n.is_zero() {
+    if *n == BigUint::ZERO {
         return String::new();
     }
     let bytes = n.to_bytes_be();

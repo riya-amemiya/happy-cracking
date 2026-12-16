@@ -1,6 +1,5 @@
 use hc_math::ec::{self, EcAction};
 use num_bigint::{BigInt, BigUint};
-use num_traits::ToPrimitive;
 use std::str::FromStr;
 
 #[test]
@@ -18,7 +17,7 @@ fn test_factor_large_composite_dos_protection() {
     let n = &p * &q;
 
     // Ensure n > u128::MAX to trigger BigUint path
-    assert!(n.to_u128().is_none(), "n should be larger than u128");
+    assert!(u128::try_from(&n).is_err(), "n should be larger than u128");
 
     // If it used trial division, it would take ~10^12 iterations (hours/days).
     let factors = hc_math::primes::factorize_biguint(n.clone());
