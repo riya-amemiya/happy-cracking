@@ -171,9 +171,9 @@ moves it to this crate.
 | BLAKE2s of 4096 bytes | blake2, 455 MB/s | 493 MB/s |
 
 Against the code that `hc-tls-provider` had before, the 26-bit Poly1305 and
-the one-block ChaCha20, the crate is 1.2 to 1.9 times faster for Poly1305
-and 1.1 to 2 times faster for ChaCha20, and its X25519 ladder about twice
-as fast.
+the one-block ChaCha20, the crate is 1.3 to 1.7 times faster for Poly1305
+and 1.1 to 2 times faster for ChaCha20 from 64 bytes to 64 KiB, its X25519
+ladder about twice as fast, and its X25519 public key about 5 times as fast.
 
 ## Tests
 
