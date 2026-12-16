@@ -6,6 +6,7 @@ pub use hc_fs::ignore;
 pub use hc_fs::nfc;
 pub use hc_gnu as gnu;
 pub use hc_grep as grep;
+pub use hc_noise as noise;
 pub use hc_pcre as pcre;
 pub use hc_re as re;
 

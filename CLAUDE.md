@@ -17,7 +17,7 @@ This file holds what every change needs. The files below are not loaded with it,
 - Read [`docs/claude/structure.md`](docs/claude/structure.md) before looking for, adding, moving, or removing a crate, a module, a test file, or a workflow.
 - Read [`docs/claude/commands.md`](docs/claude/commands.md) before building, testing, linting, or running the benchmark, `happy-cracking`, `hgrep`, or `hfind`.
 - Read [`docs/claude/adding-a-command.md`](docs/claude/adding-a-command.md) before adding a command or a module to `happy-cracking`.
-- Read [`docs/claude/invariants-crypto.md`](docs/claude/invariants-crypto.md) before changing `hc-encoding`, `hc-cipher`, `hc-digest`, `hc-hash`, `hc-math`, or `hc-symmetric`.
+- Read [`docs/claude/invariants-crypto.md`](docs/claude/invariants-crypto.md) before changing `hc-encoding`, `hc-cipher`, `hc-digest`, `hc-hash`, `hc-math`, `hc-noise`, or `hc-symmetric`.
 - Read [`docs/claude/invariants-tools.md`](docs/claude/invariants-tools.md) before changing `crates/app/happy-cracking`, `hc-analysis`, `hc-crack`, `hc-solve`, `hc-net`, or `hc-tls-provider`.
 - Read [`docs/claude/invariants-search.md`](docs/claude/invariants-search.md) before changing a crate under `crates/search/`, `hrg`, or `hfd`.
 - Read [`docs/claude/fuzzing.md`](docs/claude/fuzzing.md) before adding or changing a fuzz target or the ClusterFuzzLite setup.
@@ -53,7 +53,7 @@ Integration tests go in the `tests/` directory of the crate whose module they te
 - Keep functions pure and testable where possible
 - Prefer `&str` for input parameters, return owned `String` for results
 - Commands in `crates/app/happy-cracking/src/main.rs` are organized by category with comments
-- Base32, Base45, Base58, Base62, Base64, base64url, Base85, Base91, hexadecimal, uuencode, Quoted-Printable, and URL percent-encoding are implemented without external encoding crates, and MD4 and MD5 in `hc-digest` without an external hash crate
+- Base32, Base45, Base58, Base62, Base64, base64url, Base85, Base91, hexadecimal, uuencode, Quoted-Printable, and URL percent-encoding are implemented without external encoding crates, MD4 and MD5 in `hc-digest` without an external hash crate, and ChaCha20, Poly1305, BLAKE2s, X25519, and the Noise XX handshake in `hc-noise` without any dependency
 - The `chain` module in `hc-solve` references the encoding modules via `hc_encoding::*`
 - Math and primes modules use `u128` for number representation, with Montgomery optimization for odd moduli
 - Security regression tests in the `tests/` directories of the crates (like `crates/crypto/math/tests/ec_dos.rs`) ensure robustness against DoS attacks

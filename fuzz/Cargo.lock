@@ -105,12 +105,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
 
 [[package]]
-name = "byteorder"
-version = "1.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b"
-
-[[package]]
 name = "cc"
 version = "1.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -503,8 +497,6 @@ dependencies = [
  "clap",
  "hc-encoding",
  "hc-tls-provider",
- "hdrhistogram",
- "httparse",
  "rustix",
  "rustls",
  "serde",
@@ -512,6 +504,10 @@ dependencies = [
  "url",
  "webpki-roots",
 ]
+
+[[package]]
+name = "hc-noise"
+version = "1.7.0"
 
 [[package]]
 name = "hc-solve"
@@ -540,20 +536,11 @@ name = "hc-tls-provider"
 version = "1.7.0"
 dependencies = [
  "aes",
+ "hc-noise",
  "num-bigint",
  "rand",
  "rustls",
  "sha2",
-]
-
-[[package]]
-name = "hdrhistogram"
-version = "7.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f49d1053f4708f0af3cf9fc5bffc7e68a914a3c45becb231c80068c9c3f78bea"
-dependencies = [
- "byteorder",
- "num-traits",
 ]
 
 [[package]]
@@ -570,12 +557,6 @@ checksum = "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
 dependencies = [
  "digest",
 ]
-
-[[package]]
-name = "httparse"
-version = "1.10.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 
 [[package]]
 name = "hybrid-array"

@@ -1,10 +1,11 @@
 use std::fmt;
 
+use hc_noise::x25519;
 use rustls::crypto::{ActiveKeyExchange, GetRandomFailed, SharedSecret, SupportedKxGroup};
 use rustls::{Error, NamedGroup, PeerMisbehaved};
 
 use crate::nist::{self, Curve};
-use crate::{random, x25519};
+use crate::random;
 
 pub struct X25519Group;
 

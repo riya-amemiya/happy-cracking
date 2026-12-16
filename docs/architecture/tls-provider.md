@@ -6,9 +6,10 @@ deprecated, and `hc-net` is the only workspace crate that depends on it, for
 `httpload`. `provider()` in `src/lib.rs` returns a provider with 9 cipher
 suites, 3 key exchange groups, 14 signature verification algorithms, random
 bytes from the operating system, and a key provider that refuses every
-private key. The crate implements AES-GCM, ChaCha20, Poly1305, the field that
-X25519 and Ed25519 share, the P-256 and P-384 curves, DER parsing, and the
-ECDSA, Ed25519, and RSA checks itself. It takes the AES block function from
+private key. The crate implements AES-GCM, the P-256 and P-384 curves, DER
+parsing, and the ECDSA, Ed25519, and RSA checks itself. It takes
+ChaCha20-Poly1305, X25519, and the Edwards25519 points from `hc-noise` of the
+workspace, which [noise.md](noise.md) describes, the AES block function from
 `aes`, SHA-2 from `sha2`, big integers from `num-bigint`, and random bytes
 from `rand`.
 
@@ -26,17 +27,16 @@ flowchart TD
     tls13 --> hmac["hmac and hash"]
     tls12 --> hmac
     aead --> gcm["gcm::AesGcm"]
-    aead --> chacha["chacha20 and poly1305"]
+    aead --> chacha["hc_noise::aead"]
     gcm --> aescrate["aes"]
     hmac --> sha2["sha2"]
-    groups --> x25519["x25519"]
+    groups --> x25519["hc_noise::x25519"]
     groups --> nist["nist, P-256 and P-384"]
-    x25519 --> field["field25519"]
     sigs --> ecdsa["ecdsa"]
     sigs --> ed["ed25519"]
     sigs --> rsa["rsa"]
     ecdsa --> nist
-    ed --> field
+    ed --> edwards["hc_noise::edwards"]
     ecdsa --> der["der"]
     rsa --> der
     groups --> random["random::fill"]
@@ -125,9 +125,9 @@ returns `UnsupportedOperationError` for a key length other than 16 or 32.
 `ChaCha20Poly1305([u8; 32])`. `Aead::aes_gcm` accepts keys of 16 or 32 bytes
 and `Aead::chacha20_poly1305` keys of 32 bytes, and both return `None` for any
 other length. `seal` encrypts in place and returns the tag of `TAG_LEN`, 16
-bytes. `open` computes the tag over the ciphertext, compares it with
-`ct::eq`, and decrypts only when it matches, so a refused buffer still holds
-the ciphertext. `open_appended` splits the tag off the end of the buffer and
+bytes. `open` checks the tag before it decrypts, so a refused buffer still
+holds the ciphertext, and refuses a tag of any length other than `TAG_LEN`.
+`open_appended` splits the tag off the end of the buffer and
 returns `AeadError` when the buffer is shorter than `TAG_LEN`.
 
 `gcm::AesGcm` holds an `Aes128` or `Aes256` of the `aes` crate in a `Box`
@@ -141,16 +141,10 @@ multiplications, `block` takes six such products, three of the 64-bit halves
 and three of their bit-reversed forms, and folds the 256-bit result back with
 shifts.
 
-`chacha20::block` runs 10 double rounds over the 4 constant words, the key,
-the 32-bit counter, and the 96-bit nonce, and `xor_stream` XORs one block into
-each 64 bytes, counting up from the given counter. The ChaCha20-Poly1305 form
-of `Aead` takes the Poly1305 key from the first 32 bytes of block 0, encrypts
-from block 1, and feeds Poly1305 the padded additional data, the padded
-ciphertext, and a 16-byte block with both lengths as little-endian `u64`.
-`poly1305::Poly1305` keeps the accumulator in five 26-bit limbs, masked with
-`MASK`, `0x03ff_ffff`, and `finalize` picks the accumulator or the
-accumulator minus the modulus with a mask instead of a branch. `poly1305::mac`
-is the one-shot form, which ends a partial last block with a `1` byte.
+The ChaCha20-Poly1305 form of `Aead` seals with `seal_in_place` and opens
+with `open_in_place` of `hc_noise::aead`, which take the Poly1305 key from
+the first 32 bytes of block 0, encrypt from block 1, and compare the tag with
+a mask before they decrypt.
 
 ## Hashes and HMAC
 
@@ -173,17 +167,17 @@ the DER `DigestInfo` header that PKCS#1 v1.5 puts in front of the digest.
 
 | Static in `kx` | `NamedGroup` | Arithmetic | Secret | Key share |
 | --- | --- | --- | --- | --- |
-| `X25519` | `X25519` | `x25519` over `field25519::Fe` | 32 random bytes | 32 bytes |
+| `X25519` | `X25519` | `hc_noise::x25519` | 32 random bytes | 32 bytes |
 | `SECP256R1` | `secp256r1` | `nist::p256()`, a `Curve<4>` | 32 random bytes, nonzero and below the order | `0x04`, x, and y, 65 bytes |
 | `SECP384R1` | `secp384r1` | `nist::p384()`, a `Curve<6>` | 48 random bytes, nonzero and below the order | `0x04`, x, and y, 97 bytes |
 
-`x25519::x25519` clears the low 3 bits and bit 255 of the scalar and sets
-bit 254, clears the top bit of the u coordinate, and runs a Montgomery ladder
-of 255 steps in which `Fe::cswap` swaps through a mask instead of a branch.
-`field25519::Fe` holds an element in five 51-bit limbs. `shared_secret`
-returns `None` for an all-zero result, which the low-order points 0 and 1
-give, and `X25519Exchange::complete` turns that and a share of any length
-other than 32 into `PeerMisbehaved::InvalidKeyShare`.
+`X25519Group::start` computes the key share with
+`hc_noise::x25519::public_key`, which multiplies the fixed base with the
+table of `hc_noise::edwards`. `X25519Exchange::complete` runs the Montgomery
+ladder of `hc_noise::x25519::shared_secret`, which returns `None` for an
+all-zero result, the result of the low-order points 0 and 1, and turns that
+and a share of any length other than 32 into
+`PeerMisbehaved::InvalidKeyShare`.
 
 `nist::Field<N>` computes in Montgomery form on `N` limbs of 64 bits, and
 `p256()` and `p384()` build their `Curve` once in a `OnceLock` from the hex
@@ -246,9 +240,10 @@ decodes only when its y coordinate re-encodes to the same bytes, when x
 exists, and when x is not 0 with the sign bit set. `s` must be below the
 group order L, 2^252 + 27742317777372353535851937790883648493. k is SHA-512 of
 R, the key, and the message, reduced modulo L, and the check passes when the
-encoding of sB − kA equals R under `ct::eq`. `constants()` computes d, 2d, the
-square root of −1, the base point, and L once in a `OnceLock`. `scalar_mul`
-is a double-and-add loop over the bits of the scalar.
+encoding of sB − kA equals R under `ct::eq`. `order()` builds L once in a
+`OnceLock`. The points are those of `hc_noise::edwards`. `Point::decompress`
+decodes the key, `Point::mul_base` computes sB with the fixed-base table, and
+`Point::mul` computes kA with signed 4-bit windows.
 
 ### RSA
 
@@ -350,12 +345,13 @@ failure of `ClientConnection::new` counts as `ErrKind::Tls`, reported as
 | Crate | Version in `[workspace.dependencies]` | Used by | For |
 | --- | --- | --- | --- |
 | `aes` | `0.9.4` | `gcm` | the AES-128 and AES-256 block functions |
+| `hc-noise` | `=1.7.0`, the workspace crate | `aead`, `ed25519`, `kx` | ChaCha20-Poly1305, X25519, and the Edwards25519 points |
 | `num-bigint` | `0.5.1` | `ecdsa`, `ed25519`, `rsa` | `BigUint` arithmetic of the signature checks |
 | `rand` | `0.10.5` | `random` | `SysRng` |
 | `rustls` | `0.23.49`, default features off, `std` and `tls12` | every module that implements a rustls trait | the provider traits, `CipherSuite`, `SignatureScheme`, and `pki_types` |
 | `sha2` | `0.11.3` | `hash`, `hmac`, `digest` | SHA-256, SHA-384, and SHA-512 |
 
-The crate depends on no other workspace crate. `Cargo.lock` still lists
+`hc-noise` is the one workspace crate that the crate depends on. `Cargo.lock` still lists
 `ring` 0.17.14 as a dependency of `rustls-webpki` 0.103.17, so the crate
 replaces `ring` as the provider that rustls calls, not as a package of the
 lock file.
@@ -367,30 +363,28 @@ one file for each public module and `lib_test.rs` for `src/lib.rs`. The
 private `ct` and `random` modules have no test file, and `lib_test.rs`
 reaches `random` through `secure_random`. `tests/common/mod.rs` holds
 `unhex`, which turns a hex string into bytes and panics with `valid hex` on a
-bad digit pair. The 15 files with hex vectors declare `mod common;`, and
-`der_test.rs`, `field25519_test.rs`, `kx_test.rs`, and `lib_test.rs` do not.
+bad digit pair. The 12 files with hex vectors declare `mod common;`, and
+`der_test.rs`, `kx_test.rs`, and `lib_test.rs` do not. The tests of
+ChaCha20, Poly1305, X25519, and the field live in `crates/crypto/noise/tests`
+with the code they check.
 
 | File | Checks |
 | --- | --- |
 | `aead_test.rs` | the three AEADs against fixed vectors, refused key lengths, tampered ciphertext, tags, and additional data, a wrong nonce, input shorter than the tag, and the detached tag form |
-| `chacha20_test.rs` | the block and the encryption of RFC 8439, round trips, empty input, and a stream across blocks |
 | `der_test.rs` | short, long, and two-byte lengths, wrong tags, non-minimal, indefinite, oversized, and truncated lengths, the padding of positive integers, and bytes after a sequence |
 | `digest_test.rs` | SHA-256, SHA-384, and SHA-512 of `abc`, SHA-512 of empty input, joined parts, output lengths, and the shape of the `DigestInfo` prefixes |
 | `ecdsa_test.rs` | P-256 with SHA-256 and P-384 with SHA-384, a wrong hash or curve, zero components, components at the order, trailing data, a missing component, and an invalid key |
 | `ed25519_test.rs` | tests 1 and 2 of RFC 8032, a CTF message, wrong messages and lengths, a non-canonical `s`, `s` plus the order, an undecodable key, and a modified R |
-| `field25519_test.rs` | byte round trips, the reduction of p, the ignored top bit, arithmetic identities, inversion, the square root of −1, the sign bit, `ct_eq`, and `cswap` |
 | `gcm_test.rs` | key lengths, AES-128 and AES-256 known answers, round trips, and refused tags and additional data that leave the ciphertext as it was |
 | `hash_test.rs` | SHA-256 and SHA-384 of `abc` and of empty input, the metadata, and the finish, fork, and independence of contexts |
 | `hmac_test.rs` | RFC 4231 for the three HMACs, `sign_concat`, key reuse, and lengths |
 | `kx_test.rs` | group names, an agreement in each group, and refused shares of the wrong length, of low order, off the curve, in the wrong encoding, and from the other curve |
 | `lib_test.rs` | the suites and groups of `provider()`, `fips()` returning `false`, `secure_random`, the refused private key, and a `ClientConfig` built on the provider |
 | `nist_test.rs` | ECDH vectors on both curves, the generator times the order, invalid scalars, the identity without an encoding, addition against doubling, and invalid points |
-| `poly1305_test.rs` | the tag of RFC 8439, an empty message, a partial last block, incremental input, and zero padding |
 | `rsa_test.rs` | PKCS#1 v1.5 and PSS signatures, padding and hash mismatches, the length and range of the signature, and refused keys with small, even, or oversized exponents, an even or short modulus, or trailing data |
 | `tls12_test.rs` | AES-256-GCM and ChaCha20-Poly1305 known answers, round trips, tampered records, wrong sequence numbers, short and oversized records, lengths, key block shapes, signature schemes, and `extract_keys` |
 | `tls13_test.rs` | known answers, round trips, tampered records, wrong sequence numbers, short records, lengths, suite parameters, and `extract_keys` |
 | `verify_test.rs` | the signatures of the `CASES` table, modified messages and signatures, malformed keys, PKCS#1 v1.5 against PSS, the `_ABSENT_PARAMS` statics, RSA keys below 2048 bits, ECDSA scalars, a non-canonical Ed25519 `s`, algorithm ids, and the scheme list |
-| `x25519_test.rs` | public keys and shared secrets against vectors, the base point 9, the ignored top bit of u, and low-order points |
 
 `tls12_test.rs` and `tls13_test.rs` drive the suites through the
 `encrypter` and `decrypter` of rustls with the 12-byte IV `0` to `11` and

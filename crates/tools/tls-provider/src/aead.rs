@@ -1,5 +1,6 @@
+use hc_noise::aead;
+
 use crate::gcm::AesGcm;
-use crate::{chacha20, poly1305};
 
 pub const TAG_LEN: usize = 16;
 
@@ -9,20 +10,6 @@ pub struct AeadError;
 pub enum Aead {
     AesGcm(AesGcm),
     ChaCha20Poly1305([u8; 32]),
-}
-
-fn chacha_tag(key: &[u8; 32], nonce: &[u8; 12], aad: &[u8], ciphertext: &[u8]) -> [u8; 16] {
-    let block = chacha20::block(key, 0, nonce);
-    let mut poly_key = [0u8; 32];
-    poly_key.copy_from_slice(&block[..32]);
-    let mut poly = poly1305::Poly1305::new(&poly_key);
-    poly.update_padded(aad);
-    poly.update_padded(ciphertext);
-    let mut lengths = [0u8; 16];
-    lengths[..8].copy_from_slice(&(aad.len() as u64).to_le_bytes());
-    lengths[8..].copy_from_slice(&(ciphertext.len() as u64).to_le_bytes());
-    poly.update_padded(&lengths);
-    poly.finalize()
 }
 
 impl Aead {
@@ -40,10 +27,7 @@ impl Aead {
     pub fn seal(&self, nonce: &[u8; 12], aad: &[u8], in_out: &mut [u8]) -> [u8; TAG_LEN] {
         match self {
             Self::AesGcm(gcm) => gcm.seal(nonce, aad, in_out),
-            Self::ChaCha20Poly1305(key) => {
-                chacha20::xor_stream(key, 1, nonce, in_out);
-                chacha_tag(key, nonce, aad, in_out)
-            }
+            Self::ChaCha20Poly1305(key) => aead::seal_in_place(key, nonce, aad, in_out),
         }
     }
 
@@ -57,11 +41,12 @@ impl Aead {
         match self {
             Self::AesGcm(gcm) => gcm.open(nonce, aad, in_out, tag),
             Self::ChaCha20Poly1305(key) => {
-                if !crate::ct::eq(&chacha_tag(key, nonce, aad, in_out), tag) {
-                    return Err(AeadError);
+                let tag = <&[u8; TAG_LEN]>::try_from(tag).map_err(|_| AeadError)?;
+                if aead::open_in_place(key, nonce, aad, in_out, tag) {
+                    Ok(())
+                } else {
+                    Err(AeadError)
                 }
-                chacha20::xor_stream(key, 1, nonce, in_out);
-                Ok(())
             }
         }
     }

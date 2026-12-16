@@ -547,6 +547,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "hc-noise"
+version = "1.7.0"
+
+[[package]]
 name = "hc-pcre"
 version = "1.7.0"
 dependencies = [
