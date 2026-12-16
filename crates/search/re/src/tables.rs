@@ -1,6 +1,6 @@
 //! Unicode 17.0.0 tables of the `\p{...}` properties that this crate does not
-//! read from hc-pcre: `Age`, `Grapheme_Cluster_Break`, `Sentence_Break`,
-//! `Word_Break`, and ten binary properties. hc-pcre has none of them except
+//! read from hc-ucd: `Age`, `Grapheme_Cluster_Break`, `Sentence_Break`,
+//! `Word_Break`, and ten binary properties. hc-ucd has none of them except
 //! `Bidi_Mirrored`, which it defines as PCRE2 does, by the code points that
 //! have a mirrored glyph. The table here follows the Unicode property.
 //!
