@@ -8,7 +8,10 @@ points from them. The crate has no dependencies. `hc-re` reads it from
 `crates/search/re/src/unicode.rs`, as [regex-engine.md](regex-engine.md)
 describes, and `hc-pcre` from its parser, compiler, start analysis, and VM,
 as [pcre.md](pcre.md) describes, and re-exports it as `hc_pcre::ucd` and
-`hc_pcre::charset`.
+`hc_pcre::charset`. The crate also holds the full canonical decomposition
+and the primary composition of code points, which neither engine reads.
+`hc-internal` re-exports the crate as `hc_internal::ucd`, through which the
+font shaping of Dartel reads them together with the grapheme breaks.
 
 ```mermaid
 classDiagram
@@ -23,6 +26,9 @@ classDiagram
         CASE_FOLD_MAP
         CASE_FOLD_SETS
         PROPERTY_NAMES
+        DECOMPOSITION
+        DECOMPOSITION_PARTS
+        COMPOSITION
     }
     class lookups {
         general_category(c) u8
@@ -33,6 +39,8 @@ classDiagram
         case_map_range(lo, hi) list
         lookup_property_name(name)
         property_ranges(kind, value) list
+        decompose(c) Decomposition
+        compose(a, b) u32
     }
     class CharSet {
         ranges
@@ -79,6 +87,9 @@ binary search and no allocation.
 | `CASE_FOLD_MAP`          | `(u32, u16)`                  | 2994  | `case_set`, `case_map_range`                    |
 | `CASE_FOLD_SETS`         | `&[u32]`, one set of cases    | 1482  | `case_set`, `case_set_by_id`                    |
 | `PROPERTY_NAMES`         | `(&str, PropKind, u16)`       | 518   | `lookup_property_name`                          |
+| `DECOMPOSITION`          | `(u32, u16, u8)`              | 2081  | `decompose`                                     |
+| `DECOMPOSITION_PARTS`    | `u32`, one code point         | 3450  | The `u16` and the `u8` of a `DECOMPOSITION` row give the start and the length of its parts |
+| `COMPOSITION`            | `(u32, u32, u32)`             | 961   | `compose`                                       |
 
 `SCRIPT_EXTENSIONS` lists only the code points that have an extension list,
 and `script_extensions` returns an empty list for the others. List 0 of
@@ -168,6 +179,38 @@ between that left value and the right value `r`. `Vm::ext_uni` of
 Extended_Pictographic and pairs of regional indicators apart from it.
 `hc-re` does not read this table: its `\p{gcb=...}` comes from the
 `Grapheme_Cluster_Break` table in `crates/search/re/src/tables.rs`.
+
+`GB_CR`, `GB_LF`, and `GB_CONTROL` name the values 0 to 2, which the
+cluster parser of the font shaping in Dartel tests with the other `GB_*`
+values.
+
+## Canonical decomposition and composition
+
+`decompose` returns the full canonical decomposition of a code point, the
+mapping of `UnicodeData.txt` applied again to each part until no part has
+one, or `None` for a code point without a mapping. Its `Decomposition` holds
+up to four code points, the longest full decomposition in Unicode 17.0.0,
+and `as_slice` returns them. A Hangul syllable, from `0xAC00` to `0xD7A3`,
+is split into its two or three jamo by arithmetic, and every other code
+point is looked up in `DECOMPOSITION`, which lists each code point with a
+mapping once, sorted by code point, and points into `DECOMPOSITION_PARTS`.
+A singleton such as `U+2126` decomposes to one code point, so a
+decomposition of length 1 does not mean that the code point maps to itself.
+
+`compose` returns the primary composite of two code points, or `None`. A
+leading jamo and a vowel jamo compose to an LV syllable, and an LV syllable
+and a trailing jamo from `0x11A8` to `0x11C2` to an LVT syllable, by
+arithmetic. Every other pair is looked up in `COMPOSITION`, sorted by the
+first and then the second code point, which holds the two-part canonical
+mappings of the code points outside `Full_Composition_Exclusion`. A
+singleton, a code point whose decomposition starts with a non-starter, and
+a script-specific exclusion such as `U+0958` therefore compose from no pair.
+
+Neither function reorders marks by their canonical combining class, so a
+caller that builds NFD or NFC applies the decompositions and the pairs in
+the order it needs. The tests in `crates/search/ucd/src/tests.rs` check that
+every row of `COMPOSITION` decomposes back to its pair, and that both tables
+stay sorted.
 
 ## Calls from the engines
 

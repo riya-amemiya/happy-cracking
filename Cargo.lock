@@ -509,6 +509,7 @@ dependencies = [
  "hc-noise",
  "hc-pcre",
  "hc-re",
+ "hc-ucd",
  "hc-walker",
 ]
 

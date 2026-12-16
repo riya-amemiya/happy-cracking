@@ -21,6 +21,7 @@ The crate is imported as `hc_internal`. It is released together with `hrg`, `hfd
 | `noise`     | ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points, and the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake with stateless transport messages |
 | `pcre`      | Built-in PCRE2 compatible regex engine                                                     |
 | `re`        | Built-in regex engine with the syntax and leftmost-first matches of the `regex` crate (lazy DFA, PikeVM, literal prefilters), and pattern sets that report every pattern matching a haystack in one scan |
+| `ucd`       | Unicode 17.0.0 character data: general categories, scripts, grapheme breaks, case folding, and the canonical decomposition and composition of code points (`decompose`, `compose`) |
 | `encoding`  | Text encoding decoding for searched files (`Encoding`, `DecodeReader`)                     |
 | `gitconfig` | Git config file reading (`RepoOpts`, `read_config_file_with_limit`)                        |
 | `ignore`    | Ignore-file loading and glob-to-regex conversion                                           |

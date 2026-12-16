@@ -25,8 +25,9 @@
   hold Unicode 17.0.0 data, so a Unicode update changes both.
   `age_names_the_code_points_that_unicode_17_added` pins the 4803 code points
   of `age=17.0`.
-- The range tables of `hc-ucd` and its `PROPERTY_NAMES` stay sorted, because
-  they are searched with a binary search.
+- The range tables of `hc-ucd`, its `PROPERTY_NAMES`, `DECOMPOSITION` by
+  code point, and `COMPOSITION` by pair stay sorted, because they are
+  searched with a binary search.
 - `hc-pcre` refuses a program of more than `MAX_INSTS`, 4,000,000,
   instructions with error 20, and a nesting of parentheses deeper than
   `PARENS_NEST_LIMIT`, 250, with error 19. Its VM backtracks on an explicit
