@@ -3,7 +3,11 @@ const M42: u64 = (1 << 42) - 1;
 const M26: u32 = (1 << 26) - 1;
 const LANES: usize = 16;
 const GROUP: usize = 16 * LANES;
-const WIDE: usize = 4 * GROUP;
+const WIDE: usize = if cfg!(target_arch = "aarch64") {
+    16 * GROUP
+} else {
+    4 * GROUP
+};
 
 type Wide = [u64; 3];
 type Narrow = [u32; 5];
@@ -194,7 +198,9 @@ impl Poly1305 {
     }
 
     fn absorb(&mut self, data: &[u8]) -> Option<[u8; 16]> {
-        let data = if cfg!(target_feature = "avx2") && data.len() >= WIDE {
+        let data = if (cfg!(target_feature = "avx2") || cfg!(target_arch = "aarch64"))
+            && data.len() >= WIDE
+        {
             self.wide(data)
         } else {
             data
