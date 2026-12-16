@@ -60,7 +60,10 @@ fn test_decode_lowercase_hex() {
 
 #[test]
 fn test_decode_utf8_bytes() {
-    assert_eq!(url::decode("%C3%A9%F0%9F%98%80").unwrap(), "\u{e9}\u{1f600}");
+    assert_eq!(
+        url::decode("%C3%A9%F0%9F%98%80").unwrap(),
+        "\u{e9}\u{1f600}"
+    );
 }
 
 #[test]

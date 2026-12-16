@@ -47,7 +47,10 @@ fn test_compute_hash_md4_matches_rfc1320_vectors() {
         ("a", "bde52cb31de33e46245e05fbdbd6fb24"),
         ("abc", "a448017aaf21d8525fc10ae87aa6729d"),
         ("message digest", "d9130a8164549fe818874806e1c7014b"),
-        ("abcdefghijklmnopqrstuvwxyz", "d79e1c308aa5bbcdeea8ed63df412da9"),
+        (
+            "abcdefghijklmnopqrstuvwxyz",
+            "d79e1c308aa5bbcdeea8ed63df412da9",
+        ),
         (
             "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
             "043f8582f241db351ce627e153e7f0e4",
@@ -65,7 +68,11 @@ fn test_compute_hash_md4_matches_rfc1320_vectors() {
 #[test]
 fn test_compute_hash_ntlm_is_md4_of_utf16le() {
     for length in [0, 1, 27, 28, 31, 32, 33, 64, 100] {
-        let word = "flag{".repeat(length).chars().take(length).collect::<String>();
+        let word = "flag{"
+            .repeat(length)
+            .chars()
+            .take(length)
+            .collect::<String>();
         let utf16le = word.chars().flat_map(|c| [c, '\u{0}']).collect::<String>();
         assert_eq!(
             compute_hash(HashAlgo::Ntlm, &word),
