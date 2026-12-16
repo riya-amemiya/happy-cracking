@@ -24,7 +24,6 @@ pub enum Positionals {
     Pattern,
 }
 
-#[must_use]
 pub fn main() -> ExitCode {
     let (arguments, name) = args::argv();
     let positionals = args::positionals(&name);
