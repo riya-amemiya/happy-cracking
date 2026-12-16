@@ -5,6 +5,8 @@
 
 pub mod charset;
 mod tables;
+#[cfg(test)]
+mod tests;
 
 use tables as t;
 pub use tables::{
@@ -45,7 +47,9 @@ pub const PC: u8 = 16;
 pub const ZL: u8 = 27;
 pub const ZP: u8 = 28;
 
+pub const GB_CR: u8 = 0;
 pub const GB_LF: u8 = 1;
+pub const GB_CONTROL: u8 = 2;
 pub const GB_EXTEND: u8 = 3;
 pub const GB_PREPEND: u8 = 4;
 pub const GB_SPACING_MARK: u8 = 5;
@@ -142,6 +146,77 @@ pub fn script_extensions(c: u32) -> &'static [u8] {
 #[must_use]
 pub fn grapheme_break(c: u32) -> u8 {
     lookup(t::GRAPHEME_BREAK, c).unwrap_or(GB_OTHER)
+}
+
+const S_BASE: u32 = 0xac00;
+const L_BASE: u32 = 0x1100;
+const V_BASE: u32 = 0x1161;
+const T_BASE: u32 = 0x11a7;
+const L_COUNT: u32 = 19;
+const V_COUNT: u32 = 21;
+const T_COUNT: u32 = 28;
+const N_COUNT: u32 = V_COUNT * T_COUNT;
+const S_COUNT: u32 = L_COUNT * N_COUNT;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub struct Decomposition {
+    parts: [u32; 4],
+    len: u8,
+}
+
+impl Decomposition {
+    #[must_use]
+    pub fn as_slice(&self) -> &[u32] {
+        &self.parts[..usize::from(self.len)]
+    }
+}
+
+#[must_use]
+pub fn decompose(c: u32) -> Option<Decomposition> {
+    let s = c.wrapping_sub(S_BASE);
+    if s < S_COUNT {
+        let t = s % T_COUNT;
+        let parts = [
+            L_BASE + s / N_COUNT,
+            V_BASE + s % N_COUNT / T_COUNT,
+            T_BASE + t,
+            0,
+        ];
+        let len = if t == 0 { 2 } else { 3 };
+        return Some(Decomposition { parts, len });
+    }
+    let map = t::DECOMPOSITION;
+    let idx = map.partition_point(|e| e.0 < c);
+    match map.get(idx) {
+        Some(&(k, start, len)) if k == c => {
+            let start = usize::from(start);
+            let mut parts = [0; 4];
+            parts[..usize::from(len)]
+                .copy_from_slice(&t::DECOMPOSITION_PARTS[start..start + usize::from(len)]);
+            Some(Decomposition { parts, len })
+        }
+        _ => None,
+    }
+}
+
+#[must_use]
+pub fn compose(a: u32, b: u32) -> Option<u32> {
+    let l = a.wrapping_sub(L_BASE);
+    let v = b.wrapping_sub(V_BASE);
+    if l < L_COUNT && v < V_COUNT {
+        return Some(S_BASE + (l * V_COUNT + v) * T_COUNT);
+    }
+    let s = a.wrapping_sub(S_BASE);
+    let t = b.wrapping_sub(T_BASE);
+    if s < S_COUNT && s.is_multiple_of(T_COUNT) && (1..T_COUNT).contains(&t) {
+        return Some(a + t);
+    }
+    let map = t::COMPOSITION;
+    let idx = map.partition_point(|e| (e.0, e.1) < (a, b));
+    match map.get(idx) {
+        Some(&(x, y, c)) if x == a && y == b => Some(c),
+        _ => None,
+    }
 }
 
 #[must_use]
