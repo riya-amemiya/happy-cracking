@@ -1,10 +1,11 @@
 use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_digest::{Digest, Sha256, Sha384, Sha512};
 use hc_encoding::base64::{decode_url_safe, encode_url_safe};
 use rayon::prelude::*;
-use sha2::{Digest, Sha256, Sha384, Sha512};
 use std::fmt::Write as _;
 use std::io::Read;
+use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 
 #[derive(Subcommand)]
@@ -277,9 +278,7 @@ pub fn verify_hs(token: &str, secret: &[u8]) -> Result<bool> {
 
 fn hmac_digest<D: Digest>(key: &[u8], message: &[u8], block_size: usize) -> Vec<u8> {
     let actual_key = if key.len() > block_size {
-        let mut hasher = D::new();
-        hasher.update(key);
-        hasher.finalize().to_vec()
+        D::digest(key).as_ref().to_vec()
     } else {
         key.to_vec()
     };
@@ -293,8 +292,8 @@ fn hmac_digest<D: Digest>(key: &[u8], message: &[u8], block_size: usize) -> Vec<
     let inner_hash = inner.finalize();
     let mut outer = D::new();
     outer.update(&opad);
-    outer.update(&inner_hash);
-    outer.finalize().to_vec()
+    outer.update(inner_hash.as_ref());
+    outer.finalize().as_ref().to_vec()
 }
 
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
@@ -324,22 +323,104 @@ pub fn read_jwt_bytes_with_limit(path: &Path, max_bytes: usize) -> Result<Vec<u8
     Ok(buf)
 }
 
-fn crack_one_secret(alg: &str, msg: &[u8], expected: &[u8], secret: &[u8]) -> Option<String> {
-    let secret = secret.strip_suffix(b"\r").unwrap_or(secret);
-    if secret.is_empty() {
-        return None;
+const WORDLIST_CHUNK: usize = 64 * 1024;
+const SECRET_CHUNK: usize = 1024;
+
+struct HmacCheck<'a, D> {
+    expected: &'a [u8],
+    inner: Vec<u8>,
+    outer: Vec<u8>,
+    digest: PhantomData<D>,
+}
+
+impl<'a, D: Digest> HmacCheck<'a, D> {
+    fn new(msg: &[u8], expected: &'a [u8]) -> Self {
+        Self {
+            expected,
+            inner: std::iter::repeat_n(0, D::BLOCK_SIZE)
+                .chain(msg.iter().copied())
+                .collect(),
+            outer: vec![0; D::BLOCK_SIZE + D::OUTPUT_SIZE],
+            digest: PhantomData,
+        }
     }
-    let mac = hs_mac(alg, secret, msg).ok()?;
-    constant_time_eq(expected, &mac).then(|| String::from_utf8_lossy(secret).into_owned())
+
+    fn matches(&mut self, secret: &[u8]) -> bool {
+        let pads = (
+            &mut self.inner[..D::BLOCK_SIZE],
+            &mut self.outer[..D::BLOCK_SIZE],
+        );
+        if secret.len() > D::BLOCK_SIZE {
+            fill_pads(pads, D::digest(secret).as_ref());
+        } else {
+            fill_pads(pads, secret);
+        }
+        let inner = D::digest(&self.inner);
+        self.outer[D::BLOCK_SIZE..].copy_from_slice(inner.as_ref());
+        constant_time_eq(self.expected, D::digest(&self.outer).as_ref())
+    }
+}
+
+fn fill_pads((inner, outer): (&mut [u8], &mut [u8]), key: &[u8]) {
+    for (index, (inner, outer)) in inner.iter_mut().zip(outer).enumerate() {
+        let byte = key.get(index).copied().unwrap_or(0);
+        *inner = byte ^ 0x36;
+        *outer = byte ^ 0x5c;
+    }
+}
+
+fn crack_secrets<'a>(
+    alg: &str,
+    msg: &[u8],
+    expected: &[u8],
+    secrets: impl Iterator<Item = &'a [u8]>,
+) -> Option<String> {
+    match alg {
+        "HS256" => crack_with::<Sha256>(msg, expected, secrets),
+        "HS384" => crack_with::<Sha384>(msg, expected, secrets),
+        "HS512" => crack_with::<Sha512>(msg, expected, secrets),
+        _ => None,
+    }
+}
+
+fn crack_with<'a, D: Digest>(
+    msg: &[u8],
+    expected: &[u8],
+    secrets: impl Iterator<Item = &'a [u8]>,
+) -> Option<String> {
+    let mut check = HmacCheck::<D>::new(msg, expected);
+    secrets
+        .map(|line| line.strip_suffix(b"\r").unwrap_or(line))
+        .find(|secret| !secret.is_empty() && check.matches(secret))
+        .map(|secret| String::from_utf8_lossy(secret).into_owned())
+}
+
+fn line_start(bytes: &[u8], at: usize) -> usize {
+    match at.checked_sub(1) {
+        Some(before) if before < bytes.len() => bytes[before..]
+            .iter()
+            .position(|&b| b == b'\n')
+            .map_or(bytes.len(), |offset| at + offset),
+        _ => at.min(bytes.len()),
+    }
 }
 
 pub fn crack_hmac_secret(token: &str, wordlist: &Path) -> Result<Option<String>> {
     let (alg, msg, expected) = prepare_hs_crack(token)?;
 
     let bytes = read_jwt_bytes_with_limit(wordlist, MAX_JWT_WORDLIST_BYTES)?;
-    Ok(bytes
-        .par_split(|&b| b == b'\n')
-        .find_map_any(|line| crack_one_secret(&alg, msg.as_bytes(), &expected, line)))
+    Ok((0..bytes.len().div_ceil(WORDLIST_CHUNK))
+        .into_par_iter()
+        .find_map_any(|index| {
+            let start = line_start(&bytes, index * WORDLIST_CHUNK);
+            let end = line_start(&bytes, (index + 1) * WORDLIST_CHUNK);
+            crack_secrets(
+                &alg,
+                msg.as_bytes(),
+                &expected,
+                bytes[start..end].split(|&b| b == b'\n'),
+            )
+        }))
 }
 
 /// Forge alg=none token (header with none + given payload + empty signature).
@@ -383,7 +464,12 @@ pub fn forge_alg_confusion(token: &str, key: &[u8], alg: &str) -> Result<String>
 /// Crack against an in-memory list of secrets (for tests).
 pub fn crack_hmac_secret_list(token: &str, secrets: &[&str]) -> Result<Option<String>> {
     let (alg, msg, expected) = prepare_hs_crack(token)?;
-    Ok(secrets
-        .par_iter()
-        .find_map_any(|s| crack_one_secret(&alg, msg.as_bytes(), &expected, s.as_bytes())))
+    Ok(secrets.par_chunks(SECRET_CHUNK).find_map_any(|chunk| {
+        crack_secrets(
+            &alg,
+            msg.as_bytes(),
+            &expected,
+            chunk.iter().map(|secret| secret.as_bytes()),
+        )
+    }))
 }

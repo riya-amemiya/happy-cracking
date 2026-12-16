@@ -876,3 +876,193 @@ fn run_rule_rejects_oversized_rules_file_before_wordlist() {
         "oversized rules file must be rejected before the wordlist is opened"
     );
 }
+
+fn numbered_words(count: usize) -> Vec<String> {
+    (0..count).map(|n| format!("word{n}")).collect()
+}
+
+#[test]
+fn find_in_candidates_finds_the_last_word_of_a_full_batch() {
+    let target = compute_hash(HashAlgo::Md5, "word7");
+    let found = find_in_candidates(
+        &target,
+        HashAlgo::Md5,
+        None,
+        SaltPosition::Suffix,
+        &numbered_words(8),
+    );
+    assert_eq!(found.as_deref(), Some("word7"));
+}
+
+#[test]
+fn find_in_candidates_finds_a_word_in_a_partial_last_batch() {
+    let target = compute_hash(HashAlgo::Md4, "word10");
+    let found = find_in_candidates(
+        &target,
+        HashAlgo::Md4,
+        None,
+        SaltPosition::Suffix,
+        &numbered_words(11),
+    );
+    assert_eq!(found.as_deref(), Some("word10"));
+}
+
+#[test]
+fn find_in_candidates_finds_a_word_after_the_first_chunk() {
+    let target = compute_hash(HashAlgo::Sha1, "word1030");
+    let found = find_in_candidates(
+        &target,
+        HashAlgo::Sha1,
+        None,
+        SaltPosition::Suffix,
+        &numbered_words(1500),
+    );
+    assert_eq!(found.as_deref(), Some("word1030"));
+}
+
+#[test]
+fn find_in_candidates_finds_a_short_word_beside_a_word_of_two_blocks() {
+    let mut words = numbered_words(7);
+    words.insert(3, "x".repeat(100));
+    let target = compute_hash(HashAlgo::Md5, "word5");
+    let found = find_in_candidates(&target, HashAlgo::Md5, None, SaltPosition::Suffix, &words);
+    assert_eq!(found.as_deref(), Some("word5"));
+}
+
+#[test]
+fn find_in_candidates_finds_a_word_of_two_blocks_beside_short_words() {
+    let mut words = numbered_words(7);
+    words.insert(3, "x".repeat(100));
+    let target = compute_hash(HashAlgo::Md4, &"x".repeat(100));
+    let found = find_in_candidates(&target, HashAlgo::Md4, None, SaltPosition::Suffix, &words);
+    assert_eq!(found, Some("x".repeat(100)));
+}
+
+#[test]
+fn find_in_candidates_finds_ntlm_of_a_non_ascii_word_in_a_partial_batch() {
+    let word = "p\u{e4}ss\u{1f600}";
+    let mut words = numbered_words(4);
+    words.push(word.to_string());
+    let target = compute_hash(HashAlgo::Ntlm, word);
+    let found = find_in_candidates(&target, HashAlgo::Ntlm, None, SaltPosition::Suffix, &words);
+    assert_eq!(found.as_deref(), Some(word));
+}
+
+#[test]
+fn find_in_candidates_finds_a_suffix_salted_word_in_the_last_lane() {
+    let target = compute_hash(HashAlgo::Md5, "word7pepper");
+    let found = find_in_candidates(
+        &target,
+        HashAlgo::Md5,
+        Some("pepper"),
+        SaltPosition::Suffix,
+        &numbered_words(8),
+    );
+    assert_eq!(found.as_deref(), Some("word7"));
+}
+
+#[test]
+fn find_in_candidates_finds_a_prefix_salted_word_in_the_last_lane() {
+    let target = compute_hash(HashAlgo::Md4, "pepperword7");
+    let found = find_in_candidates(
+        &target,
+        HashAlgo::Md4,
+        Some("pepper"),
+        SaltPosition::Prefix,
+        &numbered_words(8),
+    );
+    assert_eq!(found.as_deref(), Some("word7"));
+}
+
+#[test]
+fn find_in_candidates_finds_a_suffix_salted_sha512_word() {
+    let target = compute_hash(HashAlgo::Sha512, "word7pepper");
+    let found = find_in_candidates(
+        &target,
+        HashAlgo::Sha512,
+        Some("pepper"),
+        SaltPosition::Suffix,
+        &numbered_words(8),
+    );
+    assert_eq!(found.as_deref(), Some("word7"));
+}
+
+#[test]
+fn brute_force_finds_a_word_of_mixed_byte_widths() {
+    let target = compute_hash(HashAlgo::Md5, "\u{3b2}a\u{3b2}");
+    let found = brute_force(
+        &target,
+        HashAlgo::Md5,
+        "a\u{3b2}",
+        3,
+        3,
+        None,
+        SaltPosition::Suffix,
+    )
+    .unwrap();
+    assert_eq!(found.as_deref(), Some("\u{3b2}a\u{3b2}"));
+}
+
+#[test]
+fn brute_force_finds_a_word_reached_by_a_carry_through_every_position() {
+    let target = compute_hash(HashAlgo::Md5, "1000");
+    let found = brute_force(
+        &target,
+        HashAlgo::Md5,
+        "0123456789",
+        4,
+        4,
+        None,
+        SaltPosition::Suffix,
+    )
+    .unwrap();
+    assert_eq!(found.as_deref(), Some("1000"));
+}
+
+#[test]
+fn brute_force_finds_the_first_word_of_the_second_index_chunk() {
+    let target = compute_hash(HashAlgo::Sha256, "4096");
+    let found = brute_force(
+        &target,
+        HashAlgo::Sha256,
+        "0123456789",
+        4,
+        4,
+        None,
+        SaltPosition::Suffix,
+    )
+    .unwrap();
+    assert_eq!(found.as_deref(), Some("4096"));
+}
+
+#[test]
+fn brute_force_finds_the_last_word_of_a_partial_last_index_chunk() {
+    let target = compute_hash(HashAlgo::Md5, "9999");
+    let found = brute_force(
+        &target,
+        HashAlgo::Md5,
+        "0123456789",
+        4,
+        4,
+        None,
+        SaltPosition::Suffix,
+    )
+    .unwrap();
+    assert_eq!(found.as_deref(), Some("9999"));
+}
+
+#[test]
+fn brute_force_finds_a_prefix_salted_word() {
+    let target = compute_hash(HashAlgo::Sha1, "XXba");
+    let found = brute_force(
+        &target,
+        HashAlgo::Sha1,
+        "ab",
+        2,
+        2,
+        Some("XX"),
+        SaltPosition::Prefix,
+    )
+    .unwrap();
+    assert_eq!(found.as_deref(), Some("ba"));
+}

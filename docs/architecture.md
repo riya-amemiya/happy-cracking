@@ -1,12 +1,13 @@
 # Architecture
 
-happy-cracking is a workspace of twenty-two crates, which sit in four groups
+happy-cracking is a workspace of twenty-three crates, which sit in four groups
 under `crates/`. `app` holds the three packages that install binaries:
 `happy-cracking`, the CTF command line and the library that re-exports the
 modules of the `hc-*` crates as `happy_cracking::crypto::<module>`, `hrg`,
 which installs `hrg`, `hgrep`, and `hg`, and `hfd`, which installs `hfd` and
-`hfind`. `crypto` holds the encodings, the classic ciphers, the hashes and
-JWT, the number theory and public key tools, and the symmetric ciphers.
+`hfind`. `crypto` holds the encodings, the classic ciphers, the message
+digests, the hashes and JWT, the number theory and public key tools, and the
+symmetric ciphers.
 `tools` holds the analysis tools, the crackers and the wordlist generator,
 the automatic decoders and solvers, the network tools, and the pure Rust TLS
 provider that `httpload` runs on. `search` holds the regular expression
@@ -31,6 +32,7 @@ flowchart TD
     subgraph crypto["crates/crypto"]
         encoding["hc-encoding"]
         cipher["hc-cipher"]
+        digest["hc-digest"]
         hash["hc-hash"]
         math["hc-math"]
         symmetric["hc-symmetric"]
@@ -67,6 +69,7 @@ flowchart TD
     cipher --> math
     math --> encoding
     hash --> encoding
+    hash --> digest
     symmetric --> encoding
     analysis --> encoding
     crack --> encoding
@@ -75,6 +78,7 @@ flowchart TD
     solve --> encoding
     net --> encoding
     net --> tls
+    crack --> digest
     internal --> charset
     internal --> fs
     internal --> gnu
@@ -96,6 +100,7 @@ flowchart TD
 | `happy-cracking` | `main`, `lib`, `crypto` | The `happy-cracking` command line with its clap subcommands in categories, and the library that re-exports the modules of the `hc-*` crates |
 | `hc-encoding` | `a1z26`, `base32`, `base45`, `base58`, `base62`, `base64`, `base85`, `base91`, `baudot`, `binary`, `braille`, `hex`, `morse`, `nato`, `phone`, `quotedprintable`, `semaphore`, `tapcode`, `url`, `uuencode` | Encoders and decoders of the base-N encodings, the byte encodings, and the text codes |
 | `hc-cipher` | `adfgvx`, `affine`, `atbash`, `baconian`, `beaufort`, `bifid`, `caesar`, `columnar`, `enigma`, `foursquare`, `gronsfeld`, `hill`, `playfair`, `polybius`, `polybius_utils`, `railfence`, `rot`, `shared`, `substitution`, `vigenere` | Classic ciphers with their brute force, key length estimation, cracking, solving, and Enigma crib recovery |
+| `hc-digest` | `buffer`, `lanes`, `md4`, `md5`, `sha1`, `sha256`, `sha512` | MD4 and MD5 written in the crate, and SHA-1, SHA-256, SHA-384, and SHA-512 with their padding in the crate around the compression functions of the `sha1` and `sha2` crates, behind one `Digest` trait with streaming, one-shot, and eight-lane hashing and the public SHA-256 compression function |
 | `hc-hash` | `crc32`, `crc32_forge`, `hash`, `hash_ext`, `hashid`, `hmac`, `jwt` | CRC32 and its forgery, MD5, SHA-1, SHA-2, HMAC, hash length extension, hash identification, and JWT analysis and attacks |
 | `hc-math` | `dh`, `ec`, `mathtools`, `numbersys`, `primes`, `rsa` | Number theory with Montgomery arithmetic, prime factorization, base conversion, RSA and its attacks, Diffie-Hellman, and elliptic curves |
 | `hc-symmetric` | `aes_cipher`, `bitrot`, `des_cipher`, `otp`, `padding`, `rc4`, `xor` | AES, DES, Triple-DES, RC4, XOR and its cracking, one-time pad, bit rotation, and padding |
@@ -124,6 +129,7 @@ Each topic has its own file in `docs/architecture/`.
 - [Encodings](architecture/encodings.md) covers the base-N encodings, the byte encodings, and the text codes of `hc-encoding`.
 - [Classic ciphers](architecture/classic-ciphers.md) covers the ciphers of `hc-cipher`, their shared helpers, and their brute force, cracking, solving, and crib recovery.
 - [Symmetric ciphers](architecture/symmetric-ciphers.md) covers AES, DES, RC4, the one-time pad, XOR and its cracking, bit rotation, and padding.
+- [Message digests](architecture/digests.md) covers the `Digest` trait of `hc-digest`, its buffering and padding, its eight-lane batches, and how the MD4 and MD5 rounds are laid out.
 - [Hashes and JWT](architecture/hashes-and-jwt.md) covers hashing, hash identification, HMAC, CRC32 and its forgery, length extension, and the JWT attacks.
 - [Number theory](architecture/number-theory.md) covers Montgomery arithmetic, primality and factorization, base conversion, RSA and its attacks, elliptic curves, and Diffie-Hellman.
 - [Analysis](architecture/analysis.md) covers the identification and inspection tools of `hc-analysis`.

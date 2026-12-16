@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use clap::Subcommand;
-use sha2::block_api::compress256;
+use hc_digest::sha256::compress256;
 
 #[derive(Subcommand)]
 pub enum HashExtAction {

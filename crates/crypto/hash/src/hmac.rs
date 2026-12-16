@@ -1,8 +1,6 @@
 use anyhow::Result;
 use clap::Subcommand;
-use md5::Md5;
-use sha1::Sha1;
-use sha2::{Digest, Sha256, Sha512};
+use hc_digest::{Digest, Md5, Sha1, Sha256, Sha512};
 
 #[derive(Subcommand)]
 pub enum HmacAction {
@@ -124,9 +122,7 @@ fn print_verify(is_match: bool) {
 
 fn hmac<D: Digest>(key: &[u8], message: &[u8], block_size: usize) -> Vec<u8> {
     let actual_key = if key.len() > block_size {
-        let mut hasher = D::new();
-        hasher.update(key);
-        hasher.finalize().to_vec()
+        D::digest(key).as_ref().to_vec()
     } else {
         key.to_vec()
     };
@@ -144,8 +140,8 @@ fn hmac<D: Digest>(key: &[u8], message: &[u8], block_size: usize) -> Vec<u8> {
 
     let mut outer_hasher = D::new();
     outer_hasher.update(&opad);
-    outer_hasher.update(&inner_hash);
-    outer_hasher.finalize().to_vec()
+    outer_hasher.update(inner_hash.as_ref());
+    outer_hasher.finalize().as_ref().to_vec()
 }
 
 #[must_use]

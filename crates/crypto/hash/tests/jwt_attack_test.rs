@@ -38,6 +38,54 @@ fn crack_misses_absent_secret() {
 }
 
 #[test]
+fn crack_finds_secret_after_the_first_chunk_of_the_list() {
+    let mut secrets = vec!["wrong"; 1500];
+    secrets[1100] = "secret";
+    let found = crack_hmac_secret_list(TEST_TOKEN, &secrets).unwrap();
+    assert_eq!(found.as_deref(), Some("secret"));
+}
+
+#[test]
+fn crack_skips_empty_secrets_and_strips_carriage_returns() {
+    let found = crack_hmac_secret_list(TEST_TOKEN, &["", "\r", "nope\r", "secret\r"]).unwrap();
+    assert_eq!(found.as_deref(), Some("secret"));
+}
+
+#[test]
+fn crack_finds_hs256_secret_longer_than_the_block() {
+    let key = "k".repeat(100);
+    let token = forge_alg_confusion(TEST_TOKEN, key.as_bytes(), "HS256").unwrap();
+    let shorter = "k".repeat(64);
+    let found = crack_hmac_secret_list(&token, &[shorter.as_str(), key.as_str()]).unwrap();
+    assert_eq!(found.as_deref(), Some(key.as_str()));
+}
+
+#[test]
+fn crack_finds_hs384_secret() {
+    let token = forge_alg_confusion(TEST_TOKEN, b"hs384-secret", "HS384").unwrap();
+    let found = crack_hmac_secret_list(&token, &["secret", "hs384-secret"]).unwrap();
+    assert_eq!(found.as_deref(), Some("hs384-secret"));
+}
+
+#[test]
+fn crack_finds_hs512_secret_longer_than_the_block() {
+    let key = "q".repeat(200);
+    let token = forge_alg_confusion(TEST_TOKEN, key.as_bytes(), "HS512").unwrap();
+    let shorter = "q".repeat(128);
+    let found = crack_hmac_secret_list(&token, &[shorter.as_str(), key.as_str()]).unwrap();
+    assert_eq!(found.as_deref(), Some(key.as_str()));
+}
+
+#[test]
+fn crack_misses_hs512_secret_of_exactly_one_block() {
+    let key = "q".repeat(200);
+    let token = forge_alg_confusion(TEST_TOKEN, key.as_bytes(), "HS512").unwrap();
+    let block = "q".repeat(128);
+    let found = crack_hmac_secret_list(&token, &[block.as_str()]).unwrap();
+    assert!(found.is_none());
+}
+
+#[test]
 fn forge_none_produces_decodable_token() {
     let forged = forge_none(r#"{"sub":"admin","role":"root"}"#).unwrap();
     assert!(forged.ends_with('.'));
@@ -109,6 +157,62 @@ fn crack_hmac_secret_reads_wordlist_under_limit() {
     let found = crack_hmac_secret(TEST_TOKEN, &path).unwrap();
     let _ = fs::remove_file(&path);
     assert_eq!(found.as_deref(), Some("secret"));
+}
+
+const WORDLIST_CHUNK: usize = 64 * 1024;
+
+fn crack_wordlist(tag: &str, wordlist: &[u8]) -> Option<String> {
+    let path = scratch_file(tag);
+    fs::write(&path, wordlist).unwrap();
+    let found = crack_hmac_secret(TEST_TOKEN, &path).unwrap();
+    let _ = fs::remove_file(&path);
+    found
+}
+
+fn filler(length: usize) -> Vec<u8> {
+    (0..length)
+        .map(|index| if index % 100 == 99 { b'\n' } else { b'x' })
+        .collect()
+}
+
+#[test]
+fn crack_hmac_secret_finds_secret_on_a_line_across_a_chunk_boundary() {
+    let mut wordlist = filler(WORDLIST_CHUNK - 3);
+    wordlist.extend_from_slice(b"\nsecret\nadmin\n");
+    assert_eq!(wordlist[WORDLIST_CHUNK - 2..WORDLIST_CHUNK], *b"se");
+    assert_eq!(
+        crack_wordlist("across", &wordlist).as_deref(),
+        Some("secret")
+    );
+}
+
+#[test]
+fn crack_hmac_secret_finds_secret_on_a_line_starting_at_a_chunk_boundary() {
+    let mut wordlist = filler(WORDLIST_CHUNK - 1);
+    wordlist.extend_from_slice(b"\nsecret\nadmin\n");
+    assert_eq!(wordlist[WORDLIST_CHUNK..WORDLIST_CHUNK + 6], *b"secret");
+    assert_eq!(
+        crack_wordlist("starting", &wordlist).as_deref(),
+        Some("secret")
+    );
+}
+
+#[test]
+fn crack_hmac_secret_finds_secret_on_a_last_line_without_newline() {
+    let mut wordlist = filler(3 * WORDLIST_CHUNK);
+    wordlist.extend_from_slice(b"\nsecret");
+    assert_eq!(crack_wordlist("last", &wordlist).as_deref(), Some("secret"));
+}
+
+#[test]
+fn crack_hmac_secret_misses_secret_absent_from_a_long_wordlist() {
+    let wordlist = filler(3 * WORDLIST_CHUNK + 17);
+    assert!(crack_wordlist("absent", &wordlist).is_none());
+}
+
+#[test]
+fn crack_hmac_secret_reads_an_empty_wordlist() {
+    assert!(crack_wordlist("empty", b"").is_none());
 }
 
 #[cfg(unix)]

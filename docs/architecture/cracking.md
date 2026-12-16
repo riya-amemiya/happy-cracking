@@ -8,8 +8,8 @@ is a command of `UtilitiesCommands`. `wordgen` is also the candidate source of
 `zipcrack`, which takes its character sets, enumeration order, masks, and
 random sampling from it, and `hashcrack brute` reads its character set
 through `wordgen::normalize_charset`. Every search runs on rayon. The crate
-depends on `md-5`, `sha1`, and `sha2` for the digests and computes MD4
-itself in the private module `md4`, `zip` with the
+depends on `hc-digest` for the digests, of which `hashcrack` computes MD4
+and MD5 eight candidates at a time with `Digest::digest_lanes`, `zip` with the
 features `aes-crypto` and `deflate` for the archives, `rand` for sampling,
 `rayon`, and `hc-encoding` for hex. The options and messages of the commands are in the user
 guides [Cracking](../readme/cracking.md) and
@@ -68,9 +68,9 @@ fails instead of filling memory.
 `hashcrack::run` takes the target hash out of any action and refuses one
 longer than `MAX_TARGET_HASH_HEX_LEN` characters after trimming, before a
 file is opened. A mode then trims and lowercases the hash, and
-`decode_target_digest` decodes it from hex once. Each candidate is hashed and
-its digest compared with the decoded bytes in `digest_matches`, so no
-candidate is formatted as hex. A target that is not hex decodes to nothing,
+`decode_target_digest` decodes it from hex once. The candidates go through a
+`Batch`, which compares their digests with the decoded bytes, so no candidate
+is formatted as hex. A target that is not hex decodes to nothing,
 and the search reports `Not found`. `brute_force`, `mask_attack`, and
 `hybrid_attack` decode the target only after they have checked their
 parameters, so a malformed target cannot hide a bad character set, mask, or
@@ -121,10 +121,30 @@ algorithm has fails with `Could not auto-detect an algorithm for a
 <n>-character hash; pass --algo explicitly`. `brute` and `mask` require
 `--algo`.
 
-`dict` and `brute` take a salt. `apply_salt` puts it before the candidate
+`dict` and `brute` take a salt. `Batch::push` puts it before the candidate
 with `--salt-position prefix` or after it with `suffix`, the default, and the
-digest covers the joined string. `require_salt_len` refuses a salt longer
+digest covers the joined bytes. `require_salt_len` refuses a salt longer
 than `MAX_SALT_LEN` bytes.
+
+### Batches
+
+`Batch` holds `LANES`, 8, input buffers. `Batch::push` writes the next
+candidate with its salt into the next buffer. For `sha1`, `sha256`, and
+`sha512`, it hashes that buffer at once with `Digest::digest` and compares
+the digest with the target. For `md5`, `md4`, and `ntlm`, whose
+`digest_lanes` computes eight messages together, it records where the
+candidate starts and ends and hashes the eight buffers with one call of
+`Digest::digest_lanes` once all are filled. `Batch::flush` hashes a batch
+that holds fewer and fills the empty lanes with the input of the first lane.
+`matching` returns the first lane whose digest equals the target, so a
+filled lane is never reported, and the batch returns that candidate without
+its salt. For `ntlm`, `flush` turns each input into UTF-16 code units in
+little-endian order before MD4. Each mode splits its work into chunks, gives
+every chunk its own `Batch`, and flushes the batch at the end of the chunk.
+`dict`, `rule`, `brute`, and `mask` hand a finished candidate to
+`Batch::check`, which hashes an unsalted `sha1`, `sha256`, or `sha512`
+candidate where it lies, without copying it into a buffer, and passes every
+other candidate to `Batch::push`.
 
 ### Wordlists
 
@@ -138,8 +158,8 @@ end of a line, and drops empty lines. Spaces stay part of a candidate.
 
 ### Modes
 
-`dict` hands the lines to `find_in_candidates`, which hashes them in
-parallel.
+`dict` hands the lines to `find_in_candidates`, which splits them into
+chunks of `WORD_CHUNK`, 1,024 lines.
 
 `brute` takes its character set from `--preset` when given and from
 `--charset` otherwise, and `wordgen::normalize_charset` expands its tokens,
@@ -149,12 +169,13 @@ below describes. `brute_force` checks that `--min-len` is at least 1, that
 `MAX_BRUTE_LEN`, 32, and sums `base^len` over the lengths with checked
 arithmetic, refusing a sum above `MAX_BRUTE_SPACE`. The search then runs one
 length after another, so a shorter match is reported before a longer one.
-Within a length, the index range `0..base^len` is a rayon parallel iterator,
-and each index becomes a candidate by writing it in base `base`, most
-significant digit first. For an ASCII character set, `fill_ascii_index`
-writes the candidate into a stack buffer of `MAX_STACK_MASK`, 32 bytes,
-without a heap allocation. Other character sets go through `index_to_word`,
-which builds a `String`.
+Within a length, `search_positions` splits the index range `0..base^len`
+into chunks of `INDEX_CHUNK`, 4,096 indexes. `search_range` writes the first
+index of its chunk in base `base`, most significant digit first, and then
+counts like an odometer whose last position turns fastest. `Symbols` holds
+the UTF-8 bytes of each character, and the candidate is one byte buffer in
+which a step rewrites only the positions that changed, so a character set
+of any characters builds its candidates without an allocation for each.
 
 `mask` reads the mask with `expand_mask` into a list of positions, each a
 list of characters.
@@ -175,18 +196,19 @@ with `Unknown mask class '?x'`, and an empty mask with `Mask is empty`.
 `expand_mask` stops with an error when a 33rd position starts, so a long mask
 is refused while it is read. `mask_attack` multiplies the sizes of the
 positions with checked arithmetic and refuses a product above
-`MAX_BRUTE_SPACE`. Each index of the parallel range is split into one digit
-per position by the place values, the product of the sizes to the right of
-each position, and a mask of ASCII characters fills a stack buffer like
-`brute`.
+`MAX_BRUTE_SPACE`. It then builds one `Symbols` for each position and hands
+them to `search_positions`, so a mask runs on the chunks and the odometer of
+`brute`, and a literal is a position of one character.
 
 `rule` reads the rules file, or takes `BUILTIN_RULES` when `--rules` is
 absent, and checks the rule count against `MAX_RULES` and each rule against
 `MAX_RULE_LEN` before it opens the wordlist.
 `run_rule_rejects_too_many_rules_before_wordlist` passes a wordlist path
 that does not exist and expects the rule count error within 2 seconds.
-`rule_attack` hashes the words in parallel and applies every rule to each
-word in turn. `apply_rule` reads a rule one character at a time.
+`rule_attack` splits the words into chunks of `RULE_WORD_CHUNK`, 16 words,
+and applies every rule to each word in turn. `apply_rule_into` writes each
+candidate into one `String` that the chunk reuses, and `apply_rule` returns
+it as a new `String`. Both read a rule one character at a time.
 
 | Rule | Effect |
 | --- | --- |
@@ -210,8 +232,9 @@ bytes, and `$` and `^` do nothing once the word has reached it, so a rule of
 `hybrid` appends numbers to each word. `hybrid_attack` refuses
 `--max-digits` above 6 and `--min-digits` above `--max-digits`, and refuses a
 search space above `MAX_BRUTE_SPACE`, counted as the word count times the
-sum of `10^d` over the digit widths, doubled with `--also-prefix`. For each
-word, width, and number, it tries the word followed by the number padded
+sum of `10^d` over the digit widths, doubled with `--also-prefix`. It splits
+the words into chunks of `HYBRID_WORD_CHUNK`, 4 words, and for each word,
+width, and number, it tries the word followed by the number padded
 with zeros to the width, and with `--also-prefix` also the padded number
 followed by the word. A width of 0 tries the bare word once.
 
@@ -228,12 +251,13 @@ so the target need not be hex.
 ### Parallel search
 
 `dict`, `rule`, `hybrid`, `brute`, and `mask` search with `find_map_any` of
-rayon over a slice or an index range. The documentation of `find_map_any` in
-rayon 1.12.0 says that it returns some match and not necessarily the first,
-and that it stops processing the rest as soon as possible after a match. So
-when two candidates of one length, or two words, match, either can be
-printed, while lengths and algorithms, which run one after another, keep
-their order. No crate configures a thread pool, and the searches run on the
+rayon over the chunks of a slice or of an index range. The documentation of
+`find_map_any` in rayon 1.12.0 says that it returns some match and not
+necessarily the first, and that it stops processing the rest as soon as
+possible after a match. So when two candidates of one length, or two words,
+match in different chunks, either can be printed, while a chunk keeps the
+order of its candidates, and lengths and algorithms, which run one after
+another, keep their order. No crate configures a thread pool, and the searches run on the
 global pool of rayon.
 
 ## wordgen

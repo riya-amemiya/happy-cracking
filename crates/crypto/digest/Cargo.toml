@@ -1,0 +1,17 @@
+[package]
+edition.workspace = true
+name = "hc-digest"
+version.workspace = true
+description = "MD4 and MD5 written for happy-cracking, with SHA-1, SHA-256, SHA-384, and SHA-512 around the compression functions of the sha1 and sha2 crates, behind one trait"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+sha1 = "0.11.0"
+sha2.workspace = true
+
+[dev-dependencies]
+hc-encoding.workspace = true
+
+[lints]
+workspace = true

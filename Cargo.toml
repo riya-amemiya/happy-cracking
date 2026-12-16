@@ -4,6 +4,7 @@ members = [
     "crates/app/hfd",
     "crates/app/hrg",
     "crates/crypto/cipher",
+    "crates/crypto/digest",
     "crates/crypto/encoding",
     "crates/crypto/hash",
     "crates/crypto/math",
@@ -36,6 +37,7 @@ hc-analysis = { path = "crates/tools/analysis", version = "=1.7.0" }
 hc-charset = { path = "crates/search/charset", version = "=1.7.0" }
 hc-cipher = { path = "crates/crypto/cipher", version = "=1.7.0" }
 hc-crack = { path = "crates/tools/crack", version = "=1.7.0" }
+hc-digest = { path = "crates/crypto/digest", version = "=1.7.0" }
 hc-encoding = { path = "crates/crypto/encoding", version = "=1.7.0" }
 hc-fs = { path = "crates/search/fs", version = "=1.7.0" }
 hc-gnu = { path = "crates/search/gnu", version = "=1.7.0" }
