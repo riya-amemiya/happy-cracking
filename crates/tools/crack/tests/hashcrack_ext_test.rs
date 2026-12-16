@@ -238,3 +238,51 @@ fn hybrid_attack_invalid_hex_still_validates_digit_range() {
     let err = hybrid_attack("not-hex!!!", HashAlgo::Md5, &words, 0, 7, false).unwrap_err();
     assert!(err.to_string().contains("--max-digits must be <= 6"));
 }
+
+#[test]
+fn mask_attack_finds_a_word_in_the_second_index_chunk() {
+    let target = compute_hash(HashAlgo::Sha256, "5000");
+    let found = mask_attack(&target, HashAlgo::Sha256, "?d?d?d?d").unwrap();
+    assert_eq!(found.as_deref(), Some("5000"));
+}
+
+#[test]
+fn mask_attack_finds_a_word_reached_by_a_carry_through_a_literal() {
+    let target = compute_hash(HashAlgo::Md5, "1-00");
+    let found = mask_attack(&target, HashAlgo::Md5, "?d-?d?d").unwrap();
+    assert_eq!(found.as_deref(), Some("1-00"));
+}
+
+#[test]
+fn rule_attack_finds_a_candidate_in_a_partial_last_batch() {
+    let target = compute_hash(HashAlgo::Md5, "admin1");
+    let words = ["admin"];
+    let rules = [":", "u", "$1"];
+    let found = rule_attack(&target, HashAlgo::Md5, &words, &rules);
+    assert_eq!(found.as_deref(), Some("admin1"));
+}
+
+#[test]
+fn rule_attack_finds_a_word_after_the_first_chunk() {
+    let target = compute_hash(HashAlgo::Md4, "WORD18");
+    let words: Vec<String> = (0..20).map(|n| format!("word{n}")).collect();
+    let rules = [":", "u"];
+    let found = rule_attack(&target, HashAlgo::Md4, &words, &rules);
+    assert_eq!(found.as_deref(), Some("WORD18"));
+}
+
+#[test]
+fn hybrid_attack_finds_a_prefixed_number_in_the_last_lane_of_a_full_batch() {
+    let target = compute_hash(HashAlgo::Ntlm, "3pass");
+    let words = vec!["pass".to_string()];
+    let found = hybrid_attack(&target, HashAlgo::Ntlm, &words, 1, 1, true).unwrap();
+    assert_eq!(found.as_deref(), Some("3pass"));
+}
+
+#[test]
+fn hybrid_attack_finds_a_word_after_the_first_chunk() {
+    let target = compute_hash(HashAlgo::Sha512, "w57");
+    let words: Vec<String> = (0..6).map(|n| format!("w{n}")).collect();
+    let found = hybrid_attack(&target, HashAlgo::Sha512, &words, 1, 1, false).unwrap();
+    assert_eq!(found.as_deref(), Some("w57"));
+}

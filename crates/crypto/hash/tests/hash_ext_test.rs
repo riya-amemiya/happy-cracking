@@ -1,5 +1,5 @@
+use hc_digest::{Digest, Sha256};
 use hc_hash::hash_ext;
-use sha2::{Digest, Sha256};
 
 // Verifies the hash length extension attack by computing the expected result
 // directly: SHA-256(secret || message || padding || append) must equal the

@@ -1,8 +1,6 @@
 use anyhow::Result;
 use clap::Subcommand;
-use md5::Md5;
-use sha1::Sha1;
-use sha2::{Digest, Sha256, Sha512};
+use hc_digest::{Digest, Md5, Sha1, Sha256, Sha512};
 
 #[derive(Subcommand)]
 pub enum HashAction {

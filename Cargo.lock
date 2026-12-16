@@ -447,13 +447,20 @@ version = "1.7.0"
 dependencies = [
  "anyhow",
  "clap",
+ "hc-digest",
  "hc-encoding",
- "md-5",
  "rand",
  "rayon",
+ "zip",
+]
+
+[[package]]
+name = "hc-digest"
+version = "1.7.0"
+dependencies = [
+ "hc-encoding",
  "sha1",
  "sha2",
- "zip",
 ]
 
 [[package]]
@@ -500,12 +507,10 @@ version = "1.7.0"
 dependencies = [
  "anyhow",
  "clap",
+ "hc-digest",
  "hc-encoding",
- "md-5",
  "rayon",
  "serde_json",
- "sha1",
- "sha2",
 ]
 
 [[package]]
@@ -843,16 +848,6 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
-
-[[package]]
-name = "md-5"
-version = "0.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98"
-dependencies = [
- "cfg-if",
- "digest",
-]
 
 [[package]]
 name = "memchr"

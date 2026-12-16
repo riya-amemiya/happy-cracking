@@ -78,6 +78,22 @@ happy-cracking/
 │   │   │       ├── substitution_test.rs
 │   │   │       ├── vigenere_crack_test.rs
 │   │   │       └── vigenere_test.rs
+│   │   ├── digest/           # hc-digest: MD4, MD5, SHA-1, SHA-256, SHA-384, and SHA-512
+│   │   │   ├── src/
+│   │   │   │   ├── buffer.rs         # Block buffer, one-shot and eight-lane hashing, and padding
+│   │   │   │   ├── lanes.rs          # Rounds over eight messages at once and over one
+│   │   │   │   ├── lib.rs            # Digest trait
+│   │   │   │   ├── md4.rs            # MD4
+│   │   │   │   ├── md5.rs            # MD5
+│   │   │   │   ├── sha1.rs           # SHA-1 of the sha1 crate
+│   │   │   │   ├── sha256.rs         # SHA-256 of the sha2 crate and its public compression function
+│   │   │   │   └── sha512.rs         # SHA-384 and SHA-512 of the sha2 crate
+│   │   │   └── tests/
+│   │   │       ├── md4_test.rs
+│   │   │       ├── md5_test.rs
+│   │   │       ├── sha1_test.rs
+│   │   │       ├── sha256_test.rs
+│   │   │       └── sha512_test.rs
 │   │   ├── encoding/         # hc-encoding: CTF encodings
 │   │   │   ├── src/
 │   │   │   │   ├── a1z26.rs          # A=1, Z=26 number-letter cipher
@@ -216,7 +232,6 @@ happy-cracking/
 │       ├── crack/            # hc-crack: password cracking and wordlists
 │       │   ├── src/
 │       │   │   ├── hashcrack.rs      # Hash cracking (dictionary, rules, mask, hybrid, brute-force, lookup)
-│       │   │   ├── md4.rs            # MD4 digest for the md4 and ntlm algorithms of hashcrack
 │       │   │   ├── wordgen.rs        # Random, exhaustive, and mask string generation
 │       │   │   └── zipcrack.rs       # ZIP password cracking (ZipCrypto and WinZip AES)
 │       │   └── tests/

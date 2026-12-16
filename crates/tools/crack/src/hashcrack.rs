@@ -1,13 +1,11 @@
-use crate::md4::Md4;
 use crate::wordgen;
 use anyhow::{Context, Result};
 use clap::{Subcommand, ValueEnum};
+use hc_digest::{Digest, LANES, Md4, Md5, Sha1, Sha256, Sha512};
 use hc_encoding::hex::encode_bytes;
-use md5::Md5;
 use rayon::prelude::*;
-use sha1::Sha1;
-use sha2::{Digest, Sha256, Sha512};
 use std::io::{BufRead, Read};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 const MAX_BRUTE_SPACE: u128 = 1_000_000_000;
@@ -18,9 +16,13 @@ pub const MAX_SALT_LEN: usize = 1024;
 
 pub const MAX_TARGET_HASH_HEX_LEN: usize = 128;
 
-/// Stack buffer for ASCII mask/brute candidates (`?l`/`?u`/`?d`/`?s`/`?a`/`?h`).
-/// 32 bytes covers typical CTF masks; longer or non-ASCII inputs fall back to `String`.
-const MAX_STACK_MASK: usize = 32;
+const INDEX_CHUNK: u64 = 4096;
+
+const WORD_CHUNK: usize = 1024;
+
+const RULE_WORD_CHUNK: usize = 16;
+
+const HYBRID_WORD_CHUNK: usize = 4;
 
 pub const MAX_RULE_CANDIDATE_LEN: usize = 256;
 
@@ -362,15 +364,11 @@ fn run_lookup(hash: &str, table: &Path) -> Result<()> {
 }
 
 fn hash_digest<D: Digest>(input: &[u8]) -> impl AsRef<[u8]> {
-    let mut hasher = D::new();
-    hasher.update(input);
-    hasher.finalize()
+    D::digest(input)
 }
 
 fn md4_digest(input: &[u8]) -> [u8; 16] {
-    let mut hasher = Md4::new();
-    hasher.update(input);
-    hasher.finalize()
+    Md4::digest(input)
 }
 
 fn ntlm_digest(input: &str) -> [u8; 16] {
@@ -381,17 +379,6 @@ fn ntlm_digest(input: &str) -> [u8; 16] {
     hasher.finalize()
 }
 
-fn digest_matches(algo: HashAlgo, input: &str, target: &[u8]) -> bool {
-    match algo {
-        HashAlgo::Md5 => hash_digest::<Md5>(input.as_bytes()).as_ref() == target,
-        HashAlgo::Sha1 => hash_digest::<Sha1>(input.as_bytes()).as_ref() == target,
-        HashAlgo::Sha256 => hash_digest::<Sha256>(input.as_bytes()).as_ref() == target,
-        HashAlgo::Sha512 => hash_digest::<Sha512>(input.as_bytes()).as_ref() == target,
-        HashAlgo::Md4 => md4_digest(input.as_bytes()) == target,
-        HashAlgo::Ntlm => ntlm_digest(input) == target,
-    }
-}
-
 fn decode_target_digest(target: &str) -> Option<Vec<u8>> {
     let target = target.trim();
     if target.len() > MAX_TARGET_HASH_HEX_LEN {
@@ -400,17 +387,95 @@ fn decode_target_digest(target: &str) -> Option<Vec<u8>> {
     hc_encoding::hex::decode_hex(&normalize_hash(target)).ok()
 }
 
-fn candidate_matches(
+struct Batch<'a> {
     algo: HashAlgo,
-    word: &str,
-    salt: Option<&str>,
+    target: &'a [u8],
+    salt: Option<&'a str>,
     pos: SaltPosition,
-    target: &[u8],
-) -> bool {
-    match salt {
-        None => digest_matches(algo, word, target),
-        Some(_) => digest_matches(algo, &apply_salt(word, salt, pos), target),
+    inputs: [Vec<u8>; LANES],
+    words: [Range<usize>; LANES],
+    wide: [Vec<u8>; LANES],
+    filled: usize,
+}
+
+impl<'a> Batch<'a> {
+    fn new(algo: HashAlgo, target: &'a [u8], salt: Option<&'a str>, pos: SaltPosition) -> Self {
+        Self {
+            algo,
+            target,
+            salt,
+            pos,
+            inputs: std::array::from_fn(|_| Vec::new()),
+            words: std::array::from_fn(|_| 0..0),
+            wide: std::array::from_fn(|_| Vec::new()),
+            filled: 0,
+        }
     }
+
+    fn push(&mut self, write: impl FnOnce(&mut Vec<u8>)) -> Option<String> {
+        let lane = self.filled;
+        let input = &mut self.inputs[lane];
+        input.clear();
+        if let (Some(salt), SaltPosition::Prefix) = (self.salt, self.pos) {
+            input.extend_from_slice(salt.as_bytes());
+        }
+        let start = input.len();
+        write(input);
+        let word = start..input.len();
+        if let (Some(salt), SaltPosition::Suffix) = (self.salt, self.pos) {
+            input.extend_from_slice(salt.as_bytes());
+        }
+        let hit = match self.algo {
+            HashAlgo::Sha1 => Sha1::digest(input).as_ref() == self.target,
+            HashAlgo::Sha256 => Sha256::digest(input).as_ref() == self.target,
+            HashAlgo::Sha512 => Sha512::digest(input).as_ref() == self.target,
+            HashAlgo::Md5 | HashAlgo::Md4 | HashAlgo::Ntlm => {
+                self.words[lane] = word;
+                self.filled += 1;
+                return if self.filled == LANES {
+                    self.flush()
+                } else {
+                    None
+                };
+            }
+        };
+        hit.then(|| candidate(&input[word]))
+    }
+
+    fn flush(&mut self) -> Option<String> {
+        let filled = std::mem::take(&mut self.filled);
+        if filled == 0 {
+            return None;
+        }
+        let inputs: [&[u8]; LANES] = std::array::from_fn(|lane| {
+            self.inputs[if lane < filled { lane } else { 0 }].as_slice()
+        });
+        let lane = match self.algo {
+            HashAlgo::Md5 => matching(&Md5::digest_lanes(inputs), self.target),
+            HashAlgo::Md4 => matching(&Md4::digest_lanes(inputs), self.target),
+            HashAlgo::Sha1 | HashAlgo::Sha256 | HashAlgo::Sha512 => None,
+            HashAlgo::Ntlm => {
+                for (wide, input) in self.wide.iter_mut().zip(inputs) {
+                    wide.clear();
+                    let text = std::str::from_utf8(input).expect("candidates are UTF-8 text");
+                    for unit in text.encode_utf16() {
+                        wide.extend_from_slice(&unit.to_le_bytes());
+                    }
+                }
+                let wide = std::array::from_fn(|lane| self.wide[lane].as_slice());
+                matching(&Md4::digest_lanes(wide), self.target)
+            }
+        }?;
+        Some(candidate(&self.inputs[lane][self.words[lane].clone()]))
+    }
+}
+
+fn matching<O: AsRef<[u8]>>(digests: &[O; LANES], target: &[u8]) -> Option<usize> {
+    digests.iter().position(|digest| digest.as_ref() == target)
+}
+
+fn candidate(word: &[u8]) -> String {
+    String::from_utf8(word.to_vec()).expect("candidates are UTF-8 text")
 }
 
 #[must_use]
@@ -422,16 +487,6 @@ pub fn compute_hash(algo: HashAlgo, input: &str) -> String {
         HashAlgo::Sha512 => encode_bytes(hash_digest::<Sha512>(input.as_bytes()).as_ref()),
         HashAlgo::Md4 => encode_bytes(&md4_digest(input.as_bytes())),
         HashAlgo::Ntlm => encode_bytes(&ntlm_digest(input)),
-    }
-}
-
-fn apply_salt(word: &str, salt: Option<&str>, pos: SaltPosition) -> String {
-    match salt {
-        None => word.to_string(),
-        Some(s) => match pos {
-            SaltPosition::Prefix => format!("{s}{word}"),
-            SaltPosition::Suffix => format!("{word}{s}"),
-        },
     }
 }
 
@@ -507,13 +562,12 @@ pub fn find_in_candidates<S: AsRef<str> + Sync>(
     candidates: &[S],
 ) -> Option<String> {
     let target = decode_target_digest(target)?;
-    candidates.par_iter().find_map_any(|word| {
-        let word = word.as_ref();
-        if candidate_matches(algo, word, salt, pos, &target) {
-            Some(word.to_string())
-        } else {
-            None
-        }
+    candidates.par_chunks(WORD_CHUNK).find_map_any(|chunk| {
+        let mut batch = Batch::new(algo, &target, salt, pos);
+        chunk
+            .iter()
+            .find_map(|word| batch.push(|input| input.extend_from_slice(word.as_ref().as_bytes())))
+            .or_else(|| batch.flush())
     })
 }
 
@@ -560,63 +614,104 @@ pub fn brute_force(
         return Ok(None);
     };
 
-    let ascii_charset: Option<Vec<u8>> = if chars.iter().all(char::is_ascii) {
-        Some(chars.iter().map(|&c| c as u8).collect())
-    } else {
-        None
-    };
-
+    let symbols = Symbols::new(&chars);
     for len in min_len..=max_len {
-        let count = base.pow(len as u32);
-        let found = if let (Some(charset), true) = (ascii_charset.as_deref(), len <= MAX_STACK_MASK)
-        {
-            (0..count).into_par_iter().find_map_any(|index| {
-                let mut buf = [0u8; MAX_STACK_MASK];
-                fill_ascii_index(index, charset, len, &mut buf);
-                let word = std::str::from_utf8(&buf[..len]).expect("ASCII charset bytes");
-                if candidate_matches(algo, word, salt, pos, &target) {
-                    Some(word.to_owned())
-                } else {
-                    None
-                }
-            })
-        } else {
-            (0..count).into_par_iter().find_map_any(|index| {
-                let word = index_to_word(index, &chars, len);
-                if candidate_matches(algo, &word, salt, pos, &target) {
-                    Some(word)
-                } else {
-                    None
-                }
-            })
-        };
-        if let Some(found) = found {
+        let positions = vec![&symbols; len];
+        let batch = || Batch::new(algo, &target, salt, pos);
+        if let Some(found) = search_positions(&positions, batch) {
             return Ok(Some(found));
         }
     }
     Ok(None)
 }
 
-/// Write mixed-radix `index` into `buf[..len]` using an ASCII charset.
-/// Digits are MSD-first (same order as `index_to_word`).
-fn fill_ascii_index(index: u128, charset: &[u8], len: usize, buf: &mut [u8]) {
-    let base = charset.len() as u128;
-    let mut remaining = index;
-    for i in (0..len).rev() {
-        buf[i] = charset[(remaining % base) as usize];
-        remaining /= base;
+struct Symbols {
+    bytes: Vec<u8>,
+    ends: Vec<usize>,
+}
+
+impl Symbols {
+    fn new(chars: &[char]) -> Self {
+        let mut bytes = Vec::new();
+        let mut ends = Vec::with_capacity(chars.len());
+        for c in chars {
+            bytes.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+            ends.push(bytes.len());
+        }
+        Self { bytes, ends }
+    }
+
+    fn len(&self) -> usize {
+        self.ends.len()
+    }
+
+    fn get(&self, index: usize) -> &[u8] {
+        let start = index.checked_sub(1).map_or(0, |prev| self.ends[prev]);
+        &self.bytes[start..self.ends[index]]
     }
 }
 
-fn index_to_word(index: u128, chars: &[char], len: usize) -> String {
-    let base = chars.len() as u128;
-    let mut digits = vec![chars[0]; len];
-    let mut remaining = index;
-    for slot in digits.iter_mut().rev() {
-        *slot = chars[(remaining % base) as usize];
-        remaining /= base;
+fn search_positions<'a>(
+    positions: &[&Symbols],
+    batch: impl Fn() -> Batch<'a> + Sync,
+) -> Option<String> {
+    let total = positions.iter().try_fold(1u64, |total, symbols| {
+        total.checked_mul(symbols.len() as u64)
+    })?;
+    (0..total.div_ceil(INDEX_CHUNK))
+        .into_par_iter()
+        .find_map_any(|chunk| {
+            let start = chunk * INDEX_CHUNK;
+            let end = total.min(start + INDEX_CHUNK);
+            search_range(positions, start, end, batch())
+        })
+}
+
+fn search_range(
+    positions: &[&Symbols],
+    start: u64,
+    end: u64,
+    mut batch: Batch<'_>,
+) -> Option<String> {
+    let mut digits = [0usize; MAX_BRUTE_LEN];
+    let mut rest = start;
+    for (digit, symbols) in digits.iter_mut().zip(positions).rev() {
+        let base = symbols.len() as u64;
+        *digit = (rest % base) as usize;
+        rest /= base;
     }
-    digits.into_iter().collect()
+    let digits = &mut digits[..positions.len()];
+    let mut word = Vec::new();
+    let mut ends = [0usize; MAX_BRUTE_LEN];
+    let mut changed = 0usize;
+    for _ in start..end {
+        word.truncate(changed.checked_sub(1).map_or(0, |prev| ends[prev]));
+        for ((&digit, symbols), end) in digits[changed..]
+            .iter()
+            .zip(&positions[changed..])
+            .zip(&mut ends[changed..])
+        {
+            match symbols.get(digit) {
+                &[byte] => word.push(byte),
+                symbol => word.extend_from_slice(symbol),
+            }
+            *end = word.len();
+        }
+        let found = batch.push(|input| input.extend_from_slice(&word));
+        if found.is_some() {
+            return found;
+        }
+        changed = digits.len();
+        for (digit, symbols) in digits.iter_mut().zip(positions).rev() {
+            changed -= 1;
+            *digit += 1;
+            if *digit < symbols.len() {
+                break;
+            }
+            *digit = 0;
+        }
+    }
+    batch.flush()
 }
 
 pub fn lookup_in_pairs<'a, I, S>(target: &str, pairs: I) -> Option<String>
@@ -822,22 +917,29 @@ fn utf8_from_bytes(bytes: Vec<u8>) -> String {
 /// `r` reverse, `d` duplicate, `$X` append, `^X` prepend.
 #[must_use]
 pub fn apply_rule(word: &str, rule: &str) -> String {
-    let mut out = word.to_string();
+    let mut out = String::new();
+    apply_rule_into(word, rule, &mut out);
+    out
+}
+
+fn apply_rule_into(word: &str, rule: &str, out: &mut String) {
+    out.clear();
+    out.push_str(word);
     let mut chars = rule.chars();
     while let Some(c) = chars.next() {
         match c {
             'l' => out.make_ascii_lowercase(),
             'u' => out.make_ascii_uppercase(),
             'c' => {
-                let mut bytes = std::mem::take(&mut out).into_bytes();
+                let mut bytes = std::mem::take(out).into_bytes();
                 bytes.make_ascii_lowercase();
                 if let Some(b) = bytes.first_mut() {
                     b.make_ascii_uppercase();
                 }
-                out = utf8_from_bytes(bytes);
+                *out = utf8_from_bytes(bytes);
             }
             't' => {
-                let mut bytes = std::mem::take(&mut out).into_bytes();
+                let mut bytes = std::mem::take(out).into_bytes();
                 for b in &mut bytes {
                     if b.is_ascii_uppercase() {
                         b.make_ascii_lowercase();
@@ -845,15 +947,15 @@ pub fn apply_rule(word: &str, rule: &str) -> String {
                         b.make_ascii_uppercase();
                     }
                 }
-                out = utf8_from_bytes(bytes);
+                *out = utf8_from_bytes(bytes);
             }
             'r' => {
                 if out.is_ascii() {
-                    let mut bytes = std::mem::take(&mut out).into_bytes();
+                    let mut bytes = std::mem::take(out).into_bytes();
                     bytes.reverse();
-                    out = utf8_from_bytes(bytes);
+                    *out = utf8_from_bytes(bytes);
                 } else {
-                    out = out.chars().rev().collect();
+                    *out = out.chars().rev().collect();
                 }
             }
             'd' => {
@@ -861,9 +963,9 @@ pub fn apply_rule(word: &str, rule: &str) -> String {
                 if n.saturating_mul(2) > MAX_RULE_CANDIDATE_LEN {
                     continue;
                 }
-                let mut bytes = std::mem::take(&mut out).into_bytes();
+                let mut bytes = std::mem::take(out).into_bytes();
                 bytes.extend_from_within(0..n);
-                out = utf8_from_bytes(bytes);
+                *out = utf8_from_bytes(bytes);
             }
             '$' => {
                 if let Some(ch) = chars.next()
@@ -882,7 +984,6 @@ pub fn apply_rule(word: &str, rule: &str) -> String {
             _ => {}
         }
     }
-    out
 }
 
 pub fn rule_attack<W, R>(target: &str, algo: HashAlgo, words: &[W], rules: &[R]) -> Option<String>
@@ -891,15 +992,18 @@ where
     R: AsRef<str> + Sync,
 {
     let target = decode_target_digest(target)?;
-    words.par_iter().find_map_any(|word| {
-        let word = word.as_ref();
-        for rule in rules {
-            let candidate = apply_rule(word, rule.as_ref());
-            if digest_matches(algo, &candidate, &target) {
-                return Some(candidate);
-            }
-        }
-        None
+    words.par_chunks(RULE_WORD_CHUNK).find_map_any(|chunk| {
+        let mut batch = Batch::new(algo, &target, None, SaltPosition::Suffix);
+        let mut candidate = String::new();
+        chunk
+            .iter()
+            .find_map(|word| {
+                rules.iter().find_map(|rule| {
+                    apply_rule_into(word.as_ref(), rule.as_ref(), &mut candidate);
+                    batch.push(|input| input.extend_from_slice(candidate.as_bytes()))
+                })
+            })
+            .or_else(|| batch.flush())
     })
 }
 
@@ -962,50 +1066,10 @@ pub fn mask_attack(target: &str, algo: HashAlgo, mask: &str) -> Result<Option<St
         return Ok(None);
     };
 
-    let npos = positions.len();
-    // Place value of position i = product of bases to its right.
-    let mut places = vec![1u128; npos];
-    for i in (0..npos.saturating_sub(1)).rev() {
-        places[i] = places[i + 1]
-            .checked_mul(positions[i + 1].len() as u128)
-            .context("Mask place-value overflowed")?;
-    }
-
-    let stack_ok = npos <= MAX_STACK_MASK && positions.iter().flatten().all(char::is_ascii);
-
-    let found = if stack_ok {
-        (0..total).into_par_iter().find_map_any(|index| {
-            let mut rem = index;
-            let mut buf = [0u8; MAX_STACK_MASK];
-            for i in 0..npos {
-                let d = (rem / places[i]) as usize;
-                rem %= places[i];
-                buf[i] = positions[i][d] as u8;
-            }
-            let word = std::str::from_utf8(&buf[..npos]).expect("ASCII mask bytes");
-            if digest_matches(algo, word, &target) {
-                Some(word.to_owned())
-            } else {
-                None
-            }
-        })
-    } else {
-        (0..total).into_par_iter().find_map_any(|index| {
-            let mut rem = index;
-            let mut word = String::with_capacity(npos);
-            for i in 0..npos {
-                let d = (rem / places[i]) as usize;
-                rem %= places[i];
-                word.push(positions[i][d]);
-            }
-            if digest_matches(algo, &word, &target) {
-                Some(word)
-            } else {
-                None
-            }
-        })
-    };
-    Ok(found)
+    let symbols: Vec<Symbols> = positions.iter().map(|chars| Symbols::new(chars)).collect();
+    let symbols: Vec<&Symbols> = symbols.iter().collect();
+    let batch = || Batch::new(algo, &target, None, SaltPosition::Suffix);
+    Ok(search_positions(&symbols, batch))
 }
 
 pub fn hybrid_attack<S: AsRef<str> + Sync>(
@@ -1046,36 +1110,40 @@ pub fn hybrid_attack<S: AsRef<str> + Sync>(
         return Ok(None);
     };
 
-    let found = words.par_iter().find_map_any(|word| {
-        let word = word.as_ref();
-        let mut buf = String::with_capacity(word.len() + max_digits as usize);
-        for digits in min_digits..=max_digits {
-            let max_n = 10u32.pow(digits);
-            for n in 0..max_n {
-                buf.clear();
-                buf.push_str(word);
-                append_zero_padded(&mut buf, n, digits);
-                if digest_matches(algo, &buf, &target) {
-                    return Some(buf);
-                }
-                if also_prefix && digits > 0 {
-                    buf.clear();
-                    append_zero_padded(&mut buf, n, digits);
-                    buf.push_str(word);
-                    if digest_matches(algo, &buf, &target) {
-                        return Some(buf);
-                    }
-                }
-            }
-        }
-        None
+    let found = words.par_chunks(HYBRID_WORD_CHUNK).find_map_any(|chunk| {
+        let mut batch = Batch::new(algo, &target, None, SaltPosition::Suffix);
+        chunk
+            .iter()
+            .find_map(|word| {
+                let word = word.as_ref().as_bytes();
+                (min_digits..=max_digits).find_map(|digits| {
+                    (0..10u32.pow(digits)).find_map(|n| {
+                        batch
+                            .push(|input| {
+                                input.extend_from_slice(word);
+                                append_zero_padded(input, n, digits);
+                            })
+                            .or_else(|| {
+                                (also_prefix && digits > 0)
+                                    .then(|| {
+                                        batch.push(|input| {
+                                            append_zero_padded(input, n, digits);
+                                            input.extend_from_slice(word);
+                                        })
+                                    })
+                                    .flatten()
+                            })
+                    })
+                })
+            })
+            .or_else(|| batch.flush())
     });
     Ok(found)
 }
 
 /// Append `n` as a `width`-digit decimal with leading zeros (`width == 0` is a
 /// no-op).
-fn append_zero_padded(buf: &mut String, mut n: u32, width: u32) {
+fn append_zero_padded(buf: &mut Vec<u8>, mut n: u32, width: u32) {
     if width == 0 {
         return;
     }
@@ -1086,9 +1154,7 @@ fn append_zero_padded(buf: &mut String, mut n: u32, width: u32) {
         tmp[i] = b'0' + (n % 10) as u8;
         n /= 10;
     }
-    for &b in &tmp[..width] {
-        buf.push(b as char);
-    }
+    buf.extend_from_slice(&tmp[..width]);
 }
 
 #[must_use]

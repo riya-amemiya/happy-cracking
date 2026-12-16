@@ -4,8 +4,8 @@
 `clap::Subcommand` enum and a `run` function, and `HashCryptoCommands` in
 `crates/app/happy-cracking/src/main.rs` turns them into the commands below.
 The same enum also holds `hashcrack` and `zipcrack`, which belong to
-`hc-crack`. The crate depends on `hc-encoding` of the workspace. It takes
-its digests from `md-5`, `sha1`, and `sha2`, base64url from
+`hc-crack`. The crate depends on `hc-digest` and `hc-encoding` of the
+workspace. It takes its digests from `hc-digest`, base64url from
 `hc_encoding::base64::encode_url_safe` and `decode_url_safe`, JSON
 from `serde_json`, and parallel iteration from `rayon`. The options and the
 output of each command are in [Hash and crypto](../readme/hash-and-crypto.md).
@@ -30,13 +30,13 @@ flowchart LR
     cli --> ext["hash_ext::run"]
     cli --> jwt["jwt::run"]
     forge -- "fold_chunk8, fold_byte, compute_bytes" --> crc
-    hash --> digests["md-5, sha1, sha2"]
+    hash --> digests["hc-digest"]
     hmac --> digests
-    ext -- "compress256" --> block["sha2::block_api"]
+    ext -- "compress256" --> block["hc_digest::sha256"]
     jwt --> digests
     jwt --> b64["hc_encoding::base64 encode_url_safe, decode_url_safe"]
     jwt --> json["serde_json"]
-    jwt --> par["rayon par_split"]
+    jwt --> par["rayon find_map_any over chunks"]
 ```
 
 ## Input limits
@@ -98,7 +98,7 @@ and each rule that holds appends its names to the list.
 
 ## HMAC
 
-`hmac::hmac` is one generic function over `sha2::Digest`. A key longer than
+`hmac::hmac` is one generic function over `hc_digest::Digest`. A key longer than
 the block is replaced by its digest, the key is padded with zeros to the
 block, and the tag is `H((key ^ 0x5c) || H((key ^ 0x36) || message))`. The
 block is 64 bytes for MD5, SHA-1, and SHA-256, and 128 bytes for SHA-512.
@@ -204,7 +204,7 @@ original message ended. `sha256_padding` rebuilds the padding that SHA-256
 put after `secret || message`: `0x80`, zeros, and the bit length as a 64-bit
 big-endian number, up to a multiple of 64 bytes. The appended data then gets
 the padding of the whole extended message from `sha256_finish_padding`, and
-`compress256` of `sha2::block_api` runs over those blocks. The forged suffix
+`hc_digest::sha256::compress256` runs over those blocks. The forged suffix
 is the glue padding followed by the appended data, which is what the user
 sends after the original message.
 
@@ -227,8 +227,8 @@ flowchart TD
     decode --> alg["extract_algorithm reads alg with serde_json"]
     alg --> vul["find_vulnerabilities"]
     alg --> crack["crack: HS256, HS384, or HS512 only"]
-    crack --> words["Wordlist through read_jwt_bytes_with_limit, par_split on newline"]
-    words --> mac["hs_mac and constant_time_eq for each line"]
+    crack --> words["Wordlist through read_jwt_bytes_with_limit, chunks of 64 KiB cut at newlines"]
+    words --> mac["HmacCheck and constant_time_eq for each line"]
     decode --> none["forge_none: payload kept, alg none, empty signature"]
     decode --> confuse["forge_alg_confusion: alg replaced, HMAC with the key file"]
 ```
@@ -273,12 +273,20 @@ in it, so no re-encoding changes the signing input. The wordlist comes from
 `read_jwt_bytes_with_limit`, which reads through `take(max + 1)`, so even a
 file without an end stops one byte past `MAX_JWT_WORDLIST_BYTES`.
 `read_jwt_bytes_with_limit_bounds_device_without_eof` pins that with
-`/dev/zero`. `par_split` cuts the bytes at newlines across the rayon pool,
-and `crack_one_secret` strips a trailing carriage return, skips an empty
-line, computes the MAC with `hs_mac`, and compares it with
-`constant_time_eq`. `find_map_any` returns the secret of any matching line.
-`hs_mac` uses a block of 64 bytes for HS256 and 128 bytes for
-HS384 and HS512. `jwt.rs` carries its own `hmac_digest` and
+`/dev/zero`. `crack_hmac_secret` cuts the bytes into chunks of
+`WORDLIST_CHUNK`, 64 KiB, and `line_start` moves each cut to the start of
+the next line, so every line belongs to exactly one chunk. `find_map_any` of
+rayon runs over the chunks. A chunk splits its bytes at newlines, strips a
+trailing carriage return, skips an empty line, and checks each secret with
+one `HmacCheck` of the digest of the algorithm. `HmacCheck` keeps the inner
+padded key followed by the signing input, and the outer padded key followed
+by room for the inner digest, in two buffers that it reuses for every
+secret. `HmacCheck::matches` writes the two padded keys, with a key longer
+than the block replaced by its digest, hashes each buffer once with
+`Digest::digest`, and compares the MAC with `constant_time_eq`.
+`find_map_any` returns the secret of any matching line. `HmacCheck` and
+`hs_mac` use a block of 64 bytes for HS256 and 128 bytes for HS384 and
+HS512. `jwt.rs` carries its own `hmac_digest` and
 `constant_time_eq`, which follow the same construction as `hmac::hmac` and
 `hmac::ct_eq`, both private to `hmac.rs`.
 
@@ -301,6 +309,7 @@ object nor `null` reaches `header_val["alg"] = ...`, and the `IndexMut` of
 1.0.157.
 
 `verify_hs` and `crack_hmac_secret_list` are library functions that no
-command calls. `crates/crypto/hash/tests/jwt_attack_test.rs` uses them to
+command calls. `crack_hmac_secret_list` splits its list into chunks of
+`SECRET_CHUNK`, 1,024 secrets, and checks them the same way. `crates/crypto/hash/tests/jwt_attack_test.rs` uses them to
 check the cracker and the confusion forge against a token signed with the
 secret `secret`.
