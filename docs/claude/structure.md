@@ -1,0 +1,266 @@
+# Codebase Structure
+
+```tree
+happy-cracking/
+├── Cargo.toml                # Virtual workspace manifest: members, [workspace.package], [workspace.dependencies], lints, release profile
+├── Cargo.lock                # Dependency lock file
+├── README.md                 # User guide, also the crates.io README of happy-cracking
+├── crates/
+│   ├── app/
+│   │   ├── happy-cracking/   # The happy-cracking CLI and library
+│   │   │   ├── src/
+│   │   │   │   ├── main.rs       # CLI entry point with clap subcommands
+│   │   │   │   ├── lib.rs        # Library root, exposes crypto
+│   │   │   │   └── crypto/mod.rs # Re-exports the modules of the hc-* crates as happy_cracking::crypto::<module>
+│   │   │   └── tests/        # CLI tests that run the happy-cracking binary
+│   │   │       ├── cli_help_test.rs # Checks that README.md documents every command of --help
+│   │   │       ├── affine_test.rs
+│   │   │       ├── autodecode_test.rs
+│   │   │       ├── caesar_test.rs
+│   │   │       ├── hashcrack_test.rs
+│   │   │       ├── jwt_test.rs
+│   │   │       ├── portscan_test.rs
+│   │   │       ├── rc4_test.rs
+│   │   │       ├── solve_test.rs
+│   │   │       ├── substitution_test.rs
+│   │   │       ├── vigenere_crack_test.rs
+│   │   │       ├── wordgen_test.rs
+│   │   │       ├── xor_test.rs
+│   │   │       └── zipcrack_test.rs
+│   │   ├── hrg/              # GNU grep + ripgrep compatible searcher, binaries hrg, hgrep, hg (argv0 picks colliding flag meanings)
+│   │   │   ├── src/          # Argument parsing, search drivers, output, and src/doc help and man page templates
+│   │   │   └── tests/        # hgrep_test.rs and hg_test.rs run the binaries
+│   │   └── hfd/              # find + fd compatible walker, binaries hfd, hfind
+│   │       ├── src/          # find expression parser and walker, and src/fd for the fd command line
+│   │       └── tests/        # hfind_test.rs runs the binaries
+│   ├── crypto/
+│   │   ├── cipher/           # hc-cipher: classic ciphers
+│   │   │   ├── src/
+│   │   │   │   ├── adfgvx.rs         # ADFGVX cipher
+│   │   │   │   ├── affine.rs         # Affine cipher (ax+b mod 26)
+│   │   │   │   ├── atbash.rs         # Atbash cipher (A↔Z substitution)
+│   │   │   │   ├── baconian.rs       # Baconian cipher (5-bit A/B encoding)
+│   │   │   │   ├── beaufort.rs       # Beaufort cipher (self-reciprocal Vigenere variant)
+│   │   │   │   ├── bifid.rs          # Bifid cipher
+│   │   │   │   ├── caesar.rs         # Caesar cipher encrypt/decrypt/bruteforce
+│   │   │   │   ├── columnar.rs       # Columnar transposition cipher
+│   │   │   │   ├── enigma.rs         # Enigma I/M3/M4 encrypt/decrypt and crib recovery
+│   │   │   │   ├── foursquare.rs     # Four-square cipher
+│   │   │   │   ├── gronsfeld.rs      # Gronsfeld cipher (numeric Vigenere)
+│   │   │   │   ├── hill.rs           # Hill cipher (matrix-based)
+│   │   │   │   ├── playfair.rs       # Playfair cipher (5x5 digraph substitution)
+│   │   │   │   ├── polybius.rs       # Polybius square cipher
+│   │   │   │   ├── polybius_utils.rs # Helper for Polybius square-based ciphers
+│   │   │   │   ├── railfence.rs      # Rail Fence transposition cipher
+│   │   │   │   ├── rot.rs            # ROT13, ROT47, and generic rotation cipher
+│   │   │   │   ├── shared.rs         # Shared crypto utilities
+│   │   │   │   ├── substitution.rs   # Simple substitution cipher
+│   │   │   │   └── vigenere.rs       # Vigenere polyalphabetic cipher
+│   │   │   └── tests/
+│   │   │       ├── adfgvx_test.rs
+│   │   │       ├── affine_test.rs
+│   │   │       ├── atbash_test.rs
+│   │   │       ├── baconian_test.rs
+│   │   │       ├── beaufort_test.rs
+│   │   │       ├── bifid_test.rs
+│   │   │       ├── caesar_test.rs
+│   │   │       ├── columnar_dos.rs   # Regression test for Columnar DoS
+│   │   │       ├── columnar_test.rs
+│   │   │       ├── enigma_test.rs
+│   │   │       ├── foursquare_test.rs
+│   │   │       ├── gronsfeld_test.rs
+│   │   │       ├── hill_test.rs
+│   │   │       ├── playfair_test.rs
+│   │   │       ├── polybius_test.rs
+│   │   │       ├── railfence_dos.rs  # Regression test for Rail Fence DoS
+│   │   │       ├── railfence_test.rs
+│   │   │       ├── rot_test.rs
+│   │   │       ├── substitution_test.rs
+│   │   │       ├── vigenere_crack_test.rs
+│   │   │       └── vigenere_test.rs
+│   │   ├── encoding/         # hc-encoding: CTF encodings
+│   │   │   ├── src/
+│   │   │   │   ├── a1z26.rs          # A=1, Z=26 number-letter cipher
+│   │   │   │   ├── base32.rs         # Base32 encode/decode
+│   │   │   │   ├── base45.rs         # Base45 (RFC 9285) encode/decode
+│   │   │   │   ├── base58.rs         # Base58 encode/decode
+│   │   │   │   ├── base62.rs         # Base62 encode/decode
+│   │   │   │   ├── base64.rs         # Base64 encode/decode
+│   │   │   │   ├── base85.rs         # Base85 (ASCII85) encode/decode
+│   │   │   │   ├── base91.rs         # Base91 encode/decode
+│   │   │   │   ├── baudot.rs         # Baudot/ITA2 telegraph code
+│   │   │   │   ├── binary.rs         # Binary (8-bit) encode/decode
+│   │   │   │   ├── braille.rs        # Braille encoding
+│   │   │   │   ├── hex.rs            # Hex encode/decode
+│   │   │   │   ├── morse.rs          # Morse code encode/decode
+│   │   │   │   ├── nato.rs           # NATO phonetic alphabet
+│   │   │   │   ├── phone.rs          # Phone keypad multi-tap
+│   │   │   │   ├── quotedprintable.rs # Quoted-Printable (RFC 2045) encode/decode
+│   │   │   │   ├── semaphore.rs      # Flag semaphore encoding
+│   │   │   │   ├── tapcode.rs        # Tap code encoding
+│   │   │   │   ├── url.rs            # URL encode/decode (percent-encoding)
+│   │   │   │   └── uuencode.rs       # uuencode/uudecode
+│   │   │   └── tests/
+│   │   │       ├── a1z26_test.rs
+│   │   │       ├── base32_test.rs
+│   │   │       ├── base45_test.rs
+│   │   │       ├── base58_test.rs
+│   │   │       ├── base62_test.rs
+│   │   │       ├── base64_test.rs
+│   │   │       ├── base85_test.rs
+│   │   │       ├── base91_test.rs
+│   │   │       ├── baudot_test.rs
+│   │   │       ├── binary_test.rs
+│   │   │       ├── braille_test.rs
+│   │   │       ├── hex_test.rs
+│   │   │       ├── morse_test.rs
+│   │   │       ├── nato_test.rs
+│   │   │       ├── phone_test.rs
+│   │   │       ├── quotedprintable_test.rs
+│   │   │       ├── semaphore_test.rs
+│   │   │       ├── tapcode_test.rs
+│   │   │       ├── url_test.rs
+│   │   │       └── uuencode_test.rs
+│   │   ├── hash/             # hc-hash: checksums, hashes, and JWT
+│   │   │   ├── src/
+│   │   │   │   ├── crc32.rs          # CRC32 checksum
+│   │   │   │   ├── crc32_forge.rs    # CRC32 forgery
+│   │   │   │   ├── hash.rs           # Generate MD5, SHA1, SHA256, SHA512
+│   │   │   │   ├── hash_ext.rs       # Hash length extension attack
+│   │   │   │   ├── hashid.rs         # Identify hash type from string
+│   │   │   │   ├── hmac.rs           # HMAC calculation
+│   │   │   │   └── jwt.rs            # JWT decode, analysis, and attacks
+│   │   │   └── tests/
+│   │   │       ├── crc32_forge_test.rs
+│   │   │       ├── crc32_test.rs
+│   │   │       ├── hash_ext_test.rs
+│   │   │       ├── hash_test.rs
+│   │   │       ├── hashid_test.rs
+│   │   │       ├── hmac_test.rs
+│   │   │       ├── jwt_attack_test.rs # JWT attack tests
+│   │   │       └── jwt_test.rs
+│   │   ├── math/             # hc-math: number theory and public key tools
+│   │   │   ├── src/
+│   │   │   │   ├── dh.rs             # Diffie-Hellman key exchange
+│   │   │   │   ├── ec.rs             # Elliptic curve operations
+│   │   │   │   ├── mathtools.rs      # Number theory (GCD, modinv, modpow, Montgomery)
+│   │   │   │   ├── numbersys.rs      # Number base conversion (2-36)
+│   │   │   │   ├── primes.rs         # Prime factorization and primality test
+│   │   │   │   └── rsa.rs            # RSA utilities
+│   │   │   └── tests/
+│   │   │       ├── dh_dos.rs         # Regression test for DH DoS
+│   │   │       ├── dh_test.rs
+│   │   │       ├── ec_dos.rs         # Regression test for EC DoS
+│   │   │       ├── ec_security_test.rs # Security tests for Elliptic Curve
+│   │   │       ├── ec_test.rs
+│   │   │       ├── mathtools_security_test.rs # Math security tests
+│   │   │       ├── mathtools_test.rs
+│   │   │       ├── numbersys_test.rs
+│   │   │       ├── primes_dos.rs     # Regression test for Pollard's Rho DoS
+│   │   │       ├── primes_test.rs
+│   │   │       ├── rsa_attacks_test.rs # RSA attacks tests
+│   │   │       ├── rsa_auto_test.rs  # RSA auto attack tests
+│   │   │       ├── rsa_compute_d_dos.rs # Regression test for RSA compute-d DoS
+│   │   │       ├── rsa_dos.rs        # Regression test for RSA DoS
+│   │   │       ├── rsa_test.rs
+│   │   │       └── rsa_zero_mod_fix.rs # Regression test for RSA zero modulus
+│   │   └── symmetric/        # hc-symmetric: block and stream ciphers, XOR, and padding
+│   │       ├── src/
+│   │       │   ├── aes_cipher.rs     # AES-128 ECB/CBC encrypt/decrypt
+│   │       │   ├── bitrot.rs         # Bit rotation operations
+│   │       │   ├── des_cipher.rs     # DES/Triple-DES encrypt/decrypt
+│   │       │   ├── otp.rs            # One-time pad
+│   │       │   ├── padding.rs        # Padding scheme utilities
+│   │       │   ├── rc4.rs            # RC4 stream cipher
+│   │       │   └── xor.rs            # XOR cipher, single-byte bruteforce, key-length, crack, crib-drag
+│   │       └── tests/
+│   │           ├── aes_cipher_test.rs
+│   │           ├── bitrot_test.rs
+│   │           ├── des_cipher_test.rs
+│   │           ├── otp_test.rs
+│   │           ├── padding_test.rs
+│   │           ├── rc4_test.rs
+│   │           ├── xor_crack_test.rs
+│   │           ├── xor_keylength_test.rs
+│   │           └── xor_test.rs
+│   ├── search/
+│   │   ├── charset/          # hc-charset: character encoding detection and streaming decoding to UTF-8, unit tests in src/tests.rs
+│   │   ├── fs/               # hc-fs: ignore rules, git configuration, NFC name normalization, and home directory lookup
+│   │   ├── gnu/              # hc-gnu: GNU grep compatible regular expressions, locale classes, colors, exclude patterns, and output
+│   │   ├── grep/             # hc-grep: line searcher, regex matcher, and grep output printer
+│   │   ├── internal/         # hc-internal: re-exports the search crates as hc_internal::{encoding, gitconfig, gnu, grep, ignore, nfc, pcre, re, unixhome, walker}
+│   │   ├── pcre/             # hc-pcre: PCRE2 compatible regular expression engine, unit tests in src/tests.rs
+│   │   ├── re/               # hc-re: regular expression engine with the syntax of the regex crate, unit tests in src/tests.rs, benchmark in benches/re.rs
+│   │   ├── ucd/              # hc-ucd: Unicode 17 general categories, scripts, properties, case folding, and code point sets that hc-re and hc-pcre read
+│   │   └── walker/           # hc-walker: parallel directory walker with gitignore rules, globs, overrides, and file types, unit tests in src/tests.rs
+│   └── tools/
+│       ├── analysis/         # hc-analysis: identification and inspection tools
+│       │   ├── src/
+│       │   │   ├── cipherid.rs       # Heuristic encoding/cipher identification
+│       │   │   ├── entropy.rs        # Shannon entropy analysis
+│       │   │   ├── filetype.rs       # File type identification from magic bytes
+│       │   │   ├── frequency.rs      # Character frequency analysis
+│       │   │   ├── hexdump.rs        # Hex dump display
+│       │   │   ├── strings.rs        # Printable string extraction (ASCII and UTF-16LE)
+│       │   │   └── strtools.rs       # String tools (reverse, ord, chr)
+│       │   └── tests/
+│       │       ├── cipherid_test.rs
+│       │       ├── entropy_test.rs
+│       │       ├── filetype_test.rs
+│       │       ├── frequency_chi_ioc_test.rs
+│       │       ├── frequency_test.rs
+│       │       ├── hexdump_test.rs
+│       │       ├── strings_test.rs
+│       │       └── strtools_test.rs
+│       ├── crack/            # hc-crack: password cracking and wordlists
+│       │   ├── src/
+│       │   │   ├── hashcrack.rs      # Hash cracking (dictionary, rules, mask, hybrid, brute-force, lookup)
+│       │   │   ├── wordgen.rs        # Random, exhaustive, and mask string generation
+│       │   │   └── zipcrack.rs       # ZIP password cracking (ZipCrypto and WinZip AES)
+│       │   └── tests/
+│       │       ├── hashcrack_ext_test.rs
+│       │       ├── hashcrack_test.rs
+│       │       ├── wordgen_test.rs
+│       │       └── zipcrack_test.rs
+│       ├── net/              # hc-net: network tools
+│       │   ├── src/
+│       │   │   ├── httpload/         # Concurrent HTTP load generation
+│       │   │   └── portscan.rs       # nmap output parsing and port scanning
+│       │   └── tests/
+│       │       ├── httpload_test.rs
+│       │       └── portscan_test.rs
+│       ├── solve/            # hc-solve: automatic decoding and solving
+│       │   ├── src/
+│       │   │   ├── autodecode.rs     # Auto-detect and decode common encodings
+│       │   │   ├── chain.rs          # Chain multiple operations (CyberChef-style)
+│       │   │   └── solve.rs          # Aggressive auto-solve across encodings and classic ciphers
+│       │   └── tests/
+│       │       ├── autodecode_aggressive_test.rs
+│       │       ├── autodecode_test.rs
+│       │       ├── chain_test.rs
+│       │       └── solve_test.rs
+│       └── tls-provider/     # hc-tls-provider: pure Rust rustls CryptoProvider used by httpload in place of ring
+│           ├── src/          # AEAD, hashes, HMAC, key exchange, signatures, and the TLS 1.2 and 1.3 suites
+│           └── tests/        # {module}_test.rs files, with shared helpers in tests/common/mod.rs
+├── docs/
+│   ├── architecture.md       # Crates and modules, index of the design notes
+│   ├── architecture/         # Design notes with diagrams, one file per topic
+│   ├── claude/               # Parts of CLAUDE.md and AGENTS.md, each read for one kind of work
+│   ├── readme/               # User guides of the commands, one file per category of README.md
+│   └── hgrep-hfind-performance.md # Design differences behind the speed of hgrep and hfind
+├── fuzz/                     # cargo-fuzz targets, a nested workspace that depends on crates/app/happy-cracking
+├── .clusterfuzzlite/         # ClusterFuzzLite Dockerfile, build.sh, and project.yaml
+├── .github/bench/            # hc-re.py and tools.py, which bench.yml runs to compare a pull request with its base
+└── .github/workflows/
+    ├── bench.yml             # Benchmarks of hc-re and the search tools when the benchmark label is put on a pull request
+    ├── cflite_batch.yml      # ClusterFuzzLite batch fuzzing
+    ├── cflite_cron.yml       # ClusterFuzzLite pruning and coverage
+    ├── cflite_pr.yml         # ClusterFuzzLite PR fuzzing
+    ├── pr-body.yml           # Strip attribution lines from pull request bodies
+    ├── release.yml           # Publish every crate to crates.io on a version tag
+    └── static-check.yml      # CI pipeline
+```
+
+Each crate under `crates/` sits in a group directory (`app`, `crypto`, `search`, or `tools`) and is named after its package without the `hc-` prefix. Every crate except `happy-cracking` has its own `README.md`; `happy-cracking` uses the root `README.md` through `readme = "../../../README.md"`.
+
+Companion binaries ship from separate workspace packages: `cargo install hrg` installs `hrg`, `hgrep`, and `hg`, and `cargo install hfd` installs `hfd` and `hfind`. `cargo install happy-cracking` installs only `happy-cracking`. Shared walker, search, printer, regex, encoding, and filesystem helpers live in the crates under `crates/search/`, and the public `hc-internal` library at `crates/search/internal/` re-exports them for `hrg`, `hfd`, and other crates that depend on it. Each crate under `crates/` except `happy-cracking` has its own `README.md`, which crates.io shows on the crate page; `happy-cracking` points `readme` at the root `README.md`. `httpload` in `hc-net` builds its rustls configs with `hc_tls_provider::provider()` from `crates/tools/tls-provider/`, a pure Rust `CryptoProvider` that replaces the deprecated `ring` provider; it verifies servers only and refuses private keys. Every package takes its version from `[workspace.package]`, and every `hc-*` crate is pinned with `=` in `[workspace.dependencies]`, so bump them together; the release workflow publishes every package from one tag.
