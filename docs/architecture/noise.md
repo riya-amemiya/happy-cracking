@@ -98,14 +98,22 @@ multiplies with `u128` products. It precomputes r, r², r³, and r⁴ and folds
 four blocks with one reduction, h = (h + m₁)·r⁴ + m₂·r³ + m₃·r² + m₄·r. When
 the build enables AVX2, input of 1024 bytes or more goes first through 16
 lanes of five 26-bit limbs, which step by r¹⁶ and which `lanes` keeps in its
-own `#[inline(never)]` function so that the loop is vectorized. The 16 lanes
-are folded back into the 44-bit accumulator at the end. Without AVX2 the
-26-bit lanes are slower than the 44-bit limbs, so they are not used.
+own `#[inline(never)]` function so that the loop is vectorized. On aarch64,
+where NEON is always there, the lanes take input of 4096 bytes or more,
+because at 1024 bytes the 44-bit limbs alone are faster there. The 16 lanes
+are folded back into the 44-bit accumulator at the end. On x86-64 without
+AVX2 the 26-bit lanes are slower than the 44-bit limbs, so they are not used.
 
 | Build, MB/s of `mac` | 4 KiB, both paths | 4 KiB, 44-bit only | 64 KiB, both paths | 64 KiB, 44-bit only |
 | --- | --- | --- | --- | --- |
 | x86-64 baseline, SSE2 | 2446 to 2567 | 2808 to 2845 | 2784 to 2808 | 2829 to 2882 |
 | x86-64-v3, AVX2 | 3590 to 3677 | 3125 to 3138 | 4515 to 4559 | 3128 to 3192 |
+| aarch64, Apple M4 Pro | 8005 to 8488 | 7165 to 7237 | 9581 to 10361 | 7310 to 7482 |
+
+The x86-64 rows come from the 4-core Xeon described below. The aarch64 row
+comes from three rounds on an Apple M4 Pro with Rust 1.100.1, where 64 KiB
+is 65519 bytes, and the same rounds gave 4966 to 5065 MB/s with both paths
+against 6540 to 6805 MB/s with the 44-bit limbs alone at 1 KiB.
 
 ## BLAKE2s
 
