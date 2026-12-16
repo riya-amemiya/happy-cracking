@@ -88,6 +88,7 @@ flowchart TD
     internal --> noise
     internal --> pcre
     internal --> re
+    internal --> ucd
     internal --> walker
     walker --> re
     fs --> re
@@ -115,13 +116,13 @@ flowchart TD
 | `hc-tls-provider` | `aead`, `ct`, `der`, `digest`, `ecdsa`, `ed25519`, `gcm`, `hash`, `hmac`, `kx`, `nist`, `random`, `rsa`, `tls12`, `tls13`, `verify` | Pure Rust rustls `CryptoProvider` for `httpload` with AES-GCM, ChaCha20-Poly1305, X25519, P-256, P-384, and the ECDSA, Ed25519, and RSA checks of server signatures, which refuses private keys and takes ChaCha20-Poly1305, X25519, and the Edwards25519 points from `hc-noise` |
 | `hc-re` | `columns`, `dfa`, `hir`, `nfa`, `parse`, `pike`, `prefilter`, `set`, `sparse`, `split`, `tables`, `unicode`, `utf8` | Regular expression engine with the syntax and the leftmost-first matches of the regex crate, with a Thompson NFA, lazy DFAs, a PikeVM, literal prefilters, and `RegexSet` |
 | `hc-pcre` | `ast`, `check`, `compile`, `error`, `lits`, `parse`, `possess`, `prefilter`, `prog`, `start`, `utf8check`, `vm` | PCRE2 compatible backtracking engine behind `--pcre2` of `hrg`, with the PCRE2 options, verbs, and error codes, and a literal prefilter that searches with `hc-re` |
-| `hc-ucd` | `charset`, `tables` | Unicode 17.0.0 tables of general categories, scripts, binary properties, grapheme breaks, bidi classes, case folding, and PCRE2 property names, with the `CharSet` range type |
+| `hc-ucd` | `charset`, `tables` | Unicode 17.0.0 tables of general categories, scripts, binary properties, grapheme breaks, bidi classes, case folding, PCRE2 property names, and canonical decomposition and composition, with the `CharSet` range type |
 | `hc-walker` | `default_types`, `dir`, `fsys`, `gitignore`, `glob`, `overrides`, `types`, `walk` | Sequential and parallel directory walks filtered by `.gitignore`, `.ignore`, the global and explicit ignore files, globs, overrides, and file types |
 | `hc-fs` | `gitconfig`, `ignore`, `nfc`, `unixhome` | The git ignore rules and the git configuration with its includes that the find syntax of `hfind` and the GNU recursion of `hgrep` read, NFC names on macOS, and the home directory of `~user` |
 | `hc-charset` | `cjk`, `data`, `machine`, `single_byte`, `unicode` | The choice of an encoding from a byte order mark or a label, and the streaming decoding of 40 encodings to UTF-8 |
 | `hc-grep` | `bytes`, `matcher`, `printer`, `regex`, `searcher` | Line searcher, regex matcher, and grep output printer |
 | `hc-gnu` | `colors`, `exclude`, `locale`, `output`, `regex`, `tables` | GNU grep compatible regular expressions, locale classes, colors, exclude patterns, and output |
-| `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{encoding, gitconfig, gnu, grep, ignore, nfc, pcre, re, unixhome, walker}`, and of `hc-noise` as `hc_internal::noise` for Dartel |
+| `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{encoding, gitconfig, gnu, grep, ignore, nfc, pcre, re, ucd, unixhome, walker}`, and of `hc-noise` as `hc_internal::noise` for Dartel |
 | `hrg` | `app`, `escape`, `flags`, `gitfilter`, `gnu_search`, `gnuwalk`, `haystack`, `hiargs`, `hostname`, `matchers`, `messages`, `ordered`, `out`, `patterns`, `process`, `queue`, `worker`, `doc`, `bin` | The `hrg`, `hgrep`, and `hg` binaries, which take the GNU grep or the ripgrep meaning of a flag from the program name, and search with the GNU printer in the order of the walk or with the printers of `hc-grep` in parallel |
 | `hfd` | `args`, `expr`, `walk`, `fd`, `bin` | The `hfd` and `hfind` binaries, which read a command line as a find expression evaluated on their own preorder walk, or as an fd command line run on `hc-walker` |
 
@@ -144,7 +145,7 @@ Each topic has its own file in `docs/architecture/`.
 - [TLS provider](architecture/tls-provider.md) covers the rustls `CryptoProvider` of `hc-tls-provider`.
 - [Regex engine](architecture/regex-engine.md) covers `hc-re` from parsing to its matching engines, and its benchmark.
   - [PCRE](architecture/pcre.md) covers the PCRE2 compatible engine of `hc-pcre`.
-  - [Unicode data](architecture/unicode-data.md) covers the tables of `hc-ucd` that both engines read.
+  - [Unicode data](architecture/unicode-data.md) covers the tables of `hc-ucd` that both engines read, and its canonical decomposition and composition.
 - [Walker](architecture/walker.md) covers the parallel directory walker of `hc-walker`.
   - [Filesystem helpers](architecture/filesystem-helpers.md) covers the ignore rules, git configuration, name normalization, and home directory lookup of `hc-fs`.
 - [Charset](architecture/charset.md) covers how `hc-charset` picks an encoding from a byte order mark or a label and decodes it to UTF-8 in one call or as a stream.
