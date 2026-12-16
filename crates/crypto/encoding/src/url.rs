@@ -48,15 +48,12 @@ pub fn decode(input: &str) -> Result<String> {
     let mut out = Vec::with_capacity(input.len());
     let mut rest = input.trim().as_bytes();
     while let Some((&byte, tail)) = rest.split_first() {
-        rest = match escaped(byte, tail) {
-            Some(value) => {
-                out.push(value);
-                &tail[2..]
-            }
-            None => {
-                out.push(byte);
-                tail
-            }
+        rest = if let Some(value) = escaped(byte, tail) {
+            out.push(value);
+            &tail[2..]
+        } else {
+            out.push(byte);
+            tail
         };
     }
     String::from_utf8(out).map_err(|e| anyhow::anyhow!("Failed to decode URL: {e}"))
