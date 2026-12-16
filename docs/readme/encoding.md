@@ -49,9 +49,9 @@ Every encoder reads the UTF-8 bytes of TEXT. Every decoder of the base-N and byt
 
 ## base64
 
-`happy-cracking base64 encode TEXT` prints the Base64 form of TEXT, with `=` padding, as `umt_to_base64` of `umt_rust` writes it. `Hello` gives `SGVsbG8=`.
+`happy-cracking base64 encode TEXT` prints the Base64 form of TEXT in the alphabet `A` to `Z`, `a` to `z`, `0` to `9`, `+`, and `/`, padded with `=` to a multiple of 4 characters. `Hello` gives `SGVsbG8=`.
 
-`happy-cracking base64 decode TEXT` prints the decoded text. Input that `umt_from_base64` refuses is reported as `Failed to decode Base64`.
+`happy-cracking base64 decode TEXT` prints the decoded text. Input whose length is not a multiple of 4, which has `=` anywhere but at the end, a character outside the alphabet, bits after the last byte that are not zero, or bytes that are not UTF-8 is reported as `Failed to decode Base64`.
 
 ```sh
 happy-cracking base64 encode "Hello, World!"

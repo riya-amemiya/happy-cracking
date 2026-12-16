@@ -10,10 +10,9 @@ variant per module and hands the action to the `run` of that module, which
 `happy_cracking::crypto::<module>`. [Encoding](../readme/encoding.md) is the
 user guide of the commands.
 
-The crate depends on no other crate of the workspace. Base64 goes through
-`umt_to_base64` and `umt_from_base64` of `umt_rust`, URL encoding through
-`urlencoding`, and Base58 and Base62 through `BigUint` of `num-bigint`. Every
-other encoding is written in the crate. `hc-symmetric`, `hc-analysis`, and
+The crate depends on no other crate of the workspace. URL encoding goes
+through `urlencoding`, and Base58 and Base62 through `BigUint` of
+`num-bigint`. Every other encoding is written in the crate. `hc-symmetric`, `hc-analysis`, and
 `hc-solve` depend on `hc-encoding`.
 
 ```mermaid
@@ -45,7 +44,7 @@ them refuse bytes that are not UTF-8. The text codes build their output from
 | `base45` | `0` to `9`, `A` to `Z`, space, `$%*+-./:` | 2 bytes to 3 characters, a last byte to 2 | None | None |
 | `base58` | `1` to `9` and the letters without `I`, `O`, and `l` | The whole input as one `BigUint` | One `1` per leading zero byte | `MAX_BASE58_BYTES`, 65536 bytes |
 | `base62` | `0` to `9`, `A` to `Z`, `a` to `z` | The whole input as one `BigUint` | One `0` per leading zero byte | `MAX_BASE62_BYTES`, 65536 bytes |
-| `base64` | That of `umt_rust` | That of `umt_rust` | `=`, as in `SGVsbG8=` for `Hello` | None |
+| `base64` | `A` to `Z`, `a` to `z`, `0` to `9`, `+`, `/` | 3 bytes to 4 characters | `=` up to a multiple of 4 characters, as in `SGVsbG8=` for `Hello` | None |
 | `base85` | `!` to `u`, and `z` | 4 bytes to 5 characters | `z` for a group of four zero bytes | None |
 | `base91` | 91 characters, listed below | 13 or 14 bits to 2 characters | None | None |
 
@@ -83,8 +82,12 @@ input after trimming it, so whitespace around a valid text does not count, as
 `run_rejects_oversized_encode_input` require the refusal to come within
 100 ms, before any `BigUint` conversion.
 
-Base64 is `umt_to_base64` and `umt_from_base64`. `decode` trims its input,
-and an error of `umt_from_base64` is reported as `Failed to decode Base64`.
+Base64 `encode` writes each group of 3 bytes as 4 characters, and a last
+group of 1 or 2 bytes as 2 or 3 characters followed by `==` or `=`. `decode`
+trims its input and refuses, as `Failed to decode Base64`, a length that is
+not a multiple of 4, `=` anywhere but at the end of the last group, a
+character outside the alphabet, bits after the last byte that are not zero,
+and bytes that are not UTF-8.
 
 Base85 is Ascii85. `encode` reads each full group of 4 bytes as a big-endian
 `u32` and writes it as 5 digits counted from `!`, or as `z` when the group is
