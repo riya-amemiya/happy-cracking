@@ -124,7 +124,7 @@ The source and the tests show these differences in how a command line reaches th
 
 - A line that holds a find primary is read as find syntax, also under `hfd`, so `hfd src -type d` lists directories with find syntax. Put `--` before such a word to search for it as a pattern.
 - Usage lines, error messages, help texts, and completion scripts name the program as it was run, such as `Usage: hfd [OPTIONS] [pattern] [path]...` and `[hfd error]:`.
-- `hfd --version` prints the program name and the version of the `hfd` package.
+- `hfd --version` prints the program name and the version of the `hc-find` package, which is the version of every package of the workspace.
 - `--gen-completions bash`, `elvish`, `fish`, `powershell`, or `zsh` prints a completion script. Without a value, the shell is taken from `SHELL`. The option is not listed in the help.
 
 | Variable | Effect |
