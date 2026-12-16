@@ -12,8 +12,5 @@ clap.workspace = true
 num-bigint.workspace = true
 num-traits = "0.2.19"
 
-[dev-dependencies]
-hex = "0.4.3"
-
 [lints]
 workspace = true

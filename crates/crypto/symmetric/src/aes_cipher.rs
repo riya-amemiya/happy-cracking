@@ -91,8 +91,8 @@ fn bounded_aes_hex(hex_str: &str, max_bytes: usize) -> Result<&str> {
 }
 
 fn invalid_aes_hex<T>(hex_str: &str) -> Result<T> {
-    match hex::decode(hex_str) {
-        Err(err) => Err(anyhow::Error::new(err).context("Failed to decode hex input")),
+    match hc_encoding::hex::decode_hex(hex_str) {
+        Err(err) => Err(err.context("Failed to decode hex input")),
         Ok(_) => Err(anyhow::anyhow!("Failed to decode hex input")),
     }
 }

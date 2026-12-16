@@ -98,7 +98,7 @@ fn bruteforce_run_reads_hex_under_limit() {
     let original = b"flag";
     let encrypted: Vec<u8> = original.iter().map(|&b| b ^ 0x42).collect();
     xor::run(xor::XorAction::Bruteforce {
-        input: hex::encode(&encrypted),
+        input: hc_encoding::hex::encode_bytes(&encrypted),
         printable: true,
     })
     .unwrap();
@@ -145,8 +145,8 @@ fn library_bruteforce_accepts_input_beyond_cli_cap() {
 #[test]
 fn cipher_run_reads_key_hex_under_limit() {
     xor::run(xor::XorAction::Cipher {
-        input: hex::encode(b"Hello"),
-        key: hex::encode(b"A"),
+        input: hc_encoding::hex::encode_bytes(b"Hello"),
+        key: hc_encoding::hex::encode_bytes(b"A"),
         ascii: false,
     })
     .unwrap();
@@ -178,7 +178,7 @@ fn ascii_key_bytes_with_limit_accepts_empty() {
 #[test]
 fn cipher_run_reads_ascii_key_under_limit() {
     xor::run(xor::XorAction::Cipher {
-        input: hex::encode(b"Hello"),
+        input: hc_encoding::hex::encode_bytes(b"Hello"),
         key: "A".into(),
         ascii: true,
     })
@@ -237,7 +237,7 @@ fn xor_hex_matches_decode_xor_encode(input_hex: &str, key: &[u8]) {
     let decoded = xor::decode_xor_hex_with_limit(input_hex, xor::MAX_XOR_BYTES).unwrap();
     let expected = xor::xor_bytes(&decoded, key);
     assert_eq!(plain, expected);
-    assert_eq!(hex_out, hex::encode(&expected));
+    assert_eq!(hex_out, hc_encoding::hex::encode_bytes(&expected));
 }
 
 #[test]
@@ -303,7 +303,7 @@ fn xor_hex_rejects_oversized() {
 #[test]
 fn xor_hex_4k_matches_library_path() {
     let data: Vec<u8> = (0u8..=255).cycle().take(4096).collect();
-    xor_hex_matches_decode_xor_encode(&hex::encode(&data), b"KEY");
+    xor_hex_matches_decode_xor_encode(&hc_encoding::hex::encode_bytes(&data), b"KEY");
 }
 
 #[test]

@@ -165,7 +165,7 @@ pub fn decode(token: &str) -> Result<JwtParts> {
 
     let sig_bytes =
         decode_url_safe(sig_b64).context("Failed to decode JWT signature (invalid base64url)")?;
-    let signature_hex = hex::encode(&sig_bytes);
+    let signature_hex = hc_encoding::hex::encode_bytes(&sig_bytes);
 
     Ok(JwtParts {
         header,

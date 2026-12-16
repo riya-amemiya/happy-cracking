@@ -150,22 +150,22 @@ fn hmac<D: Digest>(key: &[u8], message: &[u8], block_size: usize) -> Vec<u8> {
 
 #[must_use]
 pub fn hmac_md5(key: &[u8], message: &[u8]) -> String {
-    hex::encode(hmac::<Md5>(key, message, 64))
+    hc_encoding::hex::encode_bytes(&hmac::<Md5>(key, message, 64))
 }
 
 #[must_use]
 pub fn hmac_sha1(key: &[u8], message: &[u8]) -> String {
-    hex::encode(hmac::<Sha1>(key, message, 64))
+    hc_encoding::hex::encode_bytes(&hmac::<Sha1>(key, message, 64))
 }
 
 #[must_use]
 pub fn hmac_sha256(key: &[u8], message: &[u8]) -> String {
-    hex::encode(hmac::<Sha256>(key, message, 64))
+    hc_encoding::hex::encode_bytes(&hmac::<Sha256>(key, message, 64))
 }
 
 #[must_use]
 pub fn hmac_sha512(key: &[u8], message: &[u8]) -> String {
-    hex::encode(hmac::<Sha512>(key, message, 128))
+    hc_encoding::hex::encode_bytes(&hmac::<Sha512>(key, message, 128))
 }
 
 /// Constant-time byte-slice equality check.
@@ -212,7 +212,7 @@ fn verify_with<D: Digest>(
     if expected_tag_hex.len() > MAX_HMAC_TAG_HEX_LEN {
         return false;
     }
-    match hex::decode(expected_tag_hex) {
+    match hc_encoding::hex::decode_hex(expected_tag_hex) {
         Ok(expected) => ct_eq(&hmac::<D>(key, message, block_size), &expected),
         Err(_) => false,
     }

@@ -13,8 +13,8 @@ fn run_rc4(args: &[&str]) -> std::process::Output {
 #[test]
 fn rc4_cipher_cli_escapes_control_characters() {
     let ct = rc4::rc4(CTRL_PLAIN.as_bytes(), b"Key").unwrap();
-    let hex_in = hex::encode(&ct);
-    let key_hex = hex::encode(b"Key");
+    let hex_in = hc_encoding::hex::encode_bytes(&ct);
+    let key_hex = hc_encoding::hex::encode_bytes(b"Key");
     let output = run_rc4(&["rc4", "cipher", &hex_in, "--key", &key_hex]);
     assert!(output.status.success(), "{:?}", output.stderr);
     let stdout = String::from_utf8(output.stdout).unwrap();
@@ -26,8 +26,8 @@ fn rc4_cipher_cli_escapes_control_characters() {
 #[test]
 fn rc4_cipher_cli_prints_plain_ascii() {
     let ct = rc4::rc4(b"Hello", b"Key").unwrap();
-    let hex_in = hex::encode(&ct);
-    let key_hex = hex::encode(b"Key");
+    let hex_in = hc_encoding::hex::encode_bytes(&ct);
+    let key_hex = hc_encoding::hex::encode_bytes(b"Key");
     let output = run_rc4(&["rc4", "cipher", &hex_in, "--key", &key_hex]);
     assert!(output.status.success(), "{:?}", output.stderr);
     let stdout = String::from_utf8(output.stdout).unwrap();

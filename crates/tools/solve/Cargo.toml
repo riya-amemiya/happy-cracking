@@ -13,8 +13,5 @@ hc-analysis.workspace = true
 hc-cipher.workspace = true
 hc-encoding.workspace = true
 
-[dev-dependencies]
-hex = "0.4.3"
-
 [lints]
 workspace = true

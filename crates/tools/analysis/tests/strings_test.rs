@@ -102,7 +102,7 @@ fn extract_ascii_from_hex_matches_decode_then_extract() {
     let mut data = vec![0x00, 0x01, 0x02, 0xFF, 0xFE];
     data.extend_from_slice(b"flag{strings_are_useful}");
     data.extend_from_slice(&[0x00, 0x80, 0x90]);
-    let hx = hex::encode(&data);
+    let hx = hc_encoding::hex::encode_bytes(&data);
     let from_hex = strings::extract_ascii_from_hex(&hx, 4).unwrap();
     let decoded = strings::decode_strings_hex_with_limit(&hx, strings::MAX_STRINGS_BYTES).unwrap();
     let from_bytes = strings::extract_ascii(&decoded, 4).unwrap();
@@ -177,7 +177,7 @@ fn extract_utf16le_from_hex_matches_decode_then_extract() {
         data.push(0x00);
     }
     data.extend_from_slice(&[0x00, 0x80, 0x90]);
-    let hx = hex::encode(&data);
+    let hx = hc_encoding::hex::encode_bytes(&data);
     let from_hex = strings::extract_utf16le_from_hex(&hx, 4).unwrap();
     let decoded = strings::decode_strings_hex_with_limit(&hx, strings::MAX_STRINGS_BYTES).unwrap();
     let from_bytes = strings::extract_utf16le(&decoded, 4).unwrap();
@@ -190,7 +190,7 @@ fn extract_utf16le_from_hex_finds_odd_offset_and_uppercase() {
     let data = [
         0x00, b'H', 0x00, b'e', 0x00, b'l', 0x00, b'l', 0x00, b'o', 0x00,
     ];
-    let hx = hex::encode(data).to_ascii_uppercase();
+    let hx = hc_encoding::hex::encode_bytes(&data).to_ascii_uppercase();
     let found = strings::extract_utf16le_from_hex(&hx, 4).unwrap();
     assert_eq!(found, vec!["Hello".to_string()]);
     assert!(strings::extract_utf16le_from_hex("", 4).unwrap().is_empty());

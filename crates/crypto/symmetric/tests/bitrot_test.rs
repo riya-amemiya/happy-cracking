@@ -141,7 +141,7 @@ fn rotate_left_hex_matches_hex_crate_lowercase() {
     let data = bitrot::decode_bitrot_hex_with_limit("deadbeef", 16).unwrap();
     let rotated = bitrot::rotate_left(&data, 1, 32).unwrap();
     let got = bitrot::rotate_left_hex("deadbeef", 1, 32).unwrap();
-    assert_eq!(got, hex::encode(&rotated));
+    assert_eq!(got, hc_encoding::hex::encode_bytes(&rotated));
     assert_eq!(got, got.to_ascii_lowercase());
 }
 

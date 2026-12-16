@@ -129,7 +129,8 @@ fn forge_crc32_hex_matches_byte_forge() {
     let data = b"deadbeef";
     let target = 0xCAFE_BABE_u32;
     let from_bytes = crc32_forge::forge_crc32(data, target);
-    let from_hex = crc32_forge::forge_crc32_hex(&hex::encode(data), target).unwrap();
+    let from_hex =
+        crc32_forge::forge_crc32_hex(&hc_encoding::hex::encode_bytes(data), target).unwrap();
     assert_eq!(from_hex, from_bytes);
     let mut combined = data.to_vec();
     combined.extend_from_slice(&from_hex);
@@ -142,7 +143,8 @@ fn forge_crc32_hex_matches_byte_forge_across_remainders() {
     for len in 0..=24 {
         let data: Vec<u8> = (0..len).map(|i| (i * 31) as u8).collect();
         let from_bytes = crc32_forge::forge_crc32(&data, target);
-        let from_hex = crc32_forge::forge_crc32_hex(&hex::encode(&data), target).unwrap();
+        let from_hex =
+            crc32_forge::forge_crc32_hex(&hc_encoding::hex::encode_bytes(&data), target).unwrap();
         assert_eq!(from_hex, from_bytes, "len={len}");
         let mut combined = data.clone();
         combined.extend_from_slice(&from_hex);
@@ -184,7 +186,7 @@ fn forge_crc32_hex_rejects_odd_length() {
 #[test]
 fn forge_run_accepts_hex_under_limit() {
     crc32_forge::run(crc32_forge::Crc32ForgeAction::Forge {
-        input: hex::encode(b"hello"),
+        input: hc_encoding::hex::encode_bytes(b"hello"),
         target: "deadbeef".into(),
     })
     .unwrap();
@@ -195,8 +197,8 @@ fn verify_run_accepts_hex_under_limit() {
     let data = b"hello";
     let suffix = crc32_forge::forge_crc32(data, 0xDEAD_BEEF);
     crc32_forge::run(crc32_forge::Crc32ForgeAction::Verify {
-        input: hex::encode(data),
-        suffix: hex::encode(suffix),
+        input: hc_encoding::hex::encode_bytes(data),
+        suffix: hc_encoding::hex::encode_bytes(&suffix),
         target: "deadbeef".into(),
     })
     .unwrap();
@@ -255,7 +257,7 @@ fn parse_crc32_target_rejects_invalid() {
 fn forge_run_rejects_oversized_target() {
     let start = std::time::Instant::now();
     let err = crc32_forge::run(crc32_forge::Crc32ForgeAction::Forge {
-        input: hex::encode(b"hello"),
+        input: hc_encoding::hex::encode_bytes(b"hello"),
         target: "0".repeat(MAX_CRC32_TARGET_HEX_LEN + 1),
     })
     .unwrap_err()
@@ -274,7 +276,7 @@ fn forge_run_rejects_oversized_target() {
 fn verify_run_rejects_oversized_target() {
     let start = std::time::Instant::now();
     let err = crc32_forge::run(crc32_forge::Crc32ForgeAction::Verify {
-        input: hex::encode(b"hello"),
+        input: hc_encoding::hex::encode_bytes(b"hello"),
         suffix: "00000000".into(),
         target: "a".repeat(MAX_CRC32_TARGET_HEX_LEN + 1),
     })

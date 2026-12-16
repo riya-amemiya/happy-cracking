@@ -14,7 +14,7 @@ fn decode_tree_unwraps_base64() {
 fn decode_tree_nested_hex_base64() {
     // "flag" -> base64 "ZmxhZw==" -> hex
     let inner = "ZmxhZw==";
-    let hexed = hex::encode(inner.as_bytes());
+    let hexed = hc_encoding::hex::encode_bytes(inner.as_bytes());
     let results = decode_tree(&hexed, 5, 32);
     assert!(
         results

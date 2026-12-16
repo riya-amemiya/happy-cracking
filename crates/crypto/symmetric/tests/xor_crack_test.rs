@@ -129,7 +129,7 @@ fn crack_auto_length_finds_key() {
 
 #[test]
 fn crack_run_rejects_excessive_key_length() {
-    let input = hex::encode(b"HELLO WORLD HELLO WORLD HELLO WORLD HELLO WORLD");
+    let input = hc_encoding::hex::encode_bytes(b"HELLO WORLD HELLO WORLD HELLO WORLD HELLO WORLD");
     let err = xor::run(XorAction::Crack {
         input,
         max_len: 40,
@@ -161,7 +161,7 @@ fn check_crack_top_accepts_at_limit() {
 fn crack_run_rejects_excessive_top() {
     let start = std::time::Instant::now();
     let err = xor::run(XorAction::Crack {
-        input: hex::encode(b"HELLO WORLD HELLO WORLD HELLO WORLD HELLO WORLD"),
+        input: hc_encoding::hex::encode_bytes(b"HELLO WORLD HELLO WORLD HELLO WORLD HELLO WORLD"),
         max_len: 40,
         top: xor::MAX_CRACK_TOP + 1,
         key_length: None,
@@ -179,7 +179,7 @@ fn crack_run_recovers_ice() {
     let plain = b"Burning 'em, if you ain't quick and nimble\nI go crazy when I hear a cymbal";
     let ct = xor_bytes(plain, b"ICE");
     xor::run(XorAction::Crack {
-        input: hex::encode(&ct),
+        input: hc_encoding::hex::encode_bytes(&ct),
         max_len: 10,
         top: 3,
         key_length: Some(3),
@@ -273,7 +273,7 @@ fn crib_run_rejects_oversized_crib() {
 #[test]
 fn crib_run_rejects_oversized_limit() {
     let err = xor::run(XorAction::Crib {
-        input: hex::encode(b"HELLO WORLD"),
+        input: hc_encoding::hex::encode_bytes(b"HELLO WORLD"),
         crib: "HE".into(),
         limit: xor::MAX_CRIB_HITS + 1,
     })
@@ -286,7 +286,7 @@ fn crib_run_accepts_crib_at_length_cap() {
     let crib = "a".repeat(xor::MAX_CRIB_LEN);
     let ct = xor_bytes(crib.as_bytes(), b"K");
     xor::run(XorAction::Crib {
-        input: hex::encode(&ct),
+        input: hc_encoding::hex::encode_bytes(&ct),
         crib,
         limit: 5,
     })
@@ -299,7 +299,7 @@ fn crib_run_recovers_flag_offset() {
     let key = b"AB";
     let ct = xor_bytes(plain, key);
     xor::run(XorAction::Crib {
-        input: hex::encode(&ct),
+        input: hc_encoding::hex::encode_bytes(&ct),
         crib: "flag{".into(),
         limit: 20,
     })

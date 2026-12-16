@@ -81,26 +81,26 @@ pub fn check_hash_input_len(input: &str, max_bytes: usize) -> Result<()> {
 pub fn md5_hash(input: &str) -> String {
     let mut hasher = Md5::new();
     hasher.update(input.as_bytes());
-    hex::encode(hasher.finalize())
+    hc_encoding::hex::encode_bytes(&hasher.finalize())
 }
 
 #[must_use]
 pub fn sha1_hash(input: &str) -> String {
     let mut hasher = Sha1::new();
     hasher.update(input.as_bytes());
-    hex::encode(hasher.finalize())
+    hc_encoding::hex::encode_bytes(&hasher.finalize())
 }
 
 #[must_use]
 pub fn sha256_hash(input: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(input.as_bytes());
-    hex::encode(hasher.finalize())
+    hc_encoding::hex::encode_bytes(&hasher.finalize())
 }
 
 #[must_use]
 pub fn sha512_hash(input: &str) -> String {
     let mut hasher = Sha512::new();
     hasher.update(input.as_bytes());
-    hex::encode(hasher.finalize())
+    hc_encoding::hex::encode_bytes(&hasher.finalize())
 }
