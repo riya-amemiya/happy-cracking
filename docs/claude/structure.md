@@ -30,8 +30,8 @@ happy-cracking/
 │   │   ├── hrg/              # GNU grep + ripgrep compatible searcher, binaries hrg, hgrep, hg (argv0 picks colliding flag meanings)
 │   │   │   ├── src/          # Argument parsing, search drivers, output, and src/doc help and man page templates
 │   │   │   └── tests/        # hgrep_test.rs and hg_test.rs run the binaries
-│   │   └── hfd/              # find + fd compatible walker, binaries hfd, hfind
-│   │       ├── src/          # find expression parser and walker, and src/fd for the fd command line
+│   │   └── hfd/              # find + fd compatible walker, binaries hfd, hfind, which call hc_internal::find::main
+│   │       ├── src/bin/      # hfd.rs and hfind.rs
 │   │       └── tests/        # hfind_test.rs runs the binaries
 │   ├── crypto/
 │   │   ├── cipher/           # hc-cipher: classic ciphers
@@ -225,10 +225,11 @@ happy-cracking/
 │   │           └── xor_test.rs
 │   ├── search/
 │   │   ├── charset/          # hc-charset: character encoding detection and streaming decoding to UTF-8, unit tests in src/tests.rs
+│   │   ├── find/             # hc-find: find expression parser and walker, and src/fd for the fd command line, behind hfd, hfind, and dartel find, unit tests in the modules
 │   │   ├── fs/               # hc-fs: ignore rules, git configuration, NFC name normalization, and home directory lookup
 │   │   ├── gnu/              # hc-gnu: GNU grep compatible regular expressions, locale classes, colors, exclude patterns, and output
 │   │   ├── grep/             # hc-grep: line searcher, regex matcher, and grep output printer
-│   │   ├── internal/         # hc-internal: re-exports the search crates as hc_internal::{encoding, gitconfig, gnu, grep, ignore, nfc, pcre, re, ucd, unixhome, walker}
+│   │   ├── internal/         # hc-internal: re-exports the search crates as hc_internal::{encoding, find, gitconfig, gnu, grep, ignore, nfc, pcre, re, ucd, unixhome, walker}
 │   │   ├── pcre/             # hc-pcre: PCRE2 compatible regular expression engine, unit tests in src/tests.rs
 │   │   ├── re/               # hc-re: regular expression engine with the syntax of the regex crate, unit tests in src/tests.rs, benchmark in benches/re.rs
 │   │   ├── ucd/              # hc-ucd: Unicode 17 general categories, scripts, properties, case folding, and code point sets that hc-re and hc-pcre read, and canonical decomposition and composition, unit tests in src/tests.rs
@@ -305,4 +306,4 @@ happy-cracking/
 
 Each crate under `crates/` sits in a group directory (`app`, `crypto`, `search`, or `tools`) and is named after its package without the `hc-` prefix. Every crate except `happy-cracking` has its own `README.md`; `happy-cracking` uses the root `README.md` through `readme = "../../../README.md"`.
 
-Companion binaries ship from separate workspace packages: `cargo install hrg` installs `hrg`, `hgrep`, and `hg`, and `cargo install hfd` installs `hfd` and `hfind`. `cargo install happy-cracking` installs only `happy-cracking`. Shared walker, search, printer, regex, encoding, and filesystem helpers live in the crates under `crates/search/`, and the public `hc-internal` library at `crates/search/internal/` re-exports them for `hrg`, `hfd`, and other crates that depend on it, together with `hc-noise` from `crates/crypto/noise/` as `hc_internal::noise` for the remote sessions of Dartel, and `hc-ucd` as `hc_internal::ucd` for its font shaping. Each crate under `crates/` except `happy-cracking` has its own `README.md`, which crates.io shows on the crate page; `happy-cracking` points `readme` at the root `README.md`. `httpload` in `hc-net` builds its rustls configs with `hc_tls_provider::provider()` from `crates/tools/tls-provider/`, a pure Rust `CryptoProvider` that replaces the deprecated `ring` provider; it verifies servers only, refuses private keys, and takes ChaCha20-Poly1305, X25519, and the Edwards25519 points from `hc-noise`. Every package takes its version from `[workspace.package]`, and every `hc-*` crate is pinned with `=` in `[workspace.dependencies]`, so bump them together; the release workflow publishes every package from one tag.
+Companion binaries ship from separate workspace packages: `cargo install hrg` installs `hrg`, `hgrep`, and `hg`, and `cargo install hfd` installs `hfd` and `hfind`. `cargo install happy-cracking` installs only `happy-cracking`. Shared walker, search, printer, regex, encoding, and filesystem helpers live in the crates under `crates/search/`, and the public `hc-internal` library at `crates/search/internal/` re-exports them for `hrg`, `hfd`, and other crates that depend on it, among them `hc-find` as `hc_internal::find` for `dartel find`, together with `hc-noise` from `crates/crypto/noise/` as `hc_internal::noise` for the remote sessions of Dartel, and `hc-ucd` as `hc_internal::ucd` for its font shaping. Each crate under `crates/` except `happy-cracking` has its own `README.md`, which crates.io shows on the crate page; `happy-cracking` points `readme` at the root `README.md`. `httpload` in `hc-net` builds its rustls configs with `hc_tls_provider::provider()` from `crates/tools/tls-provider/`, a pure Rust `CryptoProvider` that replaces the deprecated `ring` provider; it verifies servers only, refuses private keys, and takes ChaCha20-Poly1305, X25519, and the Edwards25519 points from `hc-noise`. Every package takes its version from `[workspace.package]`, and every `hc-*` crate is pinned with `=` in `[workspace.dependencies]`, so bump them together; the release workflow publishes every package from one tag.

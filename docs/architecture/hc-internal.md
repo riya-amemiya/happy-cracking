@@ -14,6 +14,7 @@ flowchart LR
     hrg["hrg"] --> internal["hc-internal"]
     hfd["hfd"] --> internal
     internal --> charset["hc-charset as encoding"]
+    internal --> find["hc-find as find"]
     internal --> fs["hc-fs as gitconfig, ignore, nfc, unixhome"]
     internal --> gnu["hc-gnu as gnu"]
     internal --> grep["hc-grep as grep"]
@@ -22,6 +23,10 @@ flowchart LR
     internal --> re["hc-re as re"]
     internal --> ucd["hc-ucd as ucd"]
     internal --> walker["hc-walker as walker"]
+    find --> fs
+    find --> gnu
+    find --> re
+    find --> walker
     fs --> re
     gnu --> re
     grep --> re
@@ -42,6 +47,7 @@ also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
 | Module | Crate and path | Main items | Topic |
 | --- | --- | --- | --- |
 | `encoding` | `hc-charset`, `crates/search/charset` | `Encoding`, `Decoder`, `DecodeOptions`, `DecodeReader`, `decode_all`, and `CoderResult` | [Charset](charset.md) |
+| `find` | `hc-find`, `crates/search/find` | `run`, `main`, and `Positionals`, the find and fd command lines of `hfd`, `hfind`, and `dartel find` | [hfind](hfind.md) |
 | `gitconfig` | `hc-fs`, `crates/search/fs/src/gitconfig.rs` | `RepoOpts`, `repo_sources`, `read_config_file_with_limit`, and `MAX_GITCONFIG_FILE_BYTES` (16 MiB) | [Filesystem helpers](filesystem-helpers.md) |
 | `gnu` | `hc-gnu`, `crates/search/gnu` | The `colors`, `exclude`, `locale`, `output`, and `regex` modules | [GNU grep compatibility](gnu-grep-compatibility.md) |
 | `grep` | `hc-grep`, `crates/search/grep` | The `bytes`, `matcher`, `regex`, `searcher`, and `printer` modules, and `Flags` | [Searcher and printer](searcher-and-printer.md) |
@@ -68,10 +74,13 @@ in `fuzz/`, which depends on `crates/app/happy-cracking`.
 | Package | Modules it imports | Files |
 | --- | --- | --- |
 | `hrg` | `encoding`, `gitconfig`, `gnu`, `grep`, `ignore`, `nfc`, `pcre`, and `walker` | `crates/app/hrg/src/*.rs` |
-| `hfd` | `gitconfig`, `gnu` for `output::strerror`, `ignore`, `nfc`, `re`, and `walker` | `crates/app/hfd/src/walk.rs`, `crates/app/hfd/src/expr.rs`, and `crates/app/hfd/src/fd/*.rs` |
+| `hfd` | `find` | `crates/app/hfd/src/bin/hfd.rs` and `crates/app/hfd/src/bin/hfind.rs` |
 
 Neither package imports `hc_internal::unixhome`. `hrg` searches with `grep`,
-`gnu`, and `pcre`, and `hfd` matches names with `re`. [hgrep](hgrep.md) and
+`gnu`, and `pcre`, and `hfd` runs `find`, which takes `hc-fs`, `hc-gnu` for
+`output::strerror`, `hc-re`, and `hc-walker` as direct dependencies, because
+`hc-find` sits under `hc-internal` and cannot import it. Dartel calls
+`hc_internal::find::run` for `dartel find`. [hgrep](hgrep.md) and
 [hfind](hfind.md) explain how each tool uses the modules.
 
 ## Versions and releases
@@ -80,7 +89,7 @@ Every package of the workspace takes its version from `[workspace.package]`
 in the root `Cargo.toml`, which is `1.7.0`. `[workspace.dependencies]` lists
 every `hc-*` crate with its path and an `=` requirement on that version, for
 example `hc-internal = { path = "crates/search/internal", version =
-"=1.7.0" }`. `hc-internal` names its nine crates with
+"=1.7.0" }`. `hc-internal` names its ten crates with
 `workspace = true`, so a release of `hc-internal` depends on the crates of
 the same release. A version change edits `[workspace.package]` and every `=`
 requirement together, and the README of `hc-internal` shows the version in

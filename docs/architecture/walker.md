@@ -4,7 +4,7 @@
 `hfd`, and `hc-internal` re-exports it as `hc_internal::walker`. `hrg` builds
 its walker in `HiArgs::walk_builder_for` of `crates/app/hrg/src/hiargs.rs`,
 and the fd form of `hfd` builds its walker in `build_walker` of
-`crates/app/hfd/src/fd/walk.rs`. The crate depends on `hc-re` for its globs,
+`crates/search/find/src/fd/walk.rs` in `hc-find`. The crate depends on `hc-re` for its globs,
 on `memchr`, and on Unix on `rustix`. [hgrep](hgrep.md) and [hfind](hfind.md)
 describe the commands, and [the regular expression engine](regex-engine.md)
 describes `hc-re`.

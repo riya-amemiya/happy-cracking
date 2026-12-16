@@ -1,17 +1,24 @@
 # hfind
 
 The `hfd` package in `crates/app/hfd` installs `hfind` and `hfd` from one
-implementation. `src/bin/hfind.rs` and `src/bin/hfd.rs` both call `hfd::run`.
-`run` reads the program name from argv0, decides whether the command line
-is find syntax or fd syntax, and hands it to one of two front ends. Find
-syntax is parsed in `args.rs` and `expr.rs` and walked by the walker in
-`walk.rs`. Fd syntax is parsed by clap in `fd/cli.rs` and walked by
-`hc_internal::walker` in `fd/walk.rs`. `README.md` describes the two names
-as accepting find expressions and fd 10.4.2 command lines.
+implementation, which lives in `hc-find` in `crates/search/find`.
+`hc-internal` re-exports `hc-find` as `hc_internal::find`, so Dartel runs the
+same code as `dartel find`. `src/bin/hfind.rs` and `src/bin/hfd.rs` of `hfd`
+both call `hc_internal::find::main`, which reads the arguments and the
+program name from argv0, takes the reading of bare positional arguments from
+the name with `args::positionals`, and calls `run`. `run` takes the
+arguments, the name, and that reading as its parameters, decides whether the
+command line is find syntax or fd syntax, and hands it to one of two front
+ends. Find syntax is parsed in `args.rs` and `expr.rs` and walked by the
+walker in `walk.rs`. Fd syntax is parsed by clap in `fd/cli.rs` and walked by
+`hc-walker` in `fd/walk.rs`. These paths are under `crates/search/find/src`.
+`README.md` of `hfd` describes the two names as accepting find expressions
+and fd 10.4.2 command lines.
 
 ```mermaid
 flowchart TD
-    argv["args::argv: arguments and the file name of argv0"] --> mode{"args::mode"}
+    argv["args::argv: arguments and the file name of argv0"] --> positionals["args::positionals: Pattern when the name ends in fd"]
+    positionals --> mode{"args::mode"}
     mode -- "Mode::Find" --> parse["args::parse: global options and roots"]
     parse --> expr["expr::parse into Expr"]
     expr --> exec["lib::execute"]
@@ -21,10 +28,10 @@ flowchart TD
     cfg --> scan["fd::walk::scan on hc-walker"]
 ```
 
-`args::bin_name` takes the file name of argv0, or `hfd`, the package name,
-when argv0 is missing or not UTF-8. `run` stores it in `PROG`, and every
+`args::bin_name` takes the file name of argv0, or `hfd` when argv0 is
+missing or not UTF-8. `run` stores the name it is given in `PROG`, and every
 message, help text, and completion script names that program, so a link
-named `find` reports `find:`.
+named `find` reports `find:`, and `dartel find` reports `dartel find`.
 
 ## Choosing the syntax
 
@@ -47,9 +54,11 @@ named `find` reports `find:`.
    `dEteSocjC`, which takes the next argument when it ends the cluster, or
    `x` or `X`, which starts a command. The scan skips the arguments an
    option takes, so `--exclude -name` stays fd syntax.
-5. At the end, an fd option or a program name that ends in `fd`, after a
-   trailing `.exe` is dropped, decides fd syntax, and anything else decides
-   find syntax.
+5. At the end, an fd option or `Positionals::Pattern` decides fd syntax,
+   and anything else decides find syntax. `args::positionals` gives
+   `Positionals::Pattern` to a program name that ends in `fd` after a
+   trailing `.exe` is dropped, and `Positionals::Paths` to any other name,
+   and Dartel passes `Positionals::Pattern` for `dartel find`.
 
 | Arguments | Program | Syntax | Why |
 | --- | --- | --- | --- |
@@ -94,7 +103,7 @@ wherever they stand, and the last one wins.
 | --- | --- | --- |
 | `-name`, `-iname` | `Expr::Glob` with `whole` false | `glob_match` on the base name |
 | `-path`, `-ipath` | `Expr::Glob` with `whole` true | `glob_match` on the whole path |
-| `-regex`, `-iregex` | `Expr::Regex` | `hc_internal::re` on the whole path, anchored as `^(?:PATTERN)$`, on bytes, with `.` matching a newline |
+| `-regex`, `-iregex` | `Expr::Regex` | `hc-re` on the whole path, anchored as `^(?:PATTERN)$`, on bytes, with `.` matching a newline |
 | `-type f`, `d`, `l` | `Expr::Type` | `Kind::File`, `Kind::Dir`, or `Kind::Link` of the entry |
 | `-size [+-]N[cwbkMG]` | `Expr::Size` | size rounded up to units of 1, 2, 512, 1024, 1048576, or 1073741824 bytes, 512 without a suffix |
 | `-empty` | `Expr::Empty` | a regular file of length 0 or a directory without entries |
@@ -168,7 +177,7 @@ that helpers queue children for ahead of the main thread.
 - `lib::execute` writes through a 256 KiB `BufWriter` on stdout.
 
 The gitignore filter is on by default. `root_ignore` finds the repository
-that holds a root, loads `hc_internal::gitconfig::repo_sources` and every
+that holds a root, loads `hc_fs::gitconfig::repo_sources` and every
 `.gitignore` from the repository root down to the parent of the root, and
 skips the root when those rules ignore it. `Walk::scope` starts over at a
 directory whose listing holds `.git`, and loads the `.gitignore` of each
@@ -214,14 +223,14 @@ standard input, then `COLUMNS`, then 100, and never more than 98.
    separator and names a directory, unless `--full-path` is given.
 4. `build_pattern_regex` turns a `--glob` pattern into a regex through
    `GlobBuilder` and escapes a `--fixed-strings` pattern with
-   `hc_internal::re::escape`.
+   `hc_re::escape`.
 5. `construct_config` resolves smart case with
    `smart::pattern_has_uppercase_char`, colors, hyperlinks, the ignore
    switches, and the filters into `Config`, whose switches are bits of
    `Set`.
 6. `ensure_use_hidden_option_for_leading_dot_pattern` refuses a pattern that
    only matches names that start with a dot while hidden files are skipped.
-7. `build_regex` compiles each pattern with `hc_internal::re::RegexBuilder`,
+7. `build_regex` compiles each pattern with `hc_re::RegexBuilder`,
    case insensitive unless the search is case sensitive, and drops empty
    patterns, which match everything.
 8. `walk::scan` walks and prints.
@@ -242,7 +251,7 @@ standard input, then `COLUMNS`, then 100, and never more than 98.
 
 ### The walk
 
-`build_walker` sets up `hc_internal::walker::WalkBuilder` from `Config`:
+`build_walker` sets up `hc_walker::WalkBuilder` from `Config`:
 hidden files, `.ignore` and `.fdignore`, ignore files of parent directories,
 `.gitignore`, the global gitignore, the git exclude file, whether a git
 repository is required, `--exclude` as `!glob` overrides, `--follow`,

@@ -460,10 +460,7 @@ fn literal(c: char, flags: Flags) -> Node {
         add(&mut l.to_uppercase());
     }
     candidates.retain(|&v| v != c);
-    let Ok(re) = hc_internal::re::Regex::new(&format!(
-        "(?i)\\A{}\\z",
-        hc_internal::re::escape(&c.to_string())
-    )) else {
+    let Ok(re) = hc_re::Regex::new(&format!("(?i)\\A{}\\z", hc_re::escape(&c.to_string()))) else {
         return Node::Fixed(false);
     };
     let variants: Vec<char> = candidates
@@ -490,7 +487,7 @@ fn uppercase_chars() -> &'static [char] {
 
 fn class_has_uppercase(anchored: &str, unicode: bool) -> bool {
     if unicode {
-        let Ok(re) = hc_internal::re::Regex::new(anchored) else {
+        let Ok(re) = hc_re::Regex::new(anchored) else {
             return false;
         };
         let member =
@@ -502,7 +499,7 @@ fn class_has_uppercase(anchored: &str, unicode: bool) -> bool {
                     || !member(char::from_u32(code + 1)))
         })
     } else {
-        let Ok(re) = hc_internal::re::Regex::new(anchored) else {
+        let Ok(re) = hc_re::Regex::new(anchored) else {
             return false;
         };
         let member = |b: Option<u8>| b.is_some_and(|b| re.is_match(&[b]));

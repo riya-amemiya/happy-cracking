@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
 use clap::FromArgMatches;
-use hc_internal::re::{Regex, RegexBuilder};
+use hc_re::{Regex, RegexBuilder};
 
 use cli::{ColorWhen, FileType, Flag, Flags, HyperlinkWhen, Opts};
 use complete::Shell;
@@ -27,7 +27,7 @@ use exec::{CommandSet, FormatTemplate};
 #[cfg(unix)]
 use filter::OwnerFilter;
 use filter::{FileTypes, SizeFilter, TimeFilter};
-use hc_internal::walker::glob::GlobBuilder;
+use hc_walker::glob::GlobBuilder;
 use output::LsColors;
 use walk::Extensions;
 
@@ -285,7 +285,7 @@ fn build_pattern_regex(pattern: &str, opts: &Opts) -> Result<String> {
             .regex()
             .to_owned()
     } else if opts.flags.has(Flag::FixedStrings) {
-        hc_internal::re::escape(pattern)
+        hc_re::escape(pattern)
     } else {
         String::from(pattern)
     })

@@ -203,7 +203,7 @@ The walker threads started by `spawn_senders` send every match as a `WorkerResul
 A single receiver thread runs `ReceiverBuffer::process` and calls `output::print_entry` into an `io::BufWriter` around stdout.
 When colors are enabled, the walker threads already compute `LS_COLORS` styles, but the path formatting and the writes happen on the receiver thread.
 
-In `crates/app/hfd/src/fd/walk.rs`, `Visitor::emit` calls `output::print_entry` into the walker thread's own `local` buffer and writes that buffer to stdout each time it reaches `FLUSH_AT`, 64 KiB.
+In `crates/search/find/src/fd/walk.rs`, `Visitor::emit` calls `output::print_entry` into the walker thread's own `local` buffer and writes that buffer to stdout each time it reaches `FLUSH_AT`, 64 KiB.
 There is no channel and no receiver thread.
 Both tools hold the first results in a buffer for up to 100 ms or 1000 entries (`DEFAULT_MAX_BUFFER_TIME`, `MAX_BUFFER_LENGTH`) before streaming, and `hfd` keeps the already formatted bytes there.
 
@@ -227,7 +227,7 @@ flowchart LR
 
 In fd, `config.extensions` is a `RegexSet`, and the walker calls `is_match` on every file name.
 
-In `crates/app/hfd/src/fd/walk.rs`, `Extensions` keeps lowercase copies of the extensions when all of them are ASCII.
+In `crates/search/find/src/fd/walk.rs`, `Extensions` keeps lowercase copies of the extensions when all of them are ASCII.
 When the file name is ASCII as well, `Extensions::is_match` compares bytes directly.
 It checks that the name ends with a `.` followed by the extension, compared case-insensitively, and that at least one non-newline byte comes before the dot, which is what the `RegexSet` pattern `.\.ext$` matches.
 Other names fall back to the `RegexSet`.
@@ -243,5 +243,5 @@ Other names fall back to the `RegexSet`.
 | 5   | `crates/search/grep/src/regex/mod.rs`, `crates/search/grep/src/regex/literal.rs` | `grep-regex` `src/matcher.rs` `find_at`                       |
 | 6   | `crates/app/hrg/src/hiargs.rs`, `crates/search/walker/src/walk.rs` `tree_threads` | ripgrep `crates/core/flags/hiargs.rs` `default_thread_count`        |
 | 7   | `crates/app/hrg/src/out.rs` `BufferWriter`                                  | ripgrep `crates/core/flags/hiargs.rs` `buffer_writer`, `termcolor` `BufferWriter` |
-| 8   | `crates/app/hfd/src/fd/walk.rs` `Visitor::emit`, `FLUSH_AT`                 | fd `src/walk.rs` `scan`, `spawn_senders`, `ReceiverBuffer`              |
-| 9   | `crates/app/hfd/src/fd/walk.rs` `Extensions`                                | fd `src/walk.rs`, `src/config.rs` `extensions`                          |
+| 8   | `crates/search/find/src/fd/walk.rs` `Visitor::emit`, `FLUSH_AT`             | fd `src/walk.rs` `scan`, `spawn_senders`, `ReceiverBuffer`              |
+| 9   | `crates/search/find/src/fd/walk.rs` `Extensions`                            | fd `src/walk.rs`, `src/config.rs` `extensions`                          |

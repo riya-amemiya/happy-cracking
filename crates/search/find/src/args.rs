@@ -2,6 +2,7 @@ use std::env;
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
+use super::Positionals;
 use super::expr::{self, Expr};
 use super::walk::Follow;
 
@@ -223,7 +224,16 @@ fn fd_token(tok: &[u8]) -> Option<FdToken> {
     Some(FdToken::Flag)
 }
 
-pub(crate) fn mode(args: &[OsString], name: &str) -> Mode {
+pub(crate) fn positionals(name: &str) -> Positionals {
+    let base = name.strip_suffix(".exe").unwrap_or(name);
+    if base.ends_with("fd") {
+        Positionals::Pattern
+    } else {
+        Positionals::Paths
+    }
+}
+
+pub(crate) fn mode(args: &[OsString], positionals: Positionals) -> Mode {
     let mut fd_flag = false;
     let mut i = 0;
     while i < args.len() {
@@ -256,8 +266,7 @@ pub(crate) fn mode(args: &[OsString], name: &str) -> Mode {
             None => {}
         }
     }
-    let base = name.strip_suffix(".exe").unwrap_or(name);
-    if fd_flag || base.ends_with("fd") {
+    if fd_flag || positionals == Positionals::Pattern {
         Mode::Fd
     } else {
         Mode::Find
@@ -268,7 +277,7 @@ fn bin_name(argv0: Option<&OsStr>) -> String {
     argv0
         .and_then(|a| Path::new(a).file_name())
         .and_then(|n| n.to_str())
-        .map_or_else(|| env!("CARGO_PKG_NAME").to_string(), str::to_owned)
+        .map_or_else(|| "hfd".to_owned(), str::to_owned)
 }
 
 fn is_expr_start(tok: &OsStr) -> bool {
@@ -381,11 +390,8 @@ mod tests {
 
     #[test]
     fn bin_name_falls_back() {
-        assert_eq!(bin_name(None), env!("CARGO_PKG_NAME"));
-        assert_eq!(
-            bin_name(Some(OsStr::from_bytes(b"/tmp/\xff"))),
-            env!("CARGO_PKG_NAME")
-        );
+        assert_eq!(bin_name(None), "hfd");
+        assert_eq!(bin_name(Some(OsStr::from_bytes(b"/tmp/\xff"))), "hfd");
         assert_eq!(
             bin_name(Some(OsStr::new("/usr/bin/hfd"))),
             "hfd".to_string()
@@ -463,7 +469,7 @@ mod tests {
 
     fn mode_of(args: &[&str], name: &str) -> Mode {
         let args: Vec<OsString> = args.iter().map(OsString::from).collect();
-        mode(&args, name)
+        mode(&args, positionals(name))
     }
 
     #[test]

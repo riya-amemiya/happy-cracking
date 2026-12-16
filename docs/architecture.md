@@ -1,6 +1,6 @@
 # Architecture
 
-happy-cracking is a workspace of twenty-four crates, which sit in four groups
+happy-cracking is a workspace of twenty-five crates, which sit in four groups
 under `crates/`. `app` holds the three packages that install binaries:
 `happy-cracking`, the CTF command line and the library that re-exports the
 modules of the `hc-*` crates as `happy_cracking::crypto::<module>`, `hrg`,
@@ -13,8 +13,9 @@ the automatic decoders and solvers, the network tools, and the pure Rust TLS
 provider that `httpload` runs on. `search` holds the regular expression
 engines, their Unicode data, the directory walker, the filesystem helpers,
 the encoding decoders, the line searcher and printer, the GNU grep
-compatibility layer, and `hc-internal`, the public library that re-exports
-them for `hrg`, `hfd`, and other crates.
+compatibility layer, the find and fd command lines behind `hfd`, and
+`hc-internal`, the public library that re-exports them for `hrg`, `hfd`,
+Dartel, and other crates.
 The directory of a crate carries its package name without the `hc-` prefix,
 so `hc-cipher` is `crates/crypto/cipher` and `hc-tls-provider` is
 `crates/tools/tls-provider`. The fuzz targets under `fuzz/` form a nested
@@ -47,6 +48,7 @@ flowchart TD
     end
     subgraph search["crates/search"]
         internal["hc-internal"]
+        find["hc-find"]
         walker["hc-walker"]
         fs["hc-fs"]
         charset["hc-charset"]
@@ -82,6 +84,7 @@ flowchart TD
     tls --> noise
     crack --> digest
     internal --> charset
+    internal --> find
     internal --> fs
     internal --> gnu
     internal --> grep
@@ -90,6 +93,10 @@ flowchart TD
     internal --> re
     internal --> ucd
     internal --> walker
+    find --> fs
+    find --> gnu
+    find --> re
+    find --> walker
     walker --> re
     fs --> re
     grep --> re
@@ -122,9 +129,10 @@ flowchart TD
 | `hc-charset` | `cjk`, `data`, `machine`, `single_byte`, `unicode` | The choice of an encoding from a byte order mark or a label, and the streaming decoding of 40 encodings to UTF-8 |
 | `hc-grep` | `bytes`, `matcher`, `printer`, `regex`, `searcher` | Line searcher, regex matcher, and grep output printer |
 | `hc-gnu` | `colors`, `exclude`, `locale`, `output`, `regex`, `tables` | GNU grep compatible regular expressions, locale classes, colors, exclude patterns, and output |
-| `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{encoding, gitconfig, gnu, grep, ignore, nfc, pcre, re, ucd, unixhome, walker}`, and of `hc-noise` as `hc_internal::noise` for Dartel |
+| `hc-find` | `args`, `expr`, `walk`, `fd` | The command lines of `hfd`, `hfind`, and `dartel find`, read as a find expression evaluated on its own preorder walk, or as an fd command line run on `hc-walker`, with `run`, which takes the arguments, the program name, and the reading of bare positional arguments, and `main`, which takes them from the process |
+| `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{encoding, find, gitconfig, gnu, grep, ignore, nfc, pcre, re, ucd, unixhome, walker}`, and of `hc-noise` as `hc_internal::noise` for Dartel |
 | `hrg` | `app`, `escape`, `flags`, `gitfilter`, `gnu_search`, `gnuwalk`, `haystack`, `hiargs`, `hostname`, `matchers`, `messages`, `ordered`, `out`, `patterns`, `process`, `queue`, `worker`, `doc`, `bin` | The `hrg`, `hgrep`, and `hg` binaries, which take the GNU grep or the ripgrep meaning of a flag from the program name, and search with the GNU printer in the order of the walk or with the printers of `hc-grep` in parallel |
-| `hfd` | `args`, `expr`, `walk`, `fd`, `bin` | The `hfd` and `hfind` binaries, which read a command line as a find expression evaluated on their own preorder walk, or as an fd command line run on `hc-walker` |
+| `hfd` | `bin` | The `hfd` and `hfind` binaries, which call `hc_internal::find::main` |
 
 ## Topics
 

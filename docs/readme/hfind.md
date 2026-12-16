@@ -105,7 +105,7 @@ A glob compares bytes. `*` matches any run of bytes and `?` any one byte, both i
 
 ## Fd syntax
 
-`hfd [OPTIONS] [pattern] [path]...` lists the entries under each path, or under the current directory, whose name matches the regular expression `pattern`. Without a pattern every entry matches. `hfd -h` prints the options with short descriptions, and `hfd --help` prints every option with its full description, which is where the full list of options is. The options and their help texts are defined in `crates/app/hfd/src/fd/cli.rs`.
+`hfd [OPTIONS] [pattern] [path]...` lists the entries under each path, or under the current directory, whose name matches the regular expression `pattern`. Without a pattern every entry matches. `hfd -h` prints the options with short descriptions, and `hfd --help` prints every option with its full description, which is where the full list of options is. The options and their help texts are defined in `crates/search/find/src/fd/cli.rs`.
 
 - The search skips hidden files and directories unless `-H` is given. Unless `-I` is given, it also skips what `.ignore`, `.fdignore`, and the global ignore file `fd/ignore` under `$XDG_CONFIG_HOME` or `~/.config` ignore, and inside a git repository what `.gitignore` ignores. `-u` does both.
 - A pattern with an uppercase letter is case sensitive, and other patterns are not, unless `-s` or `-i` is given. `-g` reads the pattern as a glob, `-F` as a fixed string, and `-p` matches it against the whole path.

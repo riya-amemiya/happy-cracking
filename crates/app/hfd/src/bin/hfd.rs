@@ -1,5 +1,5 @@
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    hfd::run()
+    hc_internal::find::main()
 }

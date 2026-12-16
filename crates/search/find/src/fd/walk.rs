@@ -8,11 +8,11 @@ use std::sync::{Condvar, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow};
-use hc_internal::re::Regex;
+use hc_re::Regex;
 
 use super::{Config, Exit, Set, fsx, merge_exits, output, print_error};
-use hc_internal::walker::overrides::OverrideBuilder;
-use hc_internal::walker::{
+use hc_walker::overrides::OverrideBuilder;
+use hc_walker::{
     DirEntry, Error, FileType, ParallelVisitor, ParallelVisitorBuilder, WalkBuilder, WalkState,
 };
 
@@ -216,17 +216,15 @@ impl super::filter::FileTypes {
 
 #[derive(Clone)]
 pub(super) struct Extensions {
-    set: hc_internal::re::RegexSet,
+    set: hc_re::RegexSet,
     ascii: Option<Vec<Vec<u8>>>,
 }
 
 impl Extensions {
-    pub(super) fn new(exts: &[String]) -> Result<Self, hc_internal::re::Error> {
+    pub(super) fn new(exts: &[String]) -> Result<Self, hc_re::Error> {
         let trimmed: Vec<&str> = exts.iter().map(|e| e.trim_start_matches('.')).collect();
-        let set = hc_internal::re::RegexSetBuilder::new(
-            trimmed
-                .iter()
-                .map(|e| format!(r".\.{}$", hc_internal::re::escape(e))),
+        let set = hc_re::RegexSetBuilder::new(
+            trimmed.iter().map(|e| format!(r".\.{}$", hc_re::escape(e))),
         )
         .case_insensitive(true)
         .build()?;
