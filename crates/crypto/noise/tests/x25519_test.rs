@@ -1,7 +1,5 @@
-mod common;
-
-use common::unhex;
-use hc_tls_provider::x25519;
+use hc_encoding::hex::{decode_hex, encode_bytes};
+use hc_noise::x25519;
 
 const VECTORS: &[(&str, &str, &str, &str, &str)] = &[
     (
@@ -28,7 +26,7 @@ const VECTORS: &[(&str, &str, &str, &str, &str)] = &[
 ];
 
 fn key(s: &str) -> [u8; 32] {
-    unhex(s).try_into().expect("32 bytes")
+    decode_hex(s).unwrap().try_into().expect("32 bytes")
 }
 
 #[test]
@@ -40,6 +38,18 @@ fn public_keys_match_reference() {
 }
 
 #[test]
+fn public_key_matches_the_ladder_on_the_base_point() {
+    for (a, b, ..) in VECTORS {
+        for scalar in [key(a), key(b), [0; 32], [0xff; 32]] {
+            assert_eq!(
+                x25519::public_key(&scalar),
+                x25519::x25519(&scalar, &x25519::BASE_POINT)
+            );
+        }
+    }
+}
+
+#[test]
 fn shared_secrets_match_reference_from_both_sides() {
     for (a, b, pub_a, pub_b, shared) in VECTORS {
         let from_a = x25519::shared_secret(&key(a), &key(pub_b)).expect("non-zero");
@@ -47,6 +57,27 @@ fn shared_secrets_match_reference_from_both_sides() {
         assert_eq!(from_a, key(shared));
         assert_eq!(from_a, from_b);
     }
+}
+
+#[test]
+fn rfc7748_iterations() {
+    let mut k = x25519::BASE_POINT;
+    let mut u = x25519::BASE_POINT;
+    for round in 1..=1000 {
+        let next = x25519::x25519(&k, &u);
+        u = k;
+        k = next;
+        if round == 1 {
+            assert_eq!(
+                encode_bytes(&k),
+                "422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079"
+            );
+        }
+    }
+    assert_eq!(
+        encode_bytes(&k),
+        "684cf59ba83309552800ef566f2f4d3c1c3887c49360e3875f2eb94d99532c51"
+    );
 }
 
 #[test]

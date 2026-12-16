@@ -2,7 +2,7 @@
 edition.workspace = true
 name = "hc-internal"
 version.workspace = true
-description = "Shared walker, search, printer, regex, encoding, and filesystem helpers for hrg and hfd"
+description = "Shared walker, search, printer, regex, encoding, and filesystem helpers for hrg and hfd, and the Noise XX handshake for Dartel"
 license.workspace = true
 repository.workspace = true
 
@@ -11,6 +11,7 @@ hc-charset.workspace = true
 hc-fs.workspace = true
 hc-gnu.workspace = true
 hc-grep.workspace = true
+hc-noise.workspace = true
 hc-pcre.workspace = true
 hc-re.workspace = true
 hc-walker.workspace = true

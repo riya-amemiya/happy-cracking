@@ -1,13 +1,13 @@
 # Architecture
 
-happy-cracking is a workspace of twenty-three crates, which sit in four groups
+happy-cracking is a workspace of twenty-four crates, which sit in four groups
 under `crates/`. `app` holds the three packages that install binaries:
 `happy-cracking`, the CTF command line and the library that re-exports the
 modules of the `hc-*` crates as `happy_cracking::crypto::<module>`, `hrg`,
 which installs `hrg`, `hgrep`, and `hg`, and `hfd`, which installs `hfd` and
 `hfind`. `crypto` holds the encodings, the classic ciphers, the message
-digests, the hashes and JWT, the number theory and public key tools, and the
-symmetric ciphers.
+digests, the hashes and JWT, the number theory and public key tools, the
+symmetric ciphers, and the Noise handshake with the primitives under it.
 `tools` holds the analysis tools, the crackers and the wordlist generator,
 the automatic decoders and solvers, the network tools, and the pure Rust TLS
 provider that `httpload` runs on. `search` holds the regular expression
@@ -35,6 +35,7 @@ flowchart TD
         digest["hc-digest"]
         hash["hc-hash"]
         math["hc-math"]
+        noise["hc-noise"]
         symmetric["hc-symmetric"]
     end
     subgraph tools["crates/tools"]
@@ -78,11 +79,13 @@ flowchart TD
     solve --> encoding
     net --> encoding
     net --> tls
+    tls --> noise
     crack --> digest
     internal --> charset
     internal --> fs
     internal --> gnu
     internal --> grep
+    internal --> noise
     internal --> pcre
     internal --> re
     internal --> walker
@@ -103,12 +106,13 @@ flowchart TD
 | `hc-digest` | `buffer`, `lanes`, `md4`, `md5`, `sha1`, `sha256`, `sha512` | MD4 and MD5 written in the crate, and SHA-1, SHA-256, SHA-384, and SHA-512 with their padding in the crate around the compression functions of the `sha1` and `sha2` crates, behind one `Digest` trait with streaming, one-shot, and eight-lane hashing and the public SHA-256 compression function |
 | `hc-hash` | `crc32`, `crc32_forge`, `hash`, `hash_ext`, `hashid`, `hmac`, `jwt` | CRC32 and its forgery, MD5, SHA-1, SHA-2, HMAC, hash length extension, hash identification, and JWT analysis and attacks |
 | `hc-math` | `dh`, `ec`, `mathtools`, `numbersys`, `primes`, `rsa` | Number theory with Montgomery arithmetic, prime factorization, base conversion, RSA and its attacks, Diffie-Hellman, and elliptic curves |
+| `hc-noise` | `aead`, `blake2s`, `chacha20`, `edwards`, `field`, `noise`, `poly1305`, `random`, `x25519` | ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points with a fixed-base table built at compile time, and the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake with stateless transport messages, in safe Rust with no dependencies |
 | `hc-symmetric` | `aes_cipher`, `bitrot`, `des_cipher`, `otp`, `padding`, `rc4`, `xor` | AES, DES, Triple-DES, RC4, XOR and its cracking, one-time pad, bit rotation, and padding |
 | `hc-analysis` | `cipherid`, `entropy`, `filetype`, `frequency`, `hexdump`, `strings`, `strtools` | Encoding identification, entropy, file type, frequency, hex dump, and string extraction |
 | `hc-crack` | `hashcrack`, `wordgen`, `zipcrack` | Hash cracking, ZIP password cracking, and wordlist generation |
 | `hc-solve` | `autodecode`, `chain`, `solve` | Automatic decoding, operation chaining, and aggressive solving across encodings and classic ciphers |
 | `hc-net` | `httpload`, `portscan` | Concurrent HTTP load generation, and nmap output parsing and port scanning |
-| `hc-tls-provider` | `aead`, `chacha20`, `ct`, `der`, `digest`, `ecdsa`, `ed25519`, `field25519`, `gcm`, `hash`, `hmac`, `kx`, `nist`, `poly1305`, `random`, `rsa`, `tls12`, `tls13`, `verify`, `x25519` | Pure Rust rustls `CryptoProvider` for `httpload` with AES-GCM, ChaCha20-Poly1305, X25519, P-256, P-384, and the ECDSA, Ed25519, and RSA checks of server signatures, which refuses private keys |
+| `hc-tls-provider` | `aead`, `ct`, `der`, `digest`, `ecdsa`, `ed25519`, `gcm`, `hash`, `hmac`, `kx`, `nist`, `random`, `rsa`, `tls12`, `tls13`, `verify` | Pure Rust rustls `CryptoProvider` for `httpload` with AES-GCM, ChaCha20-Poly1305, X25519, P-256, P-384, and the ECDSA, Ed25519, and RSA checks of server signatures, which refuses private keys and takes ChaCha20-Poly1305, X25519, and the Edwards25519 points from `hc-noise` |
 | `hc-re` | `columns`, `dfa`, `hir`, `nfa`, `parse`, `pike`, `prefilter`, `set`, `sparse`, `split`, `tables`, `unicode`, `utf8` | Regular expression engine with the syntax and the leftmost-first matches of the regex crate, with a Thompson NFA, lazy DFAs, a PikeVM, literal prefilters, and `RegexSet` |
 | `hc-pcre` | `ast`, `check`, `compile`, `error`, `lits`, `parse`, `possess`, `prefilter`, `prog`, `start`, `utf8check`, `vm` | PCRE2 compatible backtracking engine behind `--pcre2` of `hrg`, with the PCRE2 options, verbs, and error codes, and a literal prefilter that searches with `hc-re` |
 | `hc-ucd` | `charset`, `tables` | Unicode 17.0.0 tables of general categories, scripts, binary properties, grapheme breaks, bidi classes, case folding, and PCRE2 property names, with the `CharSet` range type |
@@ -117,7 +121,7 @@ flowchart TD
 | `hc-charset` | `cjk`, `data`, `machine`, `single_byte`, `unicode` | The choice of an encoding from a byte order mark or a label, and the streaming decoding of 40 encodings to UTF-8 |
 | `hc-grep` | `bytes`, `matcher`, `printer`, `regex`, `searcher` | Line searcher, regex matcher, and grep output printer |
 | `hc-gnu` | `colors`, `exclude`, `locale`, `output`, `regex`, `tables` | GNU grep compatible regular expressions, locale classes, colors, exclude patterns, and output |
-| `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{encoding, gitconfig, gnu, grep, ignore, nfc, pcre, re, unixhome, walker}` |
+| `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{encoding, gitconfig, gnu, grep, ignore, nfc, pcre, re, unixhome, walker}`, and of `hc-noise` as `hc_internal::noise` for Dartel |
 | `hrg` | `app`, `escape`, `flags`, `gitfilter`, `gnu_search`, `gnuwalk`, `haystack`, `hiargs`, `hostname`, `matchers`, `messages`, `ordered`, `out`, `patterns`, `process`, `queue`, `worker`, `doc`, `bin` | The `hrg`, `hgrep`, and `hg` binaries, which take the GNU grep or the ripgrep meaning of a flag from the program name, and search with the GNU printer in the order of the walk or with the printers of `hc-grep` in parallel |
 | `hfd` | `args`, `expr`, `walk`, `fd`, `bin` | The `hfd` and `hfind` binaries, which read a command line as a find expression evaluated on their own preorder walk, or as an fd command line run on `hc-walker` |
 
@@ -132,6 +136,7 @@ Each topic has its own file in `docs/architecture/`.
 - [Message digests](architecture/digests.md) covers the `Digest` trait of `hc-digest`, its buffering and padding, its eight-lane batches, and how the MD4 and MD5 rounds are laid out.
 - [Hashes and JWT](architecture/hashes-and-jwt.md) covers hashing, hash identification, HMAC, CRC32 and its forgery, length extension, and the JWT attacks.
 - [Number theory](architecture/number-theory.md) covers Montgomery arithmetic, primality and factorization, base conversion, RSA and its attacks, elliptic curves, and Diffie-Hellman.
+- [Noise](architecture/noise.md) covers the XX handshake of `hc-noise`, its transport messages, and how ChaCha20, Poly1305, BLAKE2s, X25519, and the Edwards25519 table are laid out for speed.
 - [Analysis](architecture/analysis.md) covers the identification and inspection tools of `hc-analysis`.
 - [Cracking](architecture/cracking.md) covers `hashcrack`, `wordgen`, and `zipcrack`.
 - [Solving](architecture/solving.md) covers `auto`, `chain`, and `solve`.

@@ -1,0 +1,13 @@
+[package]
+edition.workspace = true
+name = "hc-noise"
+version.workspace = true
+description = "ChaCha20, Poly1305, ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points, and the Noise XX handshake written for happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dev-dependencies]
+hc-encoding.workspace = true
+
+[lints]
+workspace = true

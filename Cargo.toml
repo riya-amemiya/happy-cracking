@@ -8,6 +8,7 @@ members = [
     "crates/crypto/encoding",
     "crates/crypto/hash",
     "crates/crypto/math",
+    "crates/crypto/noise",
     "crates/crypto/symmetric",
     "crates/search/charset",
     "crates/search/fs",
@@ -46,6 +47,7 @@ hc-hash = { path = "crates/crypto/hash", version = "=1.7.0" }
 hc-internal = { path = "crates/search/internal", version = "=1.7.0" }
 hc-math = { path = "crates/crypto/math", version = "=1.7.0" }
 hc-net = { path = "crates/tools/net", version = "=1.7.0" }
+hc-noise = { path = "crates/crypto/noise", version = "=1.7.0" }
 hc-pcre = { path = "crates/search/pcre", version = "=1.7.0" }
 hc-re = { path = "crates/search/re", version = "=1.7.0" }
 hc-solve = { path = "crates/tools/solve", version = "=1.7.0" }

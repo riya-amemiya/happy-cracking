@@ -1,4 +1,4 @@
-# Invariants of the Encodings, the Ciphers, the Hashes, and the Math
+# Invariants of the Encodings, the Ciphers, the Hashes, the Math, and Noise
 
 ## Limits and their order
 
@@ -59,6 +59,30 @@
   computes, and `is_on_curve` returns `false` for a modulus of 0. The
   baby-step giant-step searches of `ec` and `dh` and the search of the order
   of a point stop at `1 << 22` steps, as `ec_dos.rs` and `dh_dos.rs` check.
+
+## Noise and its primitives
+
+- `hc-noise` has no `unsafe` and no dependency. A choice that depends on a
+  secret, the swap of the X25519 ladder, the entry of the fixed-base table,
+  and the tag comparison of `aead`, goes through a mask whose input passes
+  `std::hint::black_box`, never through a branch or an index.
+- `aead::open` and `aead::open_in_place` compare the tag before they
+  decrypt, so a refused buffer keeps its ciphertext. `x25519::shared_secret`
+  returns `None` for an all-zero result.
+- `Handshake` refuses a step out of order with `Error::Order`, and after a
+  failed step it refuses every later one. `Transport` refuses the counter
+  `u64::MAX` with `Error::Nonce` and a message above `MESSAGE`, 65535 bytes,
+  with `Error::Length`. `Keypair` and `Transport` overwrite their secrets
+  with zeros in `Drop`.
+- The messages, the handshake hash, and the transport messages that
+  `noise_test.rs` pins come from snow 0.10.3 with the same keys, so a change
+  that alters them breaks the wire format that Dartel speaks.
+- The hot loops keep the shapes that LLVM vectorizes: the lane loop of
+  `chacha20` in its own `#[inline(never)]` function, bounded by
+  `count.min(LANES)`, the rounds written as macros because the workspace
+  lints refuse `#[inline(always)]`, and the 26-bit lanes of `poly1305`
+  only under `cfg!(target_feature = "avx2")`, where they beat the 44-bit
+  limbs.
 
 ## Output and pinned results
 

@@ -8,25 +8,21 @@ use rustls::sign::SigningKey;
 use rustls::{Error, SupportedCipherSuite};
 
 pub mod aead;
-pub mod chacha20;
 mod ct;
 pub mod der;
 pub mod digest;
 pub mod ecdsa;
 pub mod ed25519;
-pub mod field25519;
 pub mod gcm;
 pub mod hash;
 pub mod hmac;
 pub mod kx;
 pub mod nist;
-pub mod poly1305;
 mod random;
 pub mod rsa;
 pub mod tls12;
 pub mod tls13;
 pub mod verify;
-pub mod x25519;
 
 pub static ALL_CIPHER_SUITES: &[SupportedCipherSuite] = &[
     tls13::TLS13_AES_256_GCM_SHA384,

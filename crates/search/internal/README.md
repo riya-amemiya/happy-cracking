@@ -9,7 +9,7 @@ The shared walker, search, printer, regex, encoding, and filesystem library behi
 hc-internal = "1.7.0"
 ```
 
-The crate is imported as `hc_internal`. It is released together with `hrg`, `hfd`, `happy-cracking`, and the other crates of the happy-cracking workspace, and every one of them shares one version number. Each module is a re-export of one of the `hc-*` crates under `crates/search/`.
+The crate is imported as `hc_internal`. It is released together with `hrg`, `hfd`, `happy-cracking`, and the other crates of the happy-cracking workspace, and every one of them shares one version number. Each module is a re-export of one of the `hc-*` crates under `crates/search/`, except `noise`, which re-exports `hc-noise` from `crates/crypto/`.
 
 ## Modules
 
@@ -18,6 +18,7 @@ The crate is imported as `hc_internal`. It is released together with `hrg`, `hfd
 | `walker`    | Recursive directory walker (`WalkBuilder`, `DirEntry`) with gitignore, override, and file-type filters |
 | `grep`      | Matcher, searcher, printer, and regex layers used by `hrg`'s ripgrep-style search          |
 | `gnu`       | GNU grep regex, output, color, exclude, and locale handling                                |
+| `noise`     | ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points, and the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake with stateless transport messages |
 | `pcre`      | Built-in PCRE2 compatible regex engine                                                     |
 | `re`        | Built-in regex engine with the syntax and leftmost-first matches of the `regex` crate (lazy DFA, PikeVM, literal prefilters), and pattern sets that report every pattern matching a haystack in one scan |
 | `encoding`  | Text encoding decoding for searched files (`Encoding`, `DecodeReader`)                     |
