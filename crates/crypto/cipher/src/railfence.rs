@@ -1,5 +1,6 @@
 use anyhow::Result;
 use clap::Subcommand;
+use std::fmt::Write as _;
 
 #[derive(Subcommand)]
 pub enum RailFenceAction {
@@ -39,7 +40,7 @@ pub fn run(action: RailFenceAction) -> Result<()> {
             check_bruteforce_input_len(&input, MAX_BRUTEFORCE_BYTES)?;
             for r in 2..=max_rails {
                 if let Ok(result) = decrypt(&input, r) {
-                    println!("Rails {r}: {result}");
+                    println!("Rails {r}: {}", display_railfence_text(&result));
                 }
             }
         }
@@ -50,6 +51,23 @@ pub fn run(action: RailFenceAction) -> Result<()> {
 pub const MAX_RAILS: usize = 10_000;
 
 pub const MAX_BRUTEFORCE_BYTES: usize = 64 * 1024;
+
+#[must_use]
+pub fn display_railfence_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            c if c.is_control() => {
+                let _ = write!(out, "U+{:04X}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
 
 pub fn check_max_rails(max_rails: usize) -> Result<()> {
     if max_rails > MAX_RAILS {
