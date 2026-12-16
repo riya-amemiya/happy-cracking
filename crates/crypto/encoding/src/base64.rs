@@ -1,17 +1,23 @@
 use anyhow::{Context, Result};
 use clap::Subcommand;
 
-const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const STANDARD: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-const DECODE_LUT: [u8; 256] = {
+const URL_SAFE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+const STANDARD_LUT: [u8; 256] = decode_table(STANDARD);
+
+const URL_SAFE_LUT: [u8; 256] = decode_table(URL_SAFE);
+
+const fn decode_table(alphabet: &[u8; 64]) -> [u8; 256] {
     let mut table = [255u8; 256];
     let mut i = 0;
     while i < 64 {
-        table[ALPHABET[i] as usize] = i as u8;
+        table[alphabet[i] as usize] = i as u8;
         i += 1;
     }
     table
-};
+}
 
 #[derive(Subcommand)]
 pub enum Base64Action {
@@ -39,30 +45,62 @@ pub fn run(action: Base64Action) -> Result<()> {
     Ok(())
 }
 
-fn letters(value: u32) -> [u8; 4] {
-    [18, 12, 6, 0].map(|shift| ALPHABET[((value >> shift) & 0x3f) as usize])
+fn letters(alphabet: &[u8; 64], value: u32) -> [u8; 4] {
+    [18, 12, 6, 0].map(|shift| alphabet[((value >> shift) & 0x3f) as usize])
 }
 
-#[must_use]
-pub fn encode(input: &str) -> String {
-    let bytes = input.as_bytes();
+fn encode_with(bytes: &[u8], alphabet: &[u8; 64], padded: bool) -> String {
+    let quad = |value: u32| letters(alphabet, value);
     let mut out = Vec::with_capacity(bytes.len().div_ceil(3) * 4);
     let (triples, rest) = bytes.as_chunks::<3>();
     for &[first, second, third] in triples {
-        out.extend_from_slice(&letters(u32::from_be_bytes([0, first, second, third])));
+        out.extend_from_slice(&quad(u32::from_be_bytes([0, first, second, third])));
     }
     match *rest {
         [first] => {
-            out.extend_from_slice(&letters(u32::from(first) << 16)[..2]);
-            out.extend_from_slice(b"==");
+            out.extend_from_slice(&quad(u32::from(first) << 16)[..2]);
+            if padded {
+                out.extend_from_slice(b"==");
+            }
         }
         [first, second] => {
-            out.extend_from_slice(&letters(u32::from_be_bytes([0, first, second, 0]))[..3]);
-            out.push(b'=');
+            out.extend_from_slice(&quad(u32::from_be_bytes([0, first, second, 0]))[..3]);
+            if padded {
+                out.push(b'=');
+            }
         }
         _ => {}
     }
     String::from_utf8(out).expect("Base64 alphabet is ASCII")
+}
+
+#[must_use]
+pub fn encode(input: &str) -> String {
+    encode_with(input.as_bytes(), STANDARD, true)
+}
+
+#[must_use]
+pub fn encode_url_safe(input: &[u8]) -> String {
+    encode_with(input, URL_SAFE, false)
+}
+
+fn push_group(out: &mut Vec<u8>, group: &[u8], table: &[u8; 256]) -> Result<()> {
+    let padding = 4 - group.len();
+    let mut value: u32 = 0;
+    for &b in group {
+        let sextet = table[b as usize];
+        if sextet == 255 {
+            anyhow::bail!("Invalid Base64 character: {}", b as char);
+        }
+        value = (value << 6) | u32::from(sextet);
+    }
+    let [_, first, second, third] = (value << (6 * padding)).to_be_bytes();
+    let decoded = [first, second, third];
+    if decoded[3 - padding..].iter().any(|&b| b != 0) {
+        anyhow::bail!("Invalid Base64 trailing bits");
+    }
+    out.extend_from_slice(&decoded[..3 - padding]);
+    Ok(())
 }
 
 fn decode_bytes(input: &str) -> Result<Vec<u8>> {
@@ -81,20 +119,23 @@ fn decode_bytes(input: &str) -> Result<Vec<u8>> {
         if padding > 0 && index + 1 < quads.len() {
             anyhow::bail!("Invalid Base64 padding");
         }
-        let mut value: u32 = 0;
-        for &b in &chunk[..4 - padding] {
-            let sextet = DECODE_LUT[b as usize];
-            if sextet == 255 {
-                anyhow::bail!("Invalid Base64 character: {}", b as char);
-            }
-            value = (value << 6) | u32::from(sextet);
-        }
-        let [_, first, second, third] = (value << (6 * padding)).to_be_bytes();
-        let decoded = [first, second, third];
-        if decoded[3 - padding..].iter().any(|&b| b != 0) {
-            anyhow::bail!("Invalid Base64 trailing bits");
-        }
-        result.extend_from_slice(&decoded[..3 - padding]);
+        push_group(&mut result, &chunk[..4 - padding], &STANDARD_LUT)?;
+    }
+    Ok(result)
+}
+
+pub fn decode_url_safe(input: &str) -> Result<Vec<u8>> {
+    let bytes = input.as_bytes();
+    let (quads, rest) = bytes.as_chunks::<4>();
+    if rest.len() == 1 {
+        anyhow::bail!("Invalid Base64 length: {}", bytes.len());
+    }
+    let mut result = Vec::with_capacity(quads.len() * 3 + rest.len());
+    for quad in quads {
+        push_group(&mut result, quad, &URL_SAFE_LUT)?;
+    }
+    if !rest.is_empty() {
+        push_group(&mut result, rest, &URL_SAFE_LUT)?;
     }
     Ok(result)
 }

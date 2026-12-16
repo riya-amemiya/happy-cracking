@@ -1,7 +1,6 @@
 mod engine;
 
 use anyhow::{Context, Result, bail};
-use base64::Engine as _;
 use clap::{Subcommand, ValueEnum};
 use hdrhistogram::Histogram;
 use serde::Serialize;
@@ -548,7 +547,7 @@ fn basic_auth(url: &Url) -> Option<String> {
         Some(password) => format!("{}:{password}", url.username()),
         None => format!("{}:", url.username()),
     };
-    Some(base64::engine::general_purpose::STANDARD.encode(raw.as_bytes()))
+    Some(hc_encoding::base64::encode(&raw))
 }
 
 fn read_body(data: Option<&str>, data_file: Option<&str>) -> Result<Vec<u8>> {

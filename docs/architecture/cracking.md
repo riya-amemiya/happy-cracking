@@ -8,7 +8,8 @@ is a command of `UtilitiesCommands`. `wordgen` is also the candidate source of
 `zipcrack`, which takes its character sets, enumeration order, masks, and
 random sampling from it, and `hashcrack brute` reads its character set
 through `wordgen::normalize_charset`. Every search runs on rayon. The crate
-depends on `md-5`, `md4`, `sha1`, and `sha2` for the digests, `zip` with the
+depends on `md-5`, `sha1`, and `sha2` for the digests and computes MD4
+itself in the private module `md4`, `zip` with the
 features `aes-crypto` and `deflate` for the archives, `rand` for sampling,
 `rayon`, and `hex`. The options and messages of the commands are in the user
 guides [Cracking](../readme/cracking.md) and

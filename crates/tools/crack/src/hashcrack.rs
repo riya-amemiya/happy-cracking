@@ -1,7 +1,7 @@
+use crate::md4::Md4;
 use crate::wordgen;
 use anyhow::{Context, Result};
 use clap::{Subcommand, ValueEnum};
-use md4::Md4;
 use md5::Md5;
 use rayon::prelude::*;
 use sha1::Sha1;
@@ -366,10 +366,16 @@ fn hash_digest<D: Digest>(input: &[u8]) -> impl AsRef<[u8]> {
     hasher.finalize()
 }
 
-fn ntlm_digest(input: &str) -> impl AsRef<[u8]> {
+fn md4_digest(input: &[u8]) -> [u8; 16] {
+    let mut hasher = Md4::new();
+    hasher.update(input);
+    hasher.finalize()
+}
+
+fn ntlm_digest(input: &str) -> [u8; 16] {
     let mut hasher = Md4::new();
     for unit in input.encode_utf16() {
-        hasher.update(unit.to_le_bytes());
+        hasher.update(&unit.to_le_bytes());
     }
     hasher.finalize()
 }
@@ -380,8 +386,8 @@ fn digest_matches(algo: HashAlgo, input: &str, target: &[u8]) -> bool {
         HashAlgo::Sha1 => hash_digest::<Sha1>(input.as_bytes()).as_ref() == target,
         HashAlgo::Sha256 => hash_digest::<Sha256>(input.as_bytes()).as_ref() == target,
         HashAlgo::Sha512 => hash_digest::<Sha512>(input.as_bytes()).as_ref() == target,
-        HashAlgo::Md4 => hash_digest::<Md4>(input.as_bytes()).as_ref() == target,
-        HashAlgo::Ntlm => ntlm_digest(input).as_ref() == target,
+        HashAlgo::Md4 => md4_digest(input.as_bytes()) == target,
+        HashAlgo::Ntlm => ntlm_digest(input) == target,
     }
 }
 
@@ -413,7 +419,7 @@ pub fn compute_hash(algo: HashAlgo, input: &str) -> String {
         HashAlgo::Sha1 => hex::encode(hash_digest::<Sha1>(input.as_bytes())),
         HashAlgo::Sha256 => hex::encode(hash_digest::<Sha256>(input.as_bytes())),
         HashAlgo::Sha512 => hex::encode(hash_digest::<Sha512>(input.as_bytes())),
-        HashAlgo::Md4 => hex::encode(hash_digest::<Md4>(input.as_bytes())),
+        HashAlgo::Md4 => hex::encode(md4_digest(input.as_bytes())),
         HashAlgo::Ntlm => hex::encode(ntlm_digest(input)),
     }
 }

@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use clap::Subcommand;
+use hc_encoding::base64::{decode_url_safe, encode_url_safe};
 use rayon::prelude::*;
 use sha2::{Digest, Sha256, Sha384, Sha512};
 use std::fmt::Write as _;
@@ -155,19 +155,16 @@ fn split_jwt(token: &str) -> Result<[&str; 3]> {
 pub fn decode(token: &str) -> Result<JwtParts> {
     let [header_b64, payload_b64, sig_b64] = split_jwt(token)?;
 
-    let header_bytes = URL_SAFE_NO_PAD
-        .decode(header_b64)
-        .context("Failed to decode JWT header (invalid base64url)")?;
+    let header_bytes =
+        decode_url_safe(header_b64).context("Failed to decode JWT header (invalid base64url)")?;
     let header = String::from_utf8(header_bytes).context("JWT header is not valid UTF-8")?;
 
-    let payload_bytes = URL_SAFE_NO_PAD
-        .decode(payload_b64)
-        .context("Failed to decode JWT payload (invalid base64url)")?;
+    let payload_bytes =
+        decode_url_safe(payload_b64).context("Failed to decode JWT payload (invalid base64url)")?;
     let payload = String::from_utf8(payload_bytes).context("JWT payload is not valid UTF-8")?;
 
-    let sig_bytes = URL_SAFE_NO_PAD
-        .decode(sig_b64)
-        .context("Failed to decode JWT signature (invalid base64url)")?;
+    let sig_bytes =
+        decode_url_safe(sig_b64).context("Failed to decode JWT signature (invalid base64url)")?;
     let signature_hex = hex::encode(&sig_bytes);
 
     Ok(JwtParts {
@@ -243,9 +240,7 @@ fn signing_input(token: &str) -> Result<String> {
 
 fn signature_bytes(token: &str) -> Result<Vec<u8>> {
     let [_, _, signature] = split_jwt(token)?;
-    URL_SAFE_NO_PAD
-        .decode(signature)
-        .context("Failed to decode JWT signature")
+    decode_url_safe(signature).context("Failed to decode JWT signature")
 }
 
 fn hs_mac(alg: &str, secret: &[u8], message: &[u8]) -> Result<Vec<u8>> {
@@ -357,8 +352,8 @@ pub fn forge_none(payload_json: &str) -> Result<String> {
     let _: serde_json::Value =
         serde_json::from_str(payload_json).context("Payload is not valid JSON")?;
     let header = r#"{"alg":"none","typ":"JWT"}"#;
-    let h = URL_SAFE_NO_PAD.encode(header.as_bytes());
-    let p = URL_SAFE_NO_PAD.encode(payload_json.as_bytes());
+    let h = encode_url_safe(header.as_bytes());
+    let p = encode_url_safe(payload_json.as_bytes());
     // Empty signature segment (some libs accept trailing dot with empty sig)
     Ok(format!("{h}.{p}."))
 }
@@ -376,12 +371,12 @@ pub fn forge_alg_confusion(token: &str, key: &[u8], alg: &str) -> Result<String>
     header_val["alg"] = serde_json::Value::String(alg_up.clone());
     let header_json = serde_json::to_string(&header_val)?;
 
-    let h = URL_SAFE_NO_PAD.encode(header_json.as_bytes());
-    let p = URL_SAFE_NO_PAD.encode(parts.payload.as_bytes());
+    let h = encode_url_safe(header_json.as_bytes());
+    let p = encode_url_safe(parts.payload.as_bytes());
     let signing = format!("{h}.{p}");
 
     let sig = hs_mac(&alg_up, key, signing.as_bytes())?;
-    let s = URL_SAFE_NO_PAD.encode(&sig);
+    let s = encode_url_safe(&sig);
     Ok(format!("{h}.{p}.{s}"))
 }
 

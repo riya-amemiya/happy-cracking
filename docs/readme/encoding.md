@@ -165,9 +165,9 @@ happy-cracking hex decode "666c61677b6865787d"     # flag{hex}
 
 ## url
 
-`happy-cracking url encode TEXT` percent-encodes TEXT with `urlencoding::encode`. A space becomes `%20`, `=` becomes `%3D`, and `&` becomes `%26`.
+`happy-cracking url encode TEXT` percent-encodes every byte of TEXT other than the ASCII letters, the digits, `-`, `.`, `_`, and `~`, with uppercase hex digits. A space becomes `%20`, `=` becomes `%3D`, and `&` becomes `%26`.
 
-`happy-cracking url decode TEXT` decodes the percent escapes with `urlencoding::decode`. Its error is reported as `Failed to decode URL:` followed by the error.
+`happy-cracking url decode TEXT` decodes the percent escapes, with hex digits of either case, and keeps `+` and a `%` that is not followed by two hex digits as they are. When the decoded bytes are not UTF-8, the error is reported as `Failed to decode URL:` followed by the error.
 
 ```sh
 happy-cracking url encode "hello world"      # hello%20world

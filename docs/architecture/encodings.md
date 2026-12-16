@@ -10,10 +10,10 @@ variant per module and hands the action to the `run` of that module, which
 `happy_cracking::crypto::<module>`. [Encoding](../readme/encoding.md) is the
 user guide of the commands.
 
-The crate depends on no other crate of the workspace. URL encoding goes
-through `urlencoding`, and Base58 and Base62 through `BigUint` of
-`num-bigint`. Every other encoding is written in the crate. `hc-symmetric`, `hc-analysis`, and
-`hc-solve` depend on `hc-encoding`.
+The crate depends on no other crate of the workspace. Base58 and Base62 go
+through `BigUint` of `num-bigint`. Every other encoding is written in the
+crate. `hc-symmetric`, `hc-analysis`, `hc-solve`, `hc-hash`, and `hc-net`
+depend on `hc-encoding`.
 
 ```mermaid
 flowchart LR
@@ -89,6 +89,14 @@ not a multiple of 4, `=` anywhere but at the end of the last group, a
 character outside the alphabet, bits after the last byte that are not zero,
 and bytes that are not UTF-8.
 
+`encode_url_safe` and `decode_url_safe` are base64url without padding, which
+`jwt` in `hc-hash` uses. They replace `+` and `/` with `-` and `_`, and a last
+group of 1 or 2 bytes becomes 2 or 3 characters with no `=`.
+`decode_url_safe` returns the bytes without a UTF-8 check and does not trim.
+It refuses `=`, `+`, `/`, and every other character outside its alphabet, a
+length that leaves 1 character after the groups of 4, and bits after the last
+byte that are not zero.
+
 Base85 is Ascii85. `encode` reads each full group of 4 bytes as a big-endian
 `u32` and writes it as 5 digits counted from `!`, or as `z` when the group is
 four zero bytes. A last group of `n` bytes is filled with zero bytes and
@@ -161,9 +169,13 @@ so `test_decode_skips_non_bits` decodes groups split by a newline. It refuses
 a count of digits that is not a multiple of 8 with
 `Binary string length must be a multiple of 8`.
 
-`url` is `urlencoding::encode` and `urlencoding::decode`. `decode` trims its
-input and reports an error as `Failed to decode URL:` followed by the error
-of `urlencoding::decode`.
+`url` `encode` keeps the ASCII letters, the digits, `-`, `.`, `_`, and `~`,
+and writes every other byte of the UTF-8 input as `%` and two uppercase hex
+digits. `decode` trims its input, turns `%` followed by two hex digits of
+either case into that byte, keeps a `%` without two hex digits after it and
+every other byte, `+` included, as it is, and reports bytes that are not
+UTF-8 as `Failed to decode URL:` followed by the error of
+`String::from_utf8`.
 
 `uuencode` writes the header `begin 644` and a filename, lines of up to 45
 bytes, a line holding a backtick, and `end`. Each data line starts with
