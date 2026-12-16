@@ -18,21 +18,24 @@ flowchart LR
     internal --> gnu["hc-gnu as gnu"]
     internal --> grep["hc-grep as grep"]
     internal --> pcre["hc-pcre as pcre"]
+    internal --> noise["hc-noise as noise"]
     internal --> re["hc-re as re"]
+    internal --> ucd["hc-ucd as ucd"]
     internal --> walker["hc-walker as walker"]
     fs --> re
     gnu --> re
     grep --> re
     walker --> re
     pcre --> re
-    pcre --> ucd["hc-ucd"]
+    pcre --> ucd
     re --> ucd
 ```
 
-Each arrow is a dependency in a `Cargo.toml`. `hc-charset` and `hc-ucd`
-depend on no other crate of the workspace. `hc-ucd` has no module of its own
-in `hc-internal`, and `hc-pcre` re-exports it as `hc_internal::pcre::ucd` and
-its `charset` module as `hc_internal::pcre::charset`.
+Each arrow is a dependency in a `Cargo.toml`. `hc-charset`, `hc-noise`, and
+`hc-ucd` depend on no other crate of the workspace. `hc-internal` re-exports
+`hc-ucd` as `hc_internal::ucd` for the font shaping of Dartel, and `hc-pcre`
+also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
+`hc_internal::pcre::charset`.
 
 ## Modules
 
@@ -44,8 +47,10 @@ its `charset` module as `hc_internal::pcre::charset`.
 | `grep` | `hc-grep`, `crates/search/grep` | The `bytes`, `matcher`, `regex`, `searcher`, and `printer` modules, and `Flags` | [Searcher and printer](searcher-and-printer.md) |
 | `ignore` | `hc-fs`, `crates/search/fs/src/ignore.rs` | `Ignore`, `load_ignore`, `glob_to_regex`, `read_ignore_file_with_limit`, and `MAX_IGNORE_FILE_BYTES` (16 MiB) | [Filesystem helpers](filesystem-helpers.md) |
 | `nfc` | `hc-fs`, `crates/search/fs/src/nfc.rs` | `precomposed` | [Filesystem helpers](filesystem-helpers.md) |
+| `noise` | `hc-noise`, `crates/crypto/noise` | ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points, and the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake for the remote sessions of Dartel | [Noise](noise.md) |
 | `pcre` | `hc-pcre`, `crates/search/pcre` | `Regex`, `Config`, `MatchOptions`, `CaptureLocations`, `escape`, `Error`, `ucd`, and `charset` | [PCRE](pcre.md) |
 | `re` | `hc-re`, `crates/search/re` | `Regex`, `RegexBuilder`, `RegexSet`, `RegexSetBuilder`, `SetMatches`, `Match`, `Matches`, `CaptureLocations`, `escape`, and `Error` | [Regex engine](regex-engine.md) |
+| `ucd` | `hc-ucd`, `crates/search/ucd` | `general_category`, `grapheme_break`, the `GB_*` values, `decompose`, `Decomposition`, and `compose` | [Unicode data](unicode-data.md) |
 | `unixhome` | `hc-fs`, `crates/search/fs/src/unixhome.rs`, Unix only | `home_of`, `home_from_passwd_bytes`, `read_passwd_with_limit`, `read_passwd_file_with_limit`, and `MAX_PASSWD_FILE_BYTES` (16 MiB) | [Filesystem helpers](filesystem-helpers.md) |
 | `walker` | `hc-walker`, `crates/search/walker` | `WalkBuilder`, `DirEntry`, `WalkState`, `ParallelVisitor`, `ParallelVisitorBuilder`, `tree_threads`, `FileType`, `Error`, `Match`, and the `gitignore`, `glob`, `overrides`, and `types` modules | [Walker](walker.md) |
 
@@ -75,7 +80,7 @@ Every package of the workspace takes its version from `[workspace.package]`
 in the root `Cargo.toml`, which is `1.7.0`. `[workspace.dependencies]` lists
 every `hc-*` crate with its path and an `=` requirement on that version, for
 example `hc-internal = { path = "crates/search/internal", version =
-"=1.7.0" }`. `hc-internal` names its seven crates with
+"=1.7.0" }`. `hc-internal` names its nine crates with
 `workspace = true`, so a release of `hc-internal` depends on the crates of
 the same release. A version change edits `[workspace.package]` and every `=`
 requirement together, and the README of `hc-internal` shows the version in

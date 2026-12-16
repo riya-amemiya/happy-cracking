@@ -9,6 +9,7 @@ pub use hc_grep as grep;
 pub use hc_noise as noise;
 pub use hc_pcre as pcre;
 pub use hc_re as re;
+pub use hc_ucd as ucd;
 
 #[cfg(unix)]
 pub use hc_fs::unixhome;
