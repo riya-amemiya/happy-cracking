@@ -1,0 +1,142 @@
+# Architecture
+
+happy-cracking is a workspace of twenty-two crates, which sit in four groups
+under `crates/`. `app` holds the three packages that install binaries:
+`happy-cracking`, the CTF command line and the library that re-exports the
+modules of the `hc-*` crates as `happy_cracking::crypto::<module>`, `hrg`,
+which installs `hrg`, `hgrep`, and `hg`, and `hfd`, which installs `hfd` and
+`hfind`. `crypto` holds the encodings, the classic ciphers, the hashes and
+JWT, the number theory and public key tools, and the symmetric ciphers.
+`tools` holds the analysis tools, the crackers and the wordlist generator,
+the automatic decoders and solvers, the network tools, and the pure Rust TLS
+provider that `httpload` runs on. `search` holds the regular expression
+engines, their Unicode data, the directory walker, the filesystem helpers,
+the encoding decoders, the line searcher and printer, the GNU grep
+compatibility layer, and `hc-internal`, the public library that re-exports
+them for `hrg`, `hfd`, and other crates.
+The directory of a crate carries its package name without the `hc-` prefix,
+so `hc-cipher` is `crates/crypto/cipher` and `hc-tls-provider` is
+`crates/tools/tls-provider`. The fuzz targets under `fuzz/` form a nested
+workspace that depends on `happy-cracking`.
+
+## Crates and modules
+
+An arrow points from a crate to a workspace crate it depends on.
+
+```mermaid
+flowchart TD
+    happy["happy-cracking"]
+    hrg["hrg"]
+    hfd["hfd"]
+    subgraph crypto["crates/crypto"]
+        encoding["hc-encoding"]
+        cipher["hc-cipher"]
+        hash["hc-hash"]
+        math["hc-math"]
+        symmetric["hc-symmetric"]
+    end
+    subgraph tools["crates/tools"]
+        analysis["hc-analysis"]
+        crack["hc-crack"]
+        solve["hc-solve"]
+        net["hc-net"]
+        tls["hc-tls-provider"]
+    end
+    subgraph search["crates/search"]
+        internal["hc-internal"]
+        walker["hc-walker"]
+        fs["hc-fs"]
+        charset["hc-charset"]
+        grep["hc-grep"]
+        gnu["hc-gnu"]
+        pcre["hc-pcre"]
+        re["hc-re"]
+        ucd["hc-ucd"]
+    end
+    happy --> analysis
+    happy --> cipher
+    happy --> crack
+    happy --> encoding
+    happy --> hash
+    happy --> math
+    happy --> net
+    happy --> solve
+    happy --> symmetric
+    hrg --> internal
+    hfd --> internal
+    cipher --> math
+    symmetric --> encoding
+    analysis --> encoding
+    solve --> analysis
+    solve --> cipher
+    solve --> encoding
+    net --> tls
+    internal --> charset
+    internal --> fs
+    internal --> gnu
+    internal --> grep
+    internal --> pcre
+    internal --> re
+    internal --> walker
+    walker --> re
+    fs --> re
+    grep --> re
+    gnu --> re
+    pcre --> re
+    pcre --> ucd
+    re --> ucd
+```
+
+| Crate | Modules | Responsibility |
+| --- | --- | --- |
+| `happy-cracking` | `main`, `lib`, `crypto` | The `happy-cracking` command line with its clap subcommands in categories, and the library that re-exports the modules of the `hc-*` crates |
+| `hc-encoding` | `a1z26`, `base32`, `base45`, `base58`, `base62`, `base64`, `base85`, `base91`, `baudot`, `binary`, `braille`, `hex`, `morse`, `nato`, `phone`, `quotedprintable`, `semaphore`, `tapcode`, `url`, `uuencode` | Encoders and decoders of the base-N encodings, the byte encodings, and the text codes |
+| `hc-cipher` | `adfgvx`, `affine`, `atbash`, `baconian`, `beaufort`, `bifid`, `caesar`, `columnar`, `enigma`, `foursquare`, `gronsfeld`, `hill`, `playfair`, `polybius`, `polybius_utils`, `railfence`, `rot`, `shared`, `substitution`, `vigenere` | Classic ciphers with their brute force, key length estimation, cracking, solving, and Enigma crib recovery |
+| `hc-hash` | `crc32`, `crc32_forge`, `hash`, `hash_ext`, `hashid`, `hmac`, `jwt` | CRC32 and its forgery, MD5, SHA-1, SHA-2, HMAC, hash length extension, hash identification, and JWT analysis and attacks |
+| `hc-math` | `dh`, `ec`, `mathtools`, `numbersys`, `primes`, `rsa` | Number theory with Montgomery arithmetic, prime factorization, base conversion, RSA and its attacks, Diffie-Hellman, and elliptic curves |
+| `hc-symmetric` | `aes_cipher`, `bitrot`, `des_cipher`, `otp`, `padding`, `rc4`, `xor` | AES, DES, Triple-DES, RC4, XOR and its cracking, one-time pad, bit rotation, and padding |
+| `hc-analysis` | `cipherid`, `entropy`, `filetype`, `frequency`, `hexdump`, `strings`, `strtools` | Encoding identification, entropy, file type, frequency, hex dump, and string extraction |
+| `hc-crack` | `hashcrack`, `wordgen`, `zipcrack` | Hash cracking, ZIP password cracking, and wordlist generation |
+| `hc-solve` | `autodecode`, `chain`, `solve` | Automatic decoding, operation chaining, and aggressive solving across encodings and classic ciphers |
+| `hc-net` | `httpload`, `portscan` | Concurrent HTTP load generation, and nmap output parsing and port scanning |
+| `hc-tls-provider` | `aead`, `chacha20`, `ct`, `der`, `digest`, `ecdsa`, `ed25519`, `field25519`, `gcm`, `hash`, `hmac`, `kx`, `nist`, `poly1305`, `random`, `rsa`, `tls12`, `tls13`, `verify`, `x25519` | Pure Rust rustls `CryptoProvider` for `httpload` with AES-GCM, ChaCha20-Poly1305, X25519, P-256, P-384, and the ECDSA, Ed25519, and RSA checks of server signatures, which refuses private keys |
+| `hc-re` | `columns`, `dfa`, `hir`, `nfa`, `parse`, `pike`, `prefilter`, `set`, `sparse`, `split`, `tables`, `unicode`, `utf8` | Regular expression engine with the syntax and the leftmost-first matches of the regex crate, with a Thompson NFA, lazy DFAs, a PikeVM, literal prefilters, and `RegexSet` |
+| `hc-pcre` | `ast`, `check`, `compile`, `error`, `lits`, `parse`, `possess`, `prefilter`, `prog`, `start`, `utf8check`, `vm` | PCRE2 compatible backtracking engine behind `--pcre2` of `hrg`, with the PCRE2 options, verbs, and error codes, and a literal prefilter that searches with `hc-re` |
+| `hc-ucd` | `charset`, `tables` | Unicode 17.0.0 tables of general categories, scripts, binary properties, grapheme breaks, bidi classes, case folding, and PCRE2 property names, with the `CharSet` range type |
+| `hc-walker` | `default_types`, `dir`, `fsys`, `gitignore`, `glob`, `overrides`, `types`, `walk` | Sequential and parallel directory walks filtered by `.gitignore`, `.ignore`, the global and explicit ignore files, globs, overrides, and file types |
+| `hc-fs` | `gitconfig`, `ignore`, `nfc`, `unixhome` | The git ignore rules and the git configuration with its includes that the find syntax of `hfind` and the GNU recursion of `hgrep` read, NFC names on macOS, and the home directory of `~user` |
+| `hc-charset` | `cjk`, `data`, `machine`, `single_byte`, `unicode` | The choice of an encoding from a byte order mark or a label, and the streaming decoding of 40 encodings to UTF-8 |
+| `hc-grep` | `bytes`, `matcher`, `printer`, `regex`, `searcher` | Line searcher, regex matcher, and grep output printer |
+| `hc-gnu` | `colors`, `exclude`, `locale`, `output`, `regex`, `tables` | GNU grep compatible regular expressions, locale classes, colors, exclude patterns, and output |
+| `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{encoding, gitconfig, gnu, grep, ignore, nfc, pcre, re, unixhome, walker}` |
+| `hrg` | `app`, `escape`, `flags`, `gitfilter`, `gnu_search`, `gnuwalk`, `haystack`, `hiargs`, `hostname`, `matchers`, `messages`, `ordered`, `out`, `patterns`, `process`, `queue`, `worker`, `doc`, `bin` | The `hrg`, `hgrep`, and `hg` binaries, which take the GNU grep or the ripgrep meaning of a flag from the program name, and search with the GNU printer in the order of the walk or with the printers of `hc-grep` in parallel |
+| `hfd` | `args`, `expr`, `walk`, `fd`, `bin` | The `hfd` and `hfind` binaries, which read a command line as a find expression evaluated on their own preorder walk, or as an fd command line run on `hc-walker` |
+
+## Topics
+
+Each topic has its own file in `docs/architecture/`.
+
+- [Command line](architecture/command-line.md) covers how `main.rs` parses a command, groups the commands into categories, and reaches the `run()` of a module, and what `cli_help_test.rs` pins.
+- [Encodings](architecture/encodings.md) covers the base-N encodings, the byte encodings, and the text codes of `hc-encoding`.
+- [Classic ciphers](architecture/classic-ciphers.md) covers the ciphers of `hc-cipher`, their shared helpers, and their brute force, cracking, solving, and crib recovery.
+- [Symmetric ciphers](architecture/symmetric-ciphers.md) covers AES, DES, RC4, the one-time pad, XOR and its cracking, bit rotation, and padding.
+- [Hashes and JWT](architecture/hashes-and-jwt.md) covers hashing, hash identification, HMAC, CRC32 and its forgery, length extension, and the JWT attacks.
+- [Number theory](architecture/number-theory.md) covers Montgomery arithmetic, primality and factorization, base conversion, RSA and its attacks, elliptic curves, and Diffie-Hellman.
+- [Analysis](architecture/analysis.md) covers the identification and inspection tools of `hc-analysis`.
+- [Cracking](architecture/cracking.md) covers `hashcrack`, `wordgen`, and `zipcrack`.
+- [Solving](architecture/solving.md) covers `auto`, `chain`, and `solve`.
+- [Network](architecture/network.md) covers `portscan` and `httpload`.
+- [TLS provider](architecture/tls-provider.md) covers the rustls `CryptoProvider` of `hc-tls-provider`.
+- [Regex engine](architecture/regex-engine.md) covers `hc-re` from parsing to its matching engines, and its benchmark.
+  - [PCRE](architecture/pcre.md) covers the PCRE2 compatible engine of `hc-pcre`.
+  - [Unicode data](architecture/unicode-data.md) covers the tables of `hc-ucd` that both engines read.
+- [Walker](architecture/walker.md) covers the parallel directory walker of `hc-walker`.
+  - [Filesystem helpers](architecture/filesystem-helpers.md) covers the ignore rules, git configuration, name normalization, and home directory lookup of `hc-fs`.
+- [Charset](architecture/charset.md) covers how `hc-charset` picks an encoding from a byte order mark or a label and decodes it to UTF-8 in one call or as a stream.
+- [Searcher and printer](architecture/searcher-and-printer.md) covers the matcher, the searcher, and the printers of `hc-grep`.
+- [GNU grep compatibility](architecture/gnu-grep-compatibility.md) covers `hc-gnu`.
+- [hc-internal](architecture/hc-internal.md) covers the public library that re-exports the search crates.
+- [hgrep](architecture/hgrep.md) covers the binaries of `hrg`, their argument parsing, and their search drivers.
+- [hfind](architecture/hfind.md) covers the binaries of `hfd`, their find and fd command lines, and their walk.
+- [Why hgrep and hfind outrun ripgrep and fd](hgrep-hfind-performance.md) compares the walker, the literal fast path, and the output of `hg` and `hfd` with ripgrep and fd.
+- [Fuzzing](architecture/fuzzing.md) covers the fuzz targets and the ClusterFuzzLite workflows.

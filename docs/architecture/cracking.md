@@ -1,0 +1,350 @@
+# Cracking
+
+`hc-crack`, in `crates/tools/crack`, holds three modules. `hashcrack`
+searches for the input of a hash, `zipcrack` searches for the password of a
+ZIP archive, and `wordgen` writes candidate strings. `hashcrack` and
+`zipcrack` are commands of `HashCryptoCommands` in `main.rs`, and `wordgen`
+is a command of `UtilitiesCommands`. `wordgen` is also the candidate source of
+`zipcrack`, which takes its character sets, enumeration order, masks, and
+random sampling from it, and `hashcrack brute` reads its character set
+through `wordgen::normalize_charset`. Every search runs on rayon. The crate
+depends on `md-5`, `md4`, `sha1`, and `sha2` for the digests, `zip` with the
+features `aes-crypto` and `deflate` for the archives, `rand` for sampling,
+`rayon`, and `hex`. The options and messages of the commands are in the user
+guides [Cracking](../readme/cracking.md) and
+[Utilities](../readme/utilities.md).
+
+```mermaid
+flowchart LR
+    hashcrack["hashcrack"] --> normalize["wordgen::normalize_charset"]
+    zipcrack["zipcrack"] --> normalize
+    zipcrack --> enum["wordgen::candidate_from_index"]
+    zipcrack --> plan["wordgen::mask_plan"]
+    zipcrack --> random["wordgen::append_random"]
+    wordgen["wordgen::run"] --> normalize
+    wordgen --> plan
+    hashcrack --> rayon["rayon find_map_any"]
+    zipcrack --> rayon
+    zipcrack --> zip["zip::ZipArchive"]
+```
+
+## Limits
+
+Every input that a user controls has a bound. A message ends in
+`to prevent Denial of Service` when it refuses a file or an entry for its
+size.
+
+| Constant | Value | Bounds |
+| --- | --- | --- |
+| `hashcrack::MAX_TARGET_HASH_HEX_LEN` | 128 | the target hash after trimming, in every `hashcrack` mode |
+| `hashcrack::MAX_SALT_LEN` | 1,024 | the salt of `dict` and `brute`, in bytes |
+| `hashcrack::MAX_WORDLIST_BYTES` | 256 MiB | a wordlist or a table file of `hashcrack` |
+| `zipcrack::MAX_WORDLIST_BYTES` | 256 MiB | a wordlist of `zipcrack dict` |
+| `hashcrack::MAX_WORD_LEN`, `zipcrack::MAX_WORD_LEN` | 64 KiB | one wordlist entry or one table line |
+| `hashcrack::MAX_RULE_FILE_BYTES` | 16 MiB | a rules file |
+| `hashcrack::MAX_RULES` | 250,000 | the rules of `rule` |
+| `hashcrack::MAX_RULE_LEN` | 1,024 | one rule, in bytes |
+| `hashcrack::MAX_RULE_CANDIDATE_LEN` | 256 | a candidate that `d`, `$`, or `^` grows |
+| `MAX_BRUTE_SPACE` in `hashcrack.rs` and `zipcrack.rs` | 1,000,000,000 | the candidates of `brute`, `mask`, and `hybrid`, and of `zipcrack brute`, `mask`, and `random` |
+| `hashcrack::MAX_BRUTE_LEN`, `zipcrack::MAX_BRUTE_LEN` | 32 | the length of a brute force or mask candidate |
+| `max_digits` in `hybrid_attack` | 6 | the digits of a `hybrid` affix |
+| `wordgen::MAX_CANDIDATES` | 1,000,000,000 | the lines of `wordgen` without `--force` |
+| `wordgen::MAX_CHARSET_LEN` | 256 | the unique characters of a character set |
+| `wordgen::MAX_OUTPUT_LEN` | 4,096 | the length of a `wordgen` line and the positions of a mask |
+| `zipcrack::MAX_ZIP_BYTES` | 64 MiB | the archive |
+| `MAX_VERIFY_UNCOMPRESSED` in `zipcrack.rs` | 16 MiB | the decompressed bytes of one password check |
+| `zipcrack::MAX_ZIP_ENTRIES` | 10,000 | the entries of an archive |
+
+Files are read through `take` with one byte more than the limit and refused
+when that byte arrives, so a device without an end, such as `/dev/zero`,
+fails instead of filling memory.
+`read_wordlist_buf_with_limit_bounds_device_without_eof`,
+`lookup_in_table_file_with_limit_bounds_device_without_eof`, and
+`read_zipcrack_bytes_with_limit_bounds_device_without_eof` pin it.
+
+## hashcrack
+
+`hashcrack::run` takes the target hash out of any action and refuses one
+longer than `MAX_TARGET_HASH_HEX_LEN` characters after trimming, before a
+file is opened. A mode then trims and lowercases the hash, and
+`decode_target_digest` decodes it from hex once. Each candidate is hashed and
+its digest compared with the decoded bytes in `digest_matches`, so no
+candidate is formatted as hex. A target that is not hex decodes to nothing,
+and the search reports `Not found`. `brute_force`, `mask_attack`, and
+`hybrid_attack` decode the target only after they have checked their
+parameters, so a malformed target cannot hide a bad character set, mask, or
+digit range behind `Not found`.
+`test_brute_force_invalid_hex_still_validates_charset`,
+`mask_attack_invalid_hex_still_validates_mask`, and
+`hybrid_attack_invalid_hex_still_validates_digit_range` pin the order.
+
+```mermaid
+flowchart TD
+    run["hashcrack::run"] --> len{"target hash 128 characters or fewer"}
+    len -- no --> refuse["error"]
+    len -- yes --> mode{"mode"}
+    mode -- dict --> words["read wordlist, check entry lengths"]
+    mode -- rule --> rules["read rules, check count and lengths"]
+    rules --> words
+    mode -- hybrid --> words
+    mode -- brute --> space["check charset, lengths, search space"]
+    mode -- mask --> space
+    mode -- lookup --> table["stream the table"]
+    words --> algos["algorithms from --algo or the hash length"]
+    algos --> search["parallel search, one algorithm after another"]
+    space --> decode["decode target"]
+    decode --> search
+    search --> found{"match"}
+    found -- yes --> printfound["Found: candidate"]
+    found -- no --> printnone["Not found"]
+    table --> found
+```
+
+### Algorithms
+
+| `--algo` | Digest | Hex length |
+| --- | --- | --- |
+| `md5` | MD5 of the bytes | 32 |
+| `md4` | MD4 of the bytes | 32 |
+| `ntlm` | MD4 of the UTF-16 code units in little-endian order | 32 |
+| `sha1` | SHA-1 of the bytes | 40 |
+| `sha256` | SHA-256 of the bytes | 64 |
+| `sha512` | SHA-512 of the bytes | 128 |
+
+`dict`, `rule`, and `hybrid` take `--algo` as an option. Without it,
+`algos_for_hex_len` keeps the algorithms of the list `md5`, `md4`, `ntlm`,
+`sha1`, `sha256`, `sha512` whose hex length equals the length of the target,
+and the mode tries them in that order and stops at the first match, so a
+32-character hash is tried as MD5, then MD4, then NTLM. A length that no
+algorithm has fails with `Could not auto-detect an algorithm for a
+<n>-character hash; pass --algo explicitly`. `brute` and `mask` require
+`--algo`.
+
+`dict` and `brute` take a salt. `apply_salt` puts it before the candidate
+with `--salt-position prefix` or after it with `suffix`, the default, and the
+digest covers the joined string. `require_salt_len` refuses a salt longer
+than `MAX_SALT_LEN` bytes.
+
+### Wordlists
+
+`read_capped_text_file` reads a wordlist up to `MAX_WORDLIST_BYTES` and
+replaces bytes that are not UTF-8 with U+FFFD. `check_wordlist_entry_lens`
+then refuses any entry longer than `MAX_WORD_LEN` before a candidate is
+built, and `wordlist_lines` splits the text at `\n`, removes one `\r` at the
+end of a line, and drops empty lines. Spaces stay part of a candidate.
+`test_dict_cli_wordlist_skips_blank_and_strips_crlf` runs the binary with
+`nope\r\n\nhello\r\n` and finds `hello`.
+
+### Modes
+
+`dict` hands the lines to `find_in_candidates`, which hashes them in
+parallel.
+
+`brute` takes its character set from `--preset` when given and from
+`--charset` otherwise, and `wordgen::normalize_charset` expands its tokens,
+drops repeated characters, and refuses line breaks, as the `wordgen` section
+below describes. `brute_force` checks that `--min-len` is at least 1, that
+`--max-len` is not below it, and that `--max-len` is at most
+`MAX_BRUTE_LEN`, 32, and sums `base^len` over the lengths with checked
+arithmetic, refusing a sum above `MAX_BRUTE_SPACE`. The search then runs one
+length after another, so a shorter match is reported before a longer one.
+Within a length, the index range `0..base^len` is a rayon parallel iterator,
+and each index becomes a candidate by writing it in base `base`, most
+significant digit first. For an ASCII character set, `fill_ascii_index`
+writes the candidate into a stack buffer of `MAX_STACK_MASK`, 32 bytes,
+without a heap allocation. Other character sets go through `index_to_word`,
+which builds a `String`.
+
+`mask` reads the mask with `expand_mask` into a list of positions, each a
+list of characters.
+
+| Token | Characters |
+| --- | --- |
+| `?l` | `a` to `z` |
+| `?u` | `A` to `Z` |
+| `?d` | `0` to `9` |
+| `?s` | space and the ASCII punctuation |
+| `?a` | every byte from 0x20 to 0x7E |
+| `?h` | `0` to `9` and `a` to `f` |
+| `??` | `?` |
+| any other character | itself |
+
+A `?` at the end fails with `Mask ends with dangling '?'`, an unknown class
+with `Unknown mask class '?x'`, and an empty mask with `Mask is empty`.
+`expand_mask` stops with an error when a 33rd position starts, so a long mask
+is refused while it is read. `mask_attack` multiplies the sizes of the
+positions with checked arithmetic and refuses a product above
+`MAX_BRUTE_SPACE`. Each index of the parallel range is split into one digit
+per position by the place values, the product of the sizes to the right of
+each position, and a mask of ASCII characters fills a stack buffer like
+`brute`.
+
+`rule` reads the rules file, or takes `BUILTIN_RULES` when `--rules` is
+absent, and checks the rule count against `MAX_RULES` and each rule against
+`MAX_RULE_LEN` before it opens the wordlist.
+`run_rule_rejects_too_many_rules_before_wordlist` passes a wordlist path
+that does not exist and expects the rule count error within 2 seconds.
+`rule_attack` hashes the words in parallel and applies every rule to each
+word in turn. `apply_rule` reads a rule one character at a time.
+
+| Rule | Effect |
+| --- | --- |
+| `:` | nothing |
+| `l` | ASCII lowercase |
+| `u` | ASCII uppercase |
+| `c` | ASCII lowercase, then the first byte uppercase |
+| `t` | swap the case of every ASCII letter |
+| `r` | reverse |
+| `d` | append a copy of the word |
+| `$X` | append `X` |
+| `^X` | prepend `X` |
+| any other character | nothing |
+
+`d` does nothing when the result would pass `MAX_RULE_CANDIDATE_LEN`, 256
+bytes, and `$` and `^` do nothing once the word has reached it, so a rule of
+1,024 bytes cannot grow a candidate without end. The built-in rules are `:`,
+`l`, `u`, `c`, `r`, `d`, `$1`, `$2`, `$!`, `$1$2$3`, `^!`, `c$1`, `c$!`,
+`u$1`, `l$1`, and `l$2$0$2$4`.
+
+`hybrid` appends numbers to each word. `hybrid_attack` refuses
+`--max-digits` above 6 and `--min-digits` above `--max-digits`, and refuses a
+search space above `MAX_BRUTE_SPACE`, counted as the word count times the
+sum of `10^d` over the digit widths, doubled with `--also-prefix`. For each
+word, width, and number, it tries the word followed by the number padded
+with zeros to the width, and with `--also-prefix` also the padded number
+followed by the word. A width of 0 tries the bare word once.
+
+`lookup` reads a table of `hash` and `plaintext` pairs and does no hashing.
+`lookup_in_table_file_with_limit` reads one line at a time through `take`
+with `MAX_WORD_LEN` plus 2 bytes, so a line without a newline cannot fill
+memory, refuses a line longer than `MAX_WORD_LEN` after its `\n` and `\r`,
+and refuses the file once the bytes read pass `MAX_WORDLIST_BYTES`. A line
+splits at its first `:`, or at its first whitespace when it has no `:`, both
+parts are trimmed, and a line with an empty hash is skipped. The first line
+whose hash equals the trimmed target, ignoring ASCII case, gives the answer,
+so the target need not be hex.
+
+### Parallel search
+
+`dict`, `rule`, `hybrid`, `brute`, and `mask` search with `find_map_any` of
+rayon over a slice or an index range. The documentation of `find_map_any` in
+rayon 1.12.0 says that it returns some match and not necessarily the first,
+and that it stops processing the rest as soon as possible after a match. So
+when two candidates of one length, or two words, match, either can be
+printed, while lengths and algorithms, which run one after another, keep
+their order. No crate configures a thread pool, and the searches run on the
+global pool of rayon.
+
+## wordgen
+
+`wordgen` writes candidates, one per line, to any `Write`. `wordgen::run`
+wraps the locked standard output in a `BufWriter` of 64 KiB and treats a
+broken pipe as success.
+
+`normalize_charset` reads a character set through `expand_charset_tokens`.
+`?d`, `?l`, `?u`, `?w`, and `?a` expand to classes, `??` is `?`, and a
+backslash makes the next character literal, so `\?d` is `?` and `d`, which
+`charset_expands_class_and_backslash_escape` checks. A carriage return or a
+line feed is refused, escaped or not, and so is one among the literals of a
+mask. Repeated characters are dropped in first-seen order, more than
+`MAX_CHARSET_LEN` unique characters are refused, and so is an empty set.
+
+| Generator | Lines | Count |
+| --- | --- | --- |
+| `write_enumerated` | every string of the character set from `--min-len` to `--max-len`, shorter lengths first | the sum of `base^len` |
+| `write_masked` | every string that the mask describes | the product of the sizes of the variable positions |
+| `write_random` | `--count` strings of `--length` characters, each drawn with `random_range` of `rand::rng()` | `--count` |
+
+Lengths go from 1 to `MAX_OUTPUT_LEN`, 4,096. The count is computed with
+checked arithmetic first, and a count above `MAX_CANDIDATES` is refused
+unless `--force` is given. An overflow of `u128` is refused even with
+`--force`, which `forced_generation_still_rejects_candidate_count_overflow`
+checks with 256 characters and length 16.
+
+Within a length, `write_enumerated` counts like an odometer whose last
+position turns fastest, so `ab` with lengths 1 and 2 gives `a`, `b`, `aa`,
+`ab`, `ba`, `bb`. `mask_plan` reads a mask into `MaskPosition::Literal` and
+`MaskPosition::Variable` positions. `?c` takes the characters of `--charset`,
+normalized like any character set, and fails when `--charset` is empty, and
+the odometer of `write_masked` turns only the variable positions. An ASCII
+character set or mask writes bytes into a batch of `OUTPUT_BATCH`, 64 KiB,
+that is written when full, and other sets build each line as a `String`.
+
+`candidate_from_index` and `MaskPlan::candidate` compute the candidate at an
+index without walking the odometer, which lets `zipcrack` split a key space
+over rayon workers. The unit tests
+`candidate_from_index_matches_enumerated_order` and
+`mask_candidate_matches_masked_order` in `wordgen.rs` check that both
+produce the lines of the writers in the same order.
+
+`wordgen` masks and `hashcrack` masks are two parsers with different tokens.
+
+| Token | `wordgen` and `zipcrack` | `hashcrack mask` |
+| --- | --- | --- |
+| `?d`, `?l`, `?u`, `?a` | the class | the class |
+| `?w` | `A` to `Z`, `a` to `z`, `0` to `9`, and `_` | refused |
+| `?s`, `?h` | refused | the class |
+| `?c` | the characters of `--charset` | refused |
+| `??` | `?` | `?` |
+| `\` | makes the next character literal | a literal backslash |
+
+## zipcrack
+
+`zipcrack` reads the archive into memory with `read_zipcrack_bytes_with_limit`
+up to `MAX_ZIP_BYTES`, 64 MiB, and every attack checks a candidate with
+`verify_password`. The crate decrypts nothing itself.
+`verify_password_with_limit` opens the bytes as a `zip::ZipArchive` for each
+candidate and asks `ZipArchive::by_index_decrypt` for each encrypted entry,
+so `zipcrack` attacks the encryption methods that the `zip` crate decrypts
+with its `aes-crypto` and `deflate` features, which README.md lists as
+ZipCrypto and WinZip AES. The tests build their archives with
+`AesMode::Aes256`.
+
+```mermaid
+flowchart TD
+    candidate["candidate password"] --> open["ZipArchive::new over the bytes"]
+    open --> count{"10,000 entries or fewer"}
+    count -- no --> reject["false"]
+    count -- yes --> entry["next entry, by_index_raw"]
+    entry --> enc{"encrypted"}
+    enc -- no --> entry
+    enc -- yes --> decrypt["by_index_decrypt with the password"]
+    decrypt -- error --> reject
+    decrypt --> sink["copy through take into io::sink"]
+    sink --> cap{"total 16 MiB or less"}
+    cap -- no --> reject
+    cap -- yes --> entry
+    entry -- no entry left --> saw{"an encrypted entry was seen"}
+    saw -- yes --> accept["true"]
+    saw -- no --> reject
+```
+
+A password counts only when every encrypted entry decrypts and decompresses
+without an error, and an archive without an encrypted entry never yields a
+password. The decompressed bytes go to `io::sink` through `take` with one
+byte more than `MAX_VERIFY_UNCOMPRESSED`, so a check holds no decompressed
+buffer, and the total over all entries is capped at the same 16 MiB, which
+bounds a ZIP bomb. `verify_rejects_when_decompressed_member_exceeds_byte_cap`,
+`verify_rejects_when_total_uncompressed_exceeds_cap`, and
+`verify_rejects_when_entry_count_exceeds_cap` pin the three bounds.
+
+| Subcommand | Candidates | Bounds |
+| --- | --- | --- |
+| `dict` | the lines of the wordlist, each trimmed of whitespace, blank lines skipped | `MAX_WORDLIST_BYTES` and `MAX_WORD_LEN` |
+| `brute` | `wordgen::candidate_from_index` for each index of each length, shorter lengths first | length 1 to 32, key space up to `MAX_BRUTE_SPACE` unless `--force` |
+| `mask` | `MaskPlan::candidate` for each index | 32 characters and `MAX_BRUTE_SPACE`, with no `--force` |
+| `random` | `--count` samples of `wordgen::append_random` | length 1 to 32, count 1 to `MAX_BRUTE_SPACE` |
+| `info` | none, it lists the entries | `MAX_ZIP_ENTRIES` |
+
+`dict` trims each line with `str::trim`, unlike `hashcrack`, which removes
+only a trailing `\r`. `dict` searches the words with `find_any`, and `brute`,
+`mask`, and `random` search an index range with `find_map_any`, so the
+notes on rayon above hold here as well. `random` draws each candidate with
+its own `rand::rng()` inside the worker, and it can try a password twice.
+
+`info` calls `list_entries`, which reads each entry with `by_index_raw`
+without a password and reports its name, its size, whether it is encrypted,
+and its compression method in the `Debug` form of the `zip` crate. The name
+is printed through `display_entry_name`, which escapes control characters,
+and `list_entries` itself keeps them, which
+`list_entries_keeps_raw_control_characters_in_names` checks.

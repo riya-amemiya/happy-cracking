@@ -141,265 +141,29 @@ The companion tools ship as separate crates in this repository. `cargo install h
 
 ## Usage
 
-### Encoding
-
 ```bash
-# Base64
-happy-cracking base64 encode "Hello, World!"
 happy-cracking base64 decode "SGVsbG8sIFdvcmxkIQ=="
-
-# Base62
-happy-cracking base62 encode "Hello"     # 5TP3P3v
-happy-cracking base62 decode "5TP3P3v"
-
-# Base85 (ASCII85)
-happy-cracking base85 encode "Hello"
-happy-cracking base85 decode "87cURDZ"
-
-# A1Z26
-happy-cracking a1z26 encode "HELLO"        # 8-5-12-12-15
-happy-cracking a1z26 decode "8-5-12-12-15"  # HELLO
-
-# Baudot / Braille / NATO / phone / semaphore / tap code
-happy-cracking baudot encode "hello"
-happy-cracking braille encode "Hello"
-happy-cracking nato encode "hello"
-happy-cracking phone encode "hello"
-happy-cracking semaphore encode "hello"
-happy-cracking tapcode encode "hello"
-
-# Number base conversion
-happy-cracking numconv convert 255 --from 10 --to 16   # ff
-happy-cracking numconv convert ff --from 16 --to 2      # 11111111
-
-# Base45 (RFC 9285)
-happy-cracking base45 encode "AB"        # BB8
-happy-cracking base45 decode "BB8"       # AB
-
-# uuencode / uudecode
-happy-cracking uuencode encode "flag{uu}"
-happy-cracking uuencode decode "$(happy-cracking uuencode encode 'flag{uu}')"
-
-# Quoted-Printable (RFC 2045)
-happy-cracking qp encode "café="        # caf=C3=A9=3D
-happy-cracking qp decode "caf=C3=A9=3D"
-```
-
-### Classic Ciphers
-
-```bash
-# Caesar cipher
-happy-cracking caesar encrypt "Hello" --shift 3
 happy-cracking caesar bruteforce "Khoor"
-
-# Vigenere cipher
-happy-cracking vigenere encrypt "HELLO" --key "KEY"
-happy-cracking vigenere decrypt "RIJVS" --key "KEY"
-happy-cracking vigenere crack "RIJVSRIJVSRIJVS"
-happy-cracking vigenere key-length "RIJVSRIJVSRIJVS"
-
-# Gronsfeld / Beaufort / Atbash
-happy-cracking gronsfeld encrypt "HELLO" --key "123"
-happy-cracking beaufort encrypt "HELLO" --key "KEY"
-happy-cracking atbash transform "HELLO"
-
-# Playfair / Four-square / Hill / Bifid / ADFGVX
-happy-cracking playfair encrypt "HELLO WORLD" --key "MONARCHY"
-happy-cracking foursquare encrypt "HELLO WORLD" --key1 "KEYONE" --key2 "KEYTWO"
-happy-cracking hill encrypt "HELLO" --key "6 24 1 13 16 10 20 17 15"
-happy-cracking bifid encrypt "HELLO" --key "KEY"
-happy-cracking adfgvx encrypt "HELLO" --key "default" --transposition-key "KEY"
-
-# Columnar transposition
-happy-cracking columnar encrypt "HELLO WORLD" --key "ZEBRA"
-
-# Enigma I/M3/M4
-happy-cracking enigma encrypt "HELLO"
-happy-cracking enigma decrypt "ILBDA"
-happy-cracking enigma crack "BDZGO" --crib "AAAAA"
-
-# One-time pad / AES / DES / RC4 / substitution
-happy-cracking otp encrypt "Hello" --key "0102030405"
-happy-cracking aes ecb-encrypt "00112233445566778899aabbccddeeff" --key "000102030405060708090a0b0c0d0e0f"
-happy-cracking des encrypt "0123456789abcdef" --key "133457799bbcdff1"
-happy-cracking rc4 cipher-ascii "Hello" --key "Key"
-happy-cracking substitution solve "Itssg"
-
-# ROT47 (numbers and symbols too)
-happy-cracking rot47 "Hello, World! 123"
-
-# XOR
-happy-cracking xor cipher "48656c6c6f" --key "41"
-happy-cracking xor bruteforce "48656c6c6f" --printable
-happy-cracking xor keylength "00112233445566778899aabbccddeeff" --max-len 40
-happy-cracking xor crack "<hex>" --max-len 40
-happy-cracking xor crib "<hex>" --crib "flag{"
-```
-
-### Hash / Crypto
-
-```bash
-happy-cracking hash sha256 "password"
-happy-cracking hashid identify "5d41402abc4b2a76b9719d911017c592"
-
-happy-cracking hmac sha256 "message" --key "secret"
-happy-cracking hmac verify-sha256 "message" --key "secret" --tag "8b5f48702995c1598c573db1e21866a9b825d4a794d169d7060a03605796360b"
-
-happy-cracking crc32 compute "hello"
-happy-cracking crc32-forge forge "deadbeef" --target "cafebabe"
-
-happy-cracking rsa compute-d --p 61 --q 53 --e 17
-happy-cracking rsa encrypt --m "123" --e "17" --n "3233"
-happy-cracking rsa auto --n "3233" --e "17"
-
-happy-cracking hash-ext sha256-extend "<hash>" --original-len 8 --append "admin=true"
-
-happy-cracking jwt decode "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
-happy-cracking jwt analyze "eyJhbG..."
-happy-cracking jwt crack "eyJhbG..." --wordlist words.txt
-```
-
-### Cracking
-
-```bash
-# Hash cracking with a wordlist (algorithm auto-detected from length)
-happy-cracking hashcrack dict "5d41402abc4b2a76b9719d911017c592" --wordlist words.txt
-happy-cracking hashcrack dict "<hash>" --wordlist words.txt --algo ntlm --salt "s4lt" --salt-position prefix
-
-# Incremental brute-force over a charset (bounded search space)
-happy-cracking hashcrack brute "<hash>" --algo md5 --preset alnum --min-len 1 --max-len 4
-
-# Reverse lookup against a precomputed "hash:plaintext" table
-happy-cracking hashcrack lookup "5d41402abc4b2a76b9719d911017c592" --table rainbow.txt
-
-# Wordlist with hashcat-style rules (built-in rules when --rules is omitted)
-happy-cracking hashcrack rule "<hash>" --wordlist words.txt --rules rules.txt
-
-# Mask attack (?l ?u ?d ?s ?a and literals)
-happy-cracking hashcrack mask "<hash>" --mask 'flag{?d?d?d}' --algo md5
-
-# Wordlist candidates with numeric suffixes
-happy-cracking hashcrack hybrid "<hash>" --wordlist words.txt --max-digits 4
-
-# Crack a password-protected zip (ZipCrypto or WinZip AES).
-# brute, mask, and random use wordgen's charset, enumeration, ?c mask, and sampling.
-happy-cracking zipcrack dict --file secret.zip --wordlist words.txt
-happy-cracking zipcrack brute --file secret.zip --charset "0123456789" --min-len 1 --max-len 6
-happy-cracking zipcrack mask --file secret.zip --mask 'AB?c?cZ' --charset 01
-happy-cracking zipcrack random --file secret.zip --length 4 --count 1000 --charset 0123456789
-happy-cracking zipcrack info --file secret.zip
-```
-
-### Attack / Recon
-
-```bash
-# Try encodings and classic cipher attacks
-happy-cracking solve run "Khoor" --top 10
 happy-cracking solve run "ZmxhZ3tiNjR9" --aggressive
-
-# Parse nmap output or scan a host
-happy-cracking portscan parse scan.nmap
-happy-cracking portscan scan 127.0.0.1
-happy-cracking portscan commons
-
-# Concurrent HTTP requests
-happy-cracking httpload run http://127.0.0.1:8080/ -n 200 -c 50
-happy-cracking httpload run https://example.com/ -z 10s -c 50 --output-format json
-```
-
-### Advanced Crypto
-
-```bash
-happy-cracking ec add "1,2" "3,4" --a 1 --b 1 --p 17
-happy-cracking ec multiply "1,2" --n 5 --a 1 --b 1 --p 17
-
-happy-cracking dh pubkey --g 2 --p 23 --a 6
-happy-cracking dh shared-secret --public-key 8 --p 23 --a 15
-happy-cracking dh dlog --g 2 --p 23 --target 18 --order 22
-```
-
-### Utilities
-
-```bash
-# Shannon entropy analysis
-happy-cracking entropy analyze "Hello World"
-
-# Identify the likely encoding/cipher of a text
-happy-cracking cipherid analyze "SGVsbG8gV29ybGQ="
-
-# Identify a file type from magic bytes (hex input or --file)
-happy-cracking filetype identify "89504e470d0a1a0a"
-happy-cracking filetype identify --file suspicious.bin
-
-# Extract printable strings (hex input or --file)
-happy-cracking strings extract --file firmware.bin --min-len 6 --encoding both
-
-# Number theory
-happy-cracking math gcd 12345 67890
-happy-cracking math modinv 3 26        # Modular inverse
-happy-cracking math modpow 2 10 1000   # Modular exponentiation
-
-# Prime factorization
-happy-cracking primes factorize 84      # 2^2 × 3 × 7
-happy-cracking primes isprime 104729
-
-# String tools
-happy-cracking str reverse "flag{hello}"
-happy-cracking str ord "ABC"                    # A=65 B=66 C=67
-happy-cracking str chr "72 101 108 108 111"     # Hello
-
-# String generation
-happy-cracking wordgen random --length 16 --count 1000
-happy-cracking wordgen random --length 12 --count 100 --charset abc123
-happy-cracking wordgen enumerate --charset abc --min-len 2 --max-len 4
-happy-cracking wordgen mask 'AB?c?cZ' --charset 01
-
-# Character sets and fixed mask text cannot contain CR/LF line breaks.
-# More than one billion outputs require an explicit --force.
-
-# Hexdump and bit rotation
-happy-cracking hexdump dump "Hello"
-happy-cracking bitrot rotl "deadbeef" --bits 1 --width 32
-
-# Padding
-happy-cracking padding pkcs7-pad "deadbeef"
-happy-cracking padding pkcs7-unpad "646561646265656604040404" --block-size 8
-
-# Chain operations (CyberChef-style pipeline)
-happy-cracking chain run "Hello" --ops "base64-encode"
-happy-cracking chain run "SGVsbG8=" --ops "base64-decode,rot13"
-happy-cracking chain run "Hello" --ops "upper,hex-encode"
-```
-
-The `chain` command supports the following operations: `base64-encode`, `base64-decode`, `base32-encode`, `base32-decode`, `hex-encode`, `hex-decode`, `url-encode`, `url-decode`, `binary-encode`, `binary-decode`, `rot13`, `rot47`, `reverse`, `upper`, `lower`.
-
-### hgrep
-
-```bash
+happy-cracking --help
 hgrep -rn needle src/
-hgrep -E 'foo|bar' notes.txt
-hgrep -n -i flag firmware.bin
-hgrep -r --gitignore TODO .
-hgrep needle src/
-hgrep -t rust -g '!target' needle
-hgrep --help
-hg needle src/
-hg -r replacement 'needle' src/
-hrg --json needle src/
-```
-
-### hfind
-
-```bash
-hfind .
-hfind -L src -name '*.rs'
 hfind . -type f -size -10k
-hfind --no-ignore . -name '*.log'
-hfind --help
-hfd '\.rs$' src
-hfd -e rs -x wc -l
-hfd -H -I -t f config
 ```
+
+`happy-cracking --help` lists the commands, and `--help` after a command or a subcommand prints its arguments and options. The user guides below describe every command with its subcommands, options, and examples.
+
+## Documentation
+
+- [Encoding](docs/readme/encoding.md) explains the encode and decode subcommands of the 20 encoding commands, the input each one accepts, and the errors it reports.
+- [Classic ciphers](docs/readme/classic-ciphers.md) explains the 24 cipher commands, from ROT13 and Enigma to AES, DES, RC4, and XOR, with their keys, their brute force, cracking, and solving subcommands, and their errors.
+- [Hash / Crypto](docs/readme/hash-and-crypto.md) explains `hash`, `hashid`, `hmac`, `crc32`, `crc32-forge`, `rsa` with its attacks, `hash-ext`, and `jwt` with its attacks.
+- [Cracking](docs/readme/cracking.md) explains the modes of `hashcrack` and `zipcrack`, their options, and their limits.
+- [Attack / Recon](docs/readme/attack-and-recon.md) explains `solve`, `portscan`, and `httpload`.
+- [Advanced crypto](docs/readme/advanced-crypto.md) explains the elliptic curve and Diffie-Hellman subcommands of `ec` and `dh`.
+- [Utilities](docs/readme/utilities.md) explains the 15 utility commands, the operations of `chain` among them.
+- [hgrep](docs/readme/hgrep.md) explains `hgrep`, `hg`, and `hrg`, the meaning of the colliding short flags under each name, and their exit status.
+- [hfind](docs/readme/hfind.md) explains `hfind` and `hfd`, how a command line is read as find or fd syntax, and their exit status.
+- [Architecture](docs/architecture.md) lists the crates and links to the design notes, one file per topic, which explain how each crate works, with diagrams.
 
 ## Development
 
