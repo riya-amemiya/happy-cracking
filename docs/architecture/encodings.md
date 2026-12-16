@@ -148,15 +148,20 @@ fails the whole decode. These are the only `unsafe` blocks of the crate.
 `decode_hex_with_limit(hex_str, max_bytes)` trims its input, lowers
 `max_bytes` to `MAX_HEX_BYTES`, 16777216 bytes, when it is larger, and refuses
 a text longer than twice the limit before it decodes anything. An odd length
-or a character that is not a hex digit gives `Failed to decode hex` without
-a position. `encode_matches_hex_crate_across_simd_chunk_tails` and
-`decode_matches_hex_crate_across_simd_chunk_tails` compare both directions
-with the `hex` crate for every length from 0 to 40 and for one long input,
-and `decode_rejects_invalid_in_simd_chunk` puts a bad pair inside a SIMD
-chunk. `hc-symmetric` decodes the hex arguments of `aes`, `otp`, `xor`,
-`bitrot`, and `padding` through `decode_hex_with_limit` and writes their hex
-through `encode_bytes`, as [Symmetric ciphers](symmetric-ciphers.md)
-explains.
+or a character that is not a hex digit gives `Failed to decode hex` over the
+reason of `decode_hex`. `decode_hex` decodes without trimming and gives
+`Odd number of digits` or `Invalid character 'g' at position 1`, which names
+the first byte that is not a hex digit.
+`encode_matches_byte_by_byte_formatting_across_simd_chunk_tails` compares
+the encoder with `{byte:02x}` formatting and
+`decode_returns_the_encoded_bytes_across_simd_chunk_tails` compares the
+decoder with the original bytes for every length from 0 to 40 and for one
+long input, and `decode_rejects_invalid_in_simd_chunk` puts a bad pair inside
+a SIMD chunk. Every crate of the workspace encodes and decodes hex through
+`encode_bytes` and `decode_hex`. `hc-symmetric` decodes the hex arguments of
+`aes`, `otp`, `xor`, `bitrot`, and `padding` through `decode_hex_with_limit`
+and writes their hex through `encode_bytes`, as
+[Symmetric ciphers](symmetric-ciphers.md) explains.
 
 `binary` writes 8 digits per byte, the most significant bit first, with one
 space between bytes. `decode` tries three readings in turn. `try_pack` with a

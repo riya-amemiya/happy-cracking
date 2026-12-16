@@ -4,9 +4,9 @@
 `clap::Subcommand` enum and a `run` function.
 `crates/app/happy-cracking/src/main.rs` wires `math`, `primes`, and
 `numconv` in `UtilitiesCommands`, `rsa` in `HashCryptoCommands`, and `ec`
-and `dh` in `AdvancedCryptoCommands`. The crate depends on no other crate of
-the workspace. It takes big integers from `num-bigint`, `num-integer`, and
-`num-traits`, and hex output from `hex`. The options and the output of `rsa`
+and `dh` in `AdvancedCryptoCommands`. The crate depends on `hc-encoding` of
+the workspace for hex output. It takes big integers from `num-bigint`,
+`num-integer`, and `num-traits`. The options and the output of `rsa`
 are in [Hash and crypto](../readme/hash-and-crypto.md), and those of `ec` and
 `dh` in [Advanced crypto](../readme/advanced-crypto.md).
 

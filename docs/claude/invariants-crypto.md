@@ -73,8 +73,9 @@
 - `crc32_forge_test.rs` checks that the suffix forged from bytes and from hex
   is the same and reaches the target for data of every length from 0 to 24
   bytes, and pins the suffix `7fd9a5c6` for `deadbeef` and `cafebabe`.
-- The SIMD and the scalar paths of `hex` match the `hex` crate, and the
-  decoder of Quoted-Printable matches a byte by byte reference in its tests.
+- The SIMD and the scalar paths of `hex` match a byte by byte `{byte:02x}`
+  encoder and return the original bytes in their tests, and the decoder of
+  Quoted-Printable matches a byte by byte reference in its tests.
   `const` assertions in `nato.rs` and `semaphore.rs` stop the build when a
   decode table misses a code.
 - `unsafe` in these crates appears only in the SIMD code of
