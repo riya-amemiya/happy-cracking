@@ -19,6 +19,51 @@ fn test_des_known_vector() {
 }
 
 #[test]
+fn test_des_encrypts_the_fips_example() {
+    let key = "133457799bbcdff1";
+    let encrypted = des_cipher::des_encrypt("0123456789abcdef", key).unwrap();
+    assert_eq!(encrypted, "85e813540f0ab405");
+    assert_eq!(
+        des_cipher::des_decrypt(&encrypted, key).unwrap(),
+        "0123456789abcdef"
+    );
+}
+
+#[test]
+fn test_des_encrypts_now_is_t() {
+    let encrypted = des_cipher::des_encrypt("4e6f772069732074", "0123456789abcdef").unwrap();
+    assert_eq!(encrypted, "3fa40e8a984d4815");
+}
+
+#[test]
+fn test_tdes_encrypts_three_blocks_with_three_keys() {
+    let key = "0123456789abcdef23456789abcdef01456789abcdef0123";
+    let plaintext = "54686520717569636b2062726f776e20666f78206a756d70";
+    let encrypted = des_cipher::tdes_encrypt(plaintext, key).unwrap();
+    assert_eq!(
+        encrypted,
+        "1ccf23869d09333ecce21c8112256fe668d5c05dd9b6b900"
+    );
+    assert_eq!(
+        des_cipher::tdes_decrypt(&encrypted, key).unwrap(),
+        plaintext
+    );
+}
+
+#[test]
+fn test_tdes_with_one_key_three_times_matches_des() {
+    let plaintext = "0011223344556677";
+    assert_eq!(
+        des_cipher::tdes_encrypt(
+            plaintext,
+            "133457799bbcdff1133457799bbcdff1133457799bbcdff1"
+        )
+        .unwrap(),
+        des_cipher::des_encrypt(plaintext, "133457799bbcdff1").unwrap()
+    );
+}
+
+#[test]
 fn test_des_multi_block() {
     let key = "0123456789abcdef";
     let plaintext = "0123456789abcdef0123456789abcdef";

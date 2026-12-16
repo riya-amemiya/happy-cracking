@@ -207,6 +207,7 @@ happy-cracking/
 │   │       ├── src/
 │   │       │   ├── aes_cipher.rs     # AES-128 ECB/CBC encrypt/decrypt
 │   │       │   ├── bitrot.rs         # Bit rotation operations
+│   │       │   ├── des.rs            # DES and Triple-DES block functions
 │   │       │   ├── des_cipher.rs     # DES/Triple-DES encrypt/decrypt
 │   │       │   ├── otp.rs            # One-time pad
 │   │       │   ├── padding.rs        # Padding scheme utilities

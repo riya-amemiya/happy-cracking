@@ -10,7 +10,6 @@ repository.workspace = true
 aes.workspace = true
 anyhow.workspace = true
 clap.workspace = true
-des = "0.9.0"
 hc-encoding.workspace = true
 
 [lints]
