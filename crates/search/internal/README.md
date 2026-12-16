@@ -16,6 +16,7 @@ The crate is imported as `hc_internal`. It is released together with `hrg`, `hfd
 | Module      | Contents                                                                                   |
 | ----------- | ------------------------------------------------------------------------------------------ |
 | `walker`    | Recursive directory walker (`WalkBuilder`, `DirEntry`) with gitignore, override, and file-type filters |
+| `find`      | The find expressions and fd 10.4.2 command lines of `hfd` and `hfind` (`run`, `main`, `Positionals`) |
 | `grep`      | Matcher, searcher, printer, and regex layers used by `hrg`'s ripgrep-style search          |
 | `gnu`       | GNU grep regex, output, color, exclude, and locale handling                                |
 | `noise`     | ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points, and the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake with stateless transport messages |

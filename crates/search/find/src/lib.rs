@@ -3,6 +3,7 @@ mod expr;
 mod fd;
 mod walk;
 
+use std::ffi::OsString;
 use std::io::{self, Write};
 use std::process::ExitCode;
 use std::sync::OnceLock;
@@ -17,12 +18,23 @@ pub(crate) fn prog() -> &'static str {
     PROG.get().map_or("hfind", String::as_str)
 }
 
-pub fn run() -> ExitCode {
-    let (argv, name) = args::argv();
-    let _ = PROG.set(name.clone());
-    match args::mode(&argv, &name) {
-        args::Mode::Find => finish(args::parse(argv, name)),
-        args::Mode::Fd => fd::run(argv),
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Positionals {
+    Paths,
+    Pattern,
+}
+
+pub fn main() -> ExitCode {
+    let (arguments, name) = args::argv();
+    let positionals = args::positionals(&name);
+    run(arguments, &name, positionals)
+}
+
+pub fn run(arguments: Vec<OsString>, name: &str, positionals: Positionals) -> ExitCode {
+    let _ = PROG.set(name.to_owned());
+    match args::mode(&arguments, positionals) {
+        args::Mode::Find => finish(args::parse(arguments, name.to_owned())),
+        args::Mode::Fd => fd::run(arguments),
     }
 }
 
@@ -66,7 +78,6 @@ fn execute(parsed: &args::Parsed) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::ffi::OsString;
     use std::fs;
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -85,7 +96,7 @@ mod tests {
     #[test]
     fn parse_args_reads_process_argv() {
         let (argv, name) = args::argv();
-        let _ = args::mode(&argv, &name);
+        let _ = args::mode(&argv, args::positionals(&name));
     }
 
     #[test]

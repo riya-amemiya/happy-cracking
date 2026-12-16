@@ -104,7 +104,7 @@
   a command line as fd syntax when an fd option appears or the program name
   ends in `fd`. `conflicting_shorts_follow_personality` in
   `crates/app/hrg/src/flags.rs`, `disambiguation_table` in
-  `crates/app/hfd/src/args.rs`, and
+  `crates/search/find/src/args.rs`, and
   `unified_front_end_routes_by_tokens_and_name` in
   `crates/app/hfd/tests/hfind_test.rs` pin both rules.
 - A flag of the parser of `hrg` has a `FlagDoc` in

@@ -6,7 +6,7 @@ user, for the walks that do not use the ignore rules of
 [the walker](walker.md). `hc-internal` re-exports its modules as
 `hc_internal::ignore`, `hc_internal::gitconfig`, `hc_internal::nfc`, and, on
 Unix, `hc_internal::unixhome`. The find form of `hfind` uses them in its own
-walk in `crates/app/hfd/src/walk.rs`. `hgrep` uses them in `GitFilter` of
+walk in `crates/search/find/src/walk.rs` of `hc-find`. `hgrep` uses them in `GitFilter` of
 `crates/app/hrg/src/gitfilter.rs`, which `HiArgs::walk_builder_for` installs
 as the `filter_entry` closure of the walker under GNU recursion, where the
 walker's own ignore rules are off, when `HiArgs::gitignore` is set.
@@ -124,7 +124,7 @@ part of each range that lies in `A` to `Z`, and reads `[:upper:]` as
 stay as written. The
 callers lower the ASCII letters of the path as well, in `child_rel` of
 `crates/app/hrg/src/gitfilter.rs` and in `push_rel_component` and
-`child_rel` of `crates/app/hfd/src/walk.rs`, so a folded rule and a folded
+`child_rel` of `crates/search/find/src/walk.rs`, so a folded rule and a folded
 path meet in lowercase.
 
 ## Git configuration
@@ -230,7 +230,7 @@ for a name that is ASCII or not UTF-8, so the caller keeps its bytes. On
 every other system it returns `None` and the crate does not depend on
 `unicode-normalization`. The callers ask for it only when
 `RepoOpts::precompose` is set, in `child_rel` of
-`crates/app/hrg/src/gitfilter.rs` and in `crates/app/hfd/src/walk.rs`.
+`crates/app/hrg/src/gitfilter.rs` and in `crates/search/find/src/walk.rs`.
 
 ## Home directories
 

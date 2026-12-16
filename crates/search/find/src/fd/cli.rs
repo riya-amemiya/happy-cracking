@@ -14,7 +14,7 @@ use super::exec::CommandSet;
 use super::filter::OwnerFilter;
 use super::filter::SizeFilter;
 use super::{fsx, print_error};
-use hc_internal::walker::tree_threads;
+use hc_walker::tree_threads;
 
 #[derive(Parser)]
 #[command(

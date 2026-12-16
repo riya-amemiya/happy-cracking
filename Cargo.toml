@@ -11,6 +11,7 @@ members = [
     "crates/crypto/noise",
     "crates/crypto/symmetric",
     "crates/search/charset",
+    "crates/search/find",
     "crates/search/fs",
     "crates/search/gnu",
     "crates/search/grep",
@@ -40,6 +41,7 @@ hc-cipher = { path = "crates/crypto/cipher", version = "=1.7.0" }
 hc-crack = { path = "crates/tools/crack", version = "=1.7.0" }
 hc-digest = { path = "crates/crypto/digest", version = "=1.7.0" }
 hc-encoding = { path = "crates/crypto/encoding", version = "=1.7.0" }
+hc-find = { path = "crates/search/find", version = "=1.7.0" }
 hc-fs = { path = "crates/search/fs", version = "=1.7.0" }
 hc-gnu = { path = "crates/search/gnu", version = "=1.7.0" }
 hc-grep = { path = "crates/search/grep", version = "=1.7.0" }

@@ -14,10 +14,10 @@ thread_local! {
     static FORCE_ENTRY_TYPE_ERR: Cell<bool> = const { Cell::new(false) };
 }
 
-use hc_internal::gitconfig::{RepoOpts, repo_sources};
-use hc_internal::gnu::output::strerror;
-use hc_internal::ignore::{Ignore, load_ignore};
-use hc_internal::nfc;
+use hc_fs::gitconfig::{RepoOpts, repo_sources};
+use hc_fs::ignore::{Ignore, load_ignore};
+use hc_fs::nfc;
+use hc_gnu::output::strerror;
 
 const AHEAD_LIMIT: usize = 4096;
 const INODE_SORT_THRESHOLD: usize = 10_000;

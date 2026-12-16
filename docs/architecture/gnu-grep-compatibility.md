@@ -383,7 +383,7 @@ arguments.
 | `exclude::Excludes` | `excludes_of` and `exclude_filter` for the walk, and the GNU walk and command-line operands | `crates/app/hrg/src/hiargs.rs`, `crates/app/hrg/src/gnuwalk.rs`, `crates/app/hrg/src/ordered.rs` |
 | `locale::Locale::from_env` | `utf8_locale` decides once whether the locale is UTF-8 | `crates/app/hrg/src/hiargs.rs` |
 
-`hfd` uses `output::strerror` in `crates/app/hfd/src/walk.rs`.
+`hc-find`, the implementation of `hfd`, uses `output::strerror` in `crates/search/find/src/walk.rs`.
 [hgrep](hgrep.md) explains the search path of `hrg` that calls these items,
 and [Searcher and printer](searcher-and-printer.md) explains the `hc-grep`
 side of `GnuAdapter`.
