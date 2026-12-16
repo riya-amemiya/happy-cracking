@@ -284,15 +284,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "des"
-version = "0.9.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "916a94e407b54f9034d71dd748234cd1e516ced6284009906ae246f177eafe5a"
-dependencies = [
- "cipher",
-]
-
-[[package]]
 name = "digest"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -389,7 +380,7 @@ dependencies = [
 
 [[package]]
 name = "happy-cracking"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -420,7 +411,7 @@ checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
 
 [[package]]
 name = "hc-analysis"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -429,7 +420,7 @@ dependencies = [
 
 [[package]]
 name = "hc-cipher"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -439,7 +430,7 @@ dependencies = [
 
 [[package]]
 name = "hc-crack"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -452,7 +443,7 @@ dependencies = [
 
 [[package]]
 name = "hc-digest"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "sha1",
  "sha2",
@@ -460,7 +451,7 @@ dependencies = [
 
 [[package]]
 name = "hc-encoding"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -469,7 +460,7 @@ dependencies = [
 
 [[package]]
 name = "hc-hash"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -481,7 +472,7 @@ dependencies = [
 
 [[package]]
 name = "hc-math"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -491,7 +482,7 @@ dependencies = [
 
 [[package]]
 name = "hc-net"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -507,11 +498,11 @@ dependencies = [
 
 [[package]]
 name = "hc-noise"
-version = "1.7.0"
+version = "1.8.0"
 
 [[package]]
 name = "hc-solve"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -522,18 +513,17 @@ dependencies = [
 
 [[package]]
 name = "hc-symmetric"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "aes",
  "anyhow",
  "clap",
- "des",
  "hc-encoding",
 ]
 
 [[package]]
 name = "hc-tls-provider"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "aes",
  "hc-noise",
