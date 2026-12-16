@@ -1,0 +1,209 @@
+# Unicode data
+
+`hc-ucd`, in `crates/search/ucd`, holds the Unicode 17.0.0 data of the two
+regex engines: general categories, scripts and script extensions, binary
+properties, grapheme breaks, bidi classes, and case folding, with the
+property names that PCRE2 takes. Its `charset` module builds sets of code
+points from them. The crate has no dependencies. `hc-re` reads it from
+`crates/search/re/src/unicode.rs`, as [regex-engine.md](regex-engine.md)
+describes, and `hc-pcre` from its parser, compiler, start analysis, and VM,
+as [pcre.md](pcre.md) describes, and re-exports it as `hc_pcre::ucd` and
+`hc_pcre::charset`.
+
+```mermaid
+classDiagram
+    class tables {
+        GENERAL_CATEGORY
+        SCRIPT
+        SCRIPT_EXTENSIONS
+        SCRIPT_EXTENSION_LISTS
+        GRAPHEME_BREAK
+        BIDI_CLASS
+        BOOL_PROPERTIES
+        CASE_FOLD_MAP
+        CASE_FOLD_SETS
+        PROPERTY_NAMES
+    }
+    class lookups {
+        general_category(c) u8
+        script(c) u8
+        script_extensions(c) list
+        grapheme_break(c) u8
+        case_set(c) list
+        case_map_range(lo, hi) list
+        lookup_property_name(name)
+        property_ranges(kind, value) list
+    }
+    class CharSet {
+        ranges
+        from_ranges(ranges)
+        union(other)
+        negate(max)
+        intersect(other)
+        subtract(other, max)
+        xor(other, max)
+        case_closure(mode)
+    }
+    class CaseMode {
+        unicode
+        restrict
+        turkish
+        max
+    }
+    lookups ..> tables : binary search
+    CharSet ..> lookups : case_map_range, case_set_by_id
+    CharSet ..> CaseMode : filters the case forms
+```
+
+## Tables
+
+`crates/search/ucd/src/tables.rs` holds the data as static slices, and
+`lib.rs` holds the functions that read them. The tables of one value for
+each code point are slices of `(first, last, value)` rows, sorted by code
+point, with inclusive ranges. `GENERAL_CATEGORY`, `SCRIPT`,
+`GRAPHEME_BREAK`, and `BIDI_CLASS` start at 0 and end at `0x10FFFF`, and
+unassigned code points have rows of their own, with the category `CN` and
+the script `SCRIPT_UNKNOWN`. `lookup` finds the row of a code point with
+`partition_point` on the last code point of each row, so a lookup costs a
+binary search and no allocation.
+
+| Table                    | Row                           | Rows  | Read by                                         |
+| ------------------------ | ----------------------------- | ----- | ----------------------------------------------- |
+| `GENERAL_CATEGORY`       | `(u32, u32, u8)`              | 4144  | `general_category`, `property_ranges`, `digit_set_zero` |
+| `SCRIPT`                 | `(u32, u32, u8)`              | 1717  | `script`, `property_ranges`                     |
+| `SCRIPT_EXTENSIONS`      | `(u32, u32, u16)`             | 176   | `script_extensions`, `property_ranges`          |
+| `SCRIPT_EXTENSION_LISTS` | `&[u8]`, script ids           | 119   | The `u16` of a `SCRIPT_EXTENSIONS` row indexes it |
+| `GRAPHEME_BREAK`         | `(u32, u32, u8)`              | 2041  | `grapheme_break`                                |
+| `BIDI_CLASS`             | `(u32, u32, u8)`              | 1267  | `property_ranges` for `PropKind::Bidi`          |
+| `BOOL_PROPERTIES`        | `&[(u32, u32)]`, one property | 57    | `property_ranges` for `PropKind::Bool`          |
+| `CASE_FOLD_MAP`          | `(u32, u16)`                  | 2994  | `case_set`, `case_map_range`                    |
+| `CASE_FOLD_SETS`         | `&[u32]`, one set of cases    | 1482  | `case_set`, `case_set_by_id`                    |
+| `PROPERTY_NAMES`         | `(&str, PropKind, u16)`       | 518   | `lookup_property_name`                          |
+
+`SCRIPT_EXTENSIONS` lists only the code points that have an extension list,
+and `script_extensions` returns an empty list for the others. List 0 of
+`SCRIPT_EXTENSION_LISTS` is the empty list. `SCRIPT_COUNT`, 175, is the
+number of script ids, and `SCRIPT_COMMON`, `SCRIPT_INHERITED`, `SCRIPT_HAN`,
+`SCRIPT_HANGUL`, `SCRIPT_HIRAGANA`, `SCRIPT_KATAKANA`, `SCRIPT_BOPOMOFO`,
+and `SCRIPT_UNKNOWN` name the ids that the script run check of `hc-pcre`
+treats apart.
+
+A general category is a number from 0 to 29. `CC`, `CF`, `CN`, `LL`, `LT`,
+`LU`, `MN`, `ND`, `PC`, `ZL`, and `ZP` name the ones that `lib.rs` and the
+engines test, and `gentype` maps each to its one-letter group: 0 to 4 to
+`C`, 5 to 9 to `L`, 10 to 12 to `M`, 13 to 15 to `N`, 16 to 22 to `P`, 23
+to 26 to `S`, and the rest to `Z`, with `GT_C`, `GT_L`, `GT_N`, `GT_P`,
+`GT_S`, and `GT_Z` as the group numbers.
+
+## Property names
+
+`PROPERTY_NAMES` is sorted by name, and `lookup_property_name` finds a name
+with a binary search on its bytes. Every name is lowercase and has no
+spaces, hyphens, or underscores, so a caller strips them first: `hc-re` in
+`unicode::normalize`, and `hc-pcre` in `Parser::get_ucp`. A name gives a
+`PropKind` and a value, and `property_ranges` turns the two into sorted
+code point ranges.
+
+| `PropKind`   | Names in `PROPERTY_NAMES`               | Ranges                                                      |
+| ------------ | --------------------------------------- | ----------------------------------------------------------- |
+| `Sc`         | 344 script names and codes              | The `SCRIPT` rows of the script                              |
+| `Scx`        | None, the caller picks it               | The `SCRIPT` rows of the script and the `SCRIPT_EXTENSIONS` rows whose list holds it |
+| `Pc`         | 30 two-letter categories                | The `GENERAL_CATEGORY` rows of the category                  |
+| `Gc`         | 7 one-letter groups                     | The rows whose `gentype` is the group                        |
+| `Lamp`       | `l&` and `lc`                           | `Ll`, `Lu`, and `Lt`                                         |
+| `Bidi`       | 23 names that start with `bidi`         | The `BIDI_CLASS` rows of the class                           |
+| `Bool`       | 106 names of 57 binary properties       | Entry `value` of `BOOL_PROPERTIES`                           |
+| `Any`        | `any`                                   | 0 to `0x10FFFF`                                              |
+| `Alnum`, `Space`, `PxSpace`, `Word`, `Ucnc` | `xan`, `xsp`, `xps`, `xwd`, `xuc` | Built from the categories and fixed ranges     |
+| `PxGraph`, `PxPrint`, `PxPunct`, `PxXdigit` | None, `hc-pcre` picks them for POSIX classes | Built from the categories and fixed ranges |
+
+`property_ranges` filters a whole table for each call and merges adjacent
+rows with `push_range`, so it allocates a new `Vec`. `hc-pcre` calls it only
+while it parses a pattern. `hc-re` calls it while it parses a pattern, and
+once for each of the three sets that `\d`, `\s`, and `\w` need, which it
+keeps in a `OnceLock` each.
+
+## Case folding
+
+`CASE_FOLD_MAP` maps every code point that has another case form to the id
+of its set, and `CASE_FOLD_SETS` lists the members of each set, such as
+`[0x41, 0x61]` for `A` and `a`. `case_set` finds the set of one code point
+with a binary search. `case_map_range` returns the slice of map entries
+between two code points with two binary searches, so
+`CharSet::case_closure` reads the entries of each range of a set without a
+lookup for each code point.
+
+`charset::CaseMode` filters the case forms that a closure adds.
+
+| Field      | Effect                                                                         |
+| ---------- | ------------------------------------------------------------------------------ |
+| `unicode`  | Off, only ASCII code points fold, and only into ASCII code points              |
+| `restrict` | On, an ASCII code point and a non-ASCII one never fold into each other         |
+| `turkish`  | On, `I` pairs with `U+0131` and `i` with `U+0130`, and not with each other     |
+| `max`      | The highest code point that a closure may add, `0x10FFFF` or `0xFF`            |
+
+`caseless_equivalents` returns the case forms of one code point under a
+`CaseMode`, which `hc-pcre` uses for each literal under `i`. `hc-re` folds
+with `unicode` on and `restrict` and `turkish` off.
+
+## CharSet
+
+`charset::CharSet` is a sorted list of disjoint inclusive ranges.
+`CharSet::from_ranges` sorts its input and merges ranges that overlap or
+touch, so equal sets have equal lists, and the type derives `Eq` and `Hash`.
+`hc-pcre` uses it as the key of the map that gives each distinct class one
+`ClassMatcher`. `negate`, `subtract`, and `xor` take the highest code point
+as an argument, which `hc-re` gives as `0x10FFFF` in Unicode mode and `0xFF`
+without it. `intersect` walks both lists at once, `subtract` intersects
+with the negation, and `xor` is the union of the two differences. `hc-re`
+runs the bracket operators `&&`, `--`, and `~~` through these methods.
+
+## Grapheme breaks
+
+`GRAPHEME_BREAK` gives each code point one of the `GB_*` values, in which
+`GB_EXT_PICT`, 14, stands for Extended_Pictographic. `GB_TABLE` has one row
+for each left value, and bit `r` of a row is set when no break falls
+between that left value and the right value `r`. `Vm::ext_uni` of
+`hc-pcre` reads the table for `\X`, and handles a ZWJ before an
+Extended_Pictographic and pairs of regional indicators apart from it.
+`hc-re` does not read this table: its `\p{gcb=...}` comes from the
+`Grapheme_Cluster_Break` table in `crates/search/re/src/tables.rs`.
+
+## Calls from the engines
+
+| Item                                         | `hc-re`                                       | `hc-pcre`                                                |
+| -------------------------------------------- | --------------------------------------------- | -------------------------------------------------------- |
+| `lookup_property_name`                       | `unicode::property` and its helpers           | `Parser::get_ucp`                                        |
+| `property_ranges`                            | General categories, scripts, binary properties, `\d`, `\s`, `\w` | `\p`, `\d`, `\s`, `\w`, POSIX classes under `ucp` |
+| `script_extensions`                          | `scx` of `Common` and `Inherited`             | `Vm::script_run`                                         |
+| `charset::CharSet`                           | Every class operation and case folding        | Classes in the parser, compiler, and literal analysis    |
+| `charset::CaseMode`                          | The `FOLD` mode of `unicode.rs`               | `compile::case_mode`                                     |
+| `caseless_equivalents`                       |                                               | `compile::lit_equivalents`                               |
+| `case_set`                                   |                                               | `start.rs`, for the case forms of literals               |
+| `general_category`, `gentype`                |                                               | Group names in `Parser::read_name`                       |
+| `hspace`, `vspace`                           |                                               | `\h` and `\v`                                            |
+| `is_word_ucp`                                |                                               | Word boundaries under `ucp` in the VM                    |
+| `grapheme_break`, `GB_TABLE`, `GB_*`         |                                               | `\X` in `Vm::ext_uni`                                    |
+| `script`, `SCRIPT_*`, `digit_set_zero`       |                                               | Script runs in `Vm::script_run`                          |
+
+The two engines read the same tables through different definitions. `\w`
+of `hc-re` is `Alphabetic`, the marks, `Nd`, `Pc`, and `Join_Control`, while
+`PropKind::Word` of `hc-pcre` is the letters, the numbers, `Mn`, and `Pc`.
+A bare script name in `hc-pcre` takes the script extensions, while one in
+`hc-re` takes the script. `hc-ucd` defines `Bidi_Mirrored` by the code points
+that have a mirrored glyph, as PCRE2 does, so `hc-re` reads its own
+`Bidi_Mirrored` from its `tables.rs`, together with nine binary properties
+that `hc-ucd` lacks.
+
+## Unicode version
+
+Both `crates/search/ucd/src/tables.rs` and `crates/search/re/src/tables.rs`
+hold Unicode 17.0.0. `\p{...}` of `hc-re` takes some properties from each,
+so a new Unicode version updates both files in one change.
+`age_names_the_code_points_that_unicode_17_added` in the tests of `hc-re`
+pins the 4803 code points that Unicode 17.0 added, and `unicode_17_scripts`
+in the tests of `hc-pcre` checks that the names `Sidetic` and `Tolong_Siki`
+resolve.
+`unicode_properties_agree_with_the_regex_crate_on_code_points_older_than_unicode_17`
+compares the properties with the `regex` crate only on the code points that
+`\p{age=16.0}` of the `regex` crate matches.

@@ -11,7 +11,7 @@ JWT, the number theory and public key tools, and the symmetric ciphers.
 the automatic decoders and solvers, the network tools, and the pure Rust TLS
 provider that `httpload` runs on. `search` holds the regular expression
 engines, their Unicode data, the directory walker, the filesystem helpers,
-the encoding detection, the line searcher and printer, the GNU grep
+the encoding decoders, the line searcher and printer, the GNU grep
 compatibility layer, and `hc-internal`, the public library that re-exports
 them for `hrg`, `hfd`, and other crates.
 The directory of a crate carries its package name without the `hc-` prefix,
@@ -99,18 +99,18 @@ flowchart TD
 | `hc-crack` | `hashcrack`, `wordgen`, `zipcrack` | Hash cracking, ZIP password cracking, and wordlist generation |
 | `hc-solve` | `autodecode`, `chain`, `solve` | Automatic decoding, operation chaining, and aggressive solving across encodings and classic ciphers |
 | `hc-net` | `httpload`, `portscan` | Concurrent HTTP load generation, and nmap output parsing and port scanning |
-| `hc-tls-provider` | `aead`, `chacha20`, `ct`, `der`, `digest`, `ecdsa`, `ed25519`, `field25519`, `gcm`, `hash`, `hmac`, `kx`, `nist`, `poly1305`, `random`, `rsa`, `tls12`, `tls13`, `verify`, `x25519` | Pure Rust rustls `CryptoProvider` that verifies servers for `httpload` |
-| `hc-re` | `columns`, `dfa`, `hir`, `nfa`, `parse`, `pike`, `prefilter`, `set`, `sparse`, `split`, `tables`, `unicode`, `utf8` | Regular expression engine with the syntax and the leftmost-first matches of the regex crate |
-| `hc-pcre` | `ast`, `check`, `compile`, `error`, `lits`, `parse`, `possess`, `prefilter`, `prog`, `start`, `utf8check`, `vm` | PCRE2 compatible regular expression engine |
-| `hc-ucd` | `charset`, `tables` | Unicode 17 general categories, scripts, properties, case folding, and code point sets |
-| `hc-walker` | `default_types`, `dir`, `fsys`, `gitignore`, `glob`, `overrides`, `types`, `walk` | Parallel directory walker with gitignore rules, globs, overrides, and file types |
-| `hc-fs` | `gitconfig`, `ignore`, `nfc`, `unixhome` | Ignore rules, git configuration, NFC name normalization, and home directory lookup |
-| `hc-charset` | `cjk`, `data`, `machine`, `single_byte`, `unicode` | Character encoding detection and streaming decoding to UTF-8 |
+| `hc-tls-provider` | `aead`, `chacha20`, `ct`, `der`, `digest`, `ecdsa`, `ed25519`, `field25519`, `gcm`, `hash`, `hmac`, `kx`, `nist`, `poly1305`, `random`, `rsa`, `tls12`, `tls13`, `verify`, `x25519` | Pure Rust rustls `CryptoProvider` for `httpload` with AES-GCM, ChaCha20-Poly1305, X25519, P-256, P-384, and the ECDSA, Ed25519, and RSA checks of server signatures, which refuses private keys |
+| `hc-re` | `columns`, `dfa`, `hir`, `nfa`, `parse`, `pike`, `prefilter`, `set`, `sparse`, `split`, `tables`, `unicode`, `utf8` | Regular expression engine with the syntax and the leftmost-first matches of the regex crate, with a Thompson NFA, lazy DFAs, a PikeVM, literal prefilters, and `RegexSet` |
+| `hc-pcre` | `ast`, `check`, `compile`, `error`, `lits`, `parse`, `possess`, `prefilter`, `prog`, `start`, `utf8check`, `vm` | PCRE2 compatible backtracking engine behind `--pcre2` of `hrg`, with the PCRE2 options, verbs, and error codes, and a literal prefilter that searches with `hc-re` |
+| `hc-ucd` | `charset`, `tables` | Unicode 17.0.0 tables of general categories, scripts, binary properties, grapheme breaks, bidi classes, case folding, and PCRE2 property names, with the `CharSet` range type |
+| `hc-walker` | `default_types`, `dir`, `fsys`, `gitignore`, `glob`, `overrides`, `types`, `walk` | Sequential and parallel directory walks filtered by `.gitignore`, `.ignore`, the global and explicit ignore files, globs, overrides, and file types |
+| `hc-fs` | `gitconfig`, `ignore`, `nfc`, `unixhome` | The git ignore rules and the git configuration with its includes that the find syntax of `hfind` and the GNU recursion of `hgrep` read, NFC names on macOS, and the home directory of `~user` |
+| `hc-charset` | `cjk`, `data`, `machine`, `single_byte`, `unicode` | The choice of an encoding from a byte order mark or a label, and the streaming decoding of 40 encodings to UTF-8 |
 | `hc-grep` | `bytes`, `matcher`, `printer`, `regex`, `searcher` | Line searcher, regex matcher, and grep output printer |
 | `hc-gnu` | `colors`, `exclude`, `locale`, `output`, `regex`, `tables` | GNU grep compatible regular expressions, locale classes, colors, exclude patterns, and output |
 | `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{encoding, gitconfig, gnu, grep, ignore, nfc, pcre, re, unixhome, walker}` |
-| `hrg` | `app`, `escape`, `flags`, `gitfilter`, `gnu_search`, `gnuwalk`, `haystack`, `hiargs`, `hostname`, `matchers`, `messages`, `ordered`, `out`, `patterns`, `process`, `queue`, `worker`, `doc`, `bin` | The `hrg`, `hgrep`, and `hg` binaries, which accept GNU grep and ripgrep command lines |
-| `hfd` | `args`, `expr`, `walk`, `fd`, `bin` | The `hfd` and `hfind` binaries, which accept find expressions and fd command lines |
+| `hrg` | `app`, `escape`, `flags`, `gitfilter`, `gnu_search`, `gnuwalk`, `haystack`, `hiargs`, `hostname`, `matchers`, `messages`, `ordered`, `out`, `patterns`, `process`, `queue`, `worker`, `doc`, `bin` | The `hrg`, `hgrep`, and `hg` binaries, which take the GNU grep or the ripgrep meaning of a flag from the program name, and search with the GNU printer in the order of the walk or with the printers of `hc-grep` in parallel |
+| `hfd` | `args`, `expr`, `walk`, `fd`, `bin` | The `hfd` and `hfind` binaries, which read a command line as a find expression evaluated on their own preorder walk, or as an fd command line run on `hc-walker` |
 
 ## Topics
 
@@ -132,7 +132,7 @@ Each topic has its own file in `docs/architecture/`.
   - [Unicode data](architecture/unicode-data.md) covers the tables of `hc-ucd` that both engines read.
 - [Walker](architecture/walker.md) covers the parallel directory walker of `hc-walker`.
   - [Filesystem helpers](architecture/filesystem-helpers.md) covers the ignore rules, git configuration, name normalization, and home directory lookup of `hc-fs`.
-- [Charset](architecture/charset.md) covers the encoding detection and decoding of `hc-charset`.
+- [Charset](architecture/charset.md) covers how `hc-charset` picks an encoding from a byte order mark or a label and decodes it to UTF-8 in one call or as a stream.
 - [Searcher and printer](architecture/searcher-and-printer.md) covers the matcher, the searcher, and the printers of `hc-grep`.
 - [GNU grep compatibility](architecture/gnu-grep-compatibility.md) covers `hc-gnu`.
 - [hc-internal](architecture/hc-internal.md) covers the public library that re-exports the search crates.

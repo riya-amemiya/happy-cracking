@@ -1,0 +1,126 @@
+# Invariants of the Search Crates, hrg, and hfd
+
+## Regular expression engines and Unicode data
+
+- Every path of `hc-re` where a lazy DFA returns `dfa::GaveUp` falls back to
+  the PikeVM or to `find_unanchored` in `crates/search/re/src/lib.rs`. A new
+  search path that runs a DFA keeps such a fallback, because the DFA gives up
+  after `CLEAR_LIMIT`, 16, cache clears and on the bytes that a Unicode word
+  boundary cannot judge.
+- `find_prefixed` scans from each literal candidate with a budget of twice
+  the rest of the haystack plus `BUDGET`, 1024, and falls back to
+  `find_unanchored` when the budget runs out. That budget keeps a search with
+  a prefilter linear.
+- `RegexBuilder` defaults to a `nest_limit` of 250, a `size_limit` of 10 MiB,
+  and a `dfa_size_limit` of 2 MiB. The thread cache keeps at most `SLOTS`, 8,
+  regexes and sets per thread.
+- `check` in `crates/search/re/src/tests.rs` compares the spans, `is_match`,
+  the counts, and the captures of `hc-re` with `regex::bytes::Regex`. A new
+  search path of `hc-re` gets cases there, including lengths around the
+  thresholds it adds.
+- A change to a search engine gets the `benchmark` label, so that
+  `.github/workflows/bench.yml` compares the `re` bench and the `hrg` and
+  `hfd` commands with the base of the pull request.
+- `crates/search/re/src/tables.rs` and `crates/search/ucd/src/tables.rs` both
+  hold Unicode 17.0.0 data, so a Unicode update changes both.
+  `age_names_the_code_points_that_unicode_17_added` pins the 4803 code points
+  of `age=17.0`.
+- The range tables of `hc-ucd` and its `PROPERTY_NAMES` stay sorted, because
+  they are searched with a binary search.
+- `hc-pcre` refuses a program of more than `MAX_INSTS`, 4,000,000,
+  instructions with error 20, and a nesting of parentheses deeper than
+  `PARENS_NEST_LIMIT`, 250, with error 19. Its VM backtracks on an explicit
+  stack and caps the match and depth limits at 10,000,000, so it never
+  recurses natively.
+- The index of `COMPILE_MESSAGES` in `crates/search/pcre/src/error.rs` is the
+  PCRE2 error number.
+
+## Walker, filesystem helpers, and encodings
+
+- `assert_paths` in `crates/search/walker/src/tests.rs` runs every walker
+  test through both the sequential and the parallel walk, so both return the
+  same paths. A filter added to one walk is added to the other.
+- The precedence of the ignore files is custom ignore files, `.ignore`,
+  `.gitignore`, `info/exclude`, the global ignore file, and the explicit
+  files, and a whitelist wins over the hidden file check. The tests in
+  `crates/search/walker/src/dir.rs` and `hidden_and_whitelist` pin that order.
+- The parallel walk detects a symbolic link loop by comparing the handles of
+  the chain of `Ignore` nodes, so `add_child` keeps the chain when the walk
+  follows links. `symlink_loop_errors_match` pins the same error text for
+  both walks.
+- `DEFAULT_TYPES` stays sorted by the first name, as `default_types_are_sorted`
+  checks.
+- Every reader of an ignore file, a git configuration file, a `gitdir` line,
+  or `/etc/passwd` reads at most 16 MiB plus one byte, through
+  `MAX_GITIGNORE_FILE_BYTES`, `MAX_GITDIR_LINE_BYTES`,
+  `MAX_IGNORE_FILE_BYTES`, `MAX_GITCONFIG_FILE_BYTES`, and
+  `MAX_PASSWD_FILE_BYTES`, and a test reads `/dev/zero` for each.
+- The glob regexes of `hc-walker` are limited by `REGEX_SIZE_LIMIT`, 10 MiB,
+  the ignore rules of `hc-fs` by `IGNORE_SIZE_LIMIT`, 256 MiB, and
+  `IGNORE_DFA_SIZE_LIMIT`, 16 MiB, and git configuration includes by
+  `CONFIG_INCLUDE_DEPTH`, 10.
+- The default thread count of the walker is the available parallelism capped
+  at 12 and passed through `tree_threads`, which caps it at 6 on macOS.
+  `dir_read_limit` allows 8 concurrent directory reads on macOS. A batch of
+  files is split for another thread only when its estimated time passes
+  `SPLIT_COST`, 200 microseconds.
+- `rustix` is a dependency of `hc-walker` on Unix only, and
+  `unicode-normalization` a dependency of `hc-fs` on macOS only. `unixhome` is
+  public on Unix only, and `hc-internal` re-exports it behind `cfg(unix)`.
+- `LABELS` of `hc-charset` stays sorted for its binary search. The streaming
+  decoder and the one-shot decoder return the same text, as
+  `streaming_matches_one_shot` and `reader_matches_decode_all` check, and
+  `max_buffer_length_is_sufficient` checks the output estimate.
+
+## Searcher, printers, and GNU grep compatibility
+
+- The output of a search over a buffer in memory equals the output of the
+  line buffer, the parallel search equals the sequential one, and a bulk
+  count equals a count line by line. `guarded_search_matches_reader`,
+  `parallel_matches_sequential`, `parallel_per_line_matches_sequential`, and
+  `bulk_count_matches_per_line_count` in
+  `crates/search/grep/src/searcher/mod.rs` pin them.
+- A matcher whose line terminator differs from the one of the searcher makes
+  `check_config` fail with `ConfigError::MismatchedLineTerminators`.
+- `HYPERLINK_PATTERN_ALIASES` stays sorted for its binary search, as
+  `aliases_are_sorted` checks.
+- `unsafe` in the search crates appears only in
+  `crates/search/grep/src/searcher/bitcount.rs` and in the memory map of
+  `crates/search/grep/src/searcher/mod.rs`, outside the tests.
+- The texts of the errors and warnings of `hc-gnu` follow GNU grep.
+  `gnu_error_messages`, `gnu_warnings`, `diagnostics_match_gnu`, and
+  `spencer_bre_ere_exit_status` pin them, and `gnu::regex::Matcher` and
+  `Excludes` stay `Send + Sync`.
+- The ten module names of `crates/search/internal/src/lib.rs` are the import
+  paths of `hrg`, `hfd`, and the crates outside this workspace that depend on
+  `hc-internal`, so a rename there breaks them.
+
+## hrg and hfd
+
+- `invocation` in `crates/app/hrg/src/app.rs` gives the ripgrep meanings to
+  `hg`, `hrg`, `rg`, and every program name that ends in `rg`, and implies
+  `-E` for `egrep` and `hegrep` and `-F` for `fgrep` and `hfgrep`. `hfd` reads
+  a command line as fd syntax when an fd option appears or the program name
+  ends in `fd`. `conflicting_shorts_follow_personality` in
+  `crates/app/hrg/src/flags.rs`, `disambiguation_table` in
+  `crates/app/hfd/src/args.rs`, and
+  `unified_front_end_routes_by_tokens_and_name` in
+  `crates/app/hfd/tests/hfind_test.rs` pin both rules.
+- A flag of the parser of `hrg` has a `FlagDoc` in
+  `crates/app/hrg/src/doc/defs.rs`, and every help, man page, and completion
+  text names every flag, as `doc_table_matches_the_parser` and
+  `gnu_help_lists_every_option` check. The help texts render from the
+  templates of `crates/app/hrg/src/doc` through `include_str!` at run time, so
+  an edit of a template needs no generated file. `UNDOCUMENTED_ALIASES` lists
+  the aliases that stay out of the help.
+- The GNU output of `hgrep` and the find output of `hfind` keep the order of
+  the walk whatever the thread count, as the tests of
+  `crates/app/hrg/tests/hgrep_test.rs` and
+  `find_mode_prints_readdir_preorder` check.
+- `hfind` exits with 2 for an expression it cannot parse and with 1 for an
+  error during the walk, and the fd syntax exits with 2 for a clap error and
+  with 1 for an error of the search.
+- The pattern files, the config file, the `--exclude-from` files, and the
+  standard error of a preprocessor command that `hrg` reads are bounded to
+  16 MiB, through `MAX_PATTERN_FILE_BYTES` and `MAX_COMMAND_STDERR_BYTES`
+  among others, and tests read `/dev/zero` to pin the bounds.

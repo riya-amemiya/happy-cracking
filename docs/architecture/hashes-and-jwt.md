@@ -1,0 +1,305 @@
+# Hashes and JWT
+
+`hc-hash` in `crates/crypto/hash` holds seven modules. Each one defines a
+`clap::Subcommand` enum and a `run` function, and `HashCryptoCommands` in
+`crates/app/happy-cracking/src/main.rs` turns them into the commands below.
+The same enum also holds `hashcrack` and `zipcrack`, which belong to
+`hc-crack`. The crate depends on no other crate of the workspace. It takes
+its digests from `md-5`, `sha1`, and `sha2`, base64url from `base64`, JSON
+from `serde_json`, and parallel iteration from `rayon`. The options and the
+output of each command are in [Hash and crypto](../readme/hash-and-crypto.md).
+
+| Module        | Command       | Work                                              |
+| ------------- | ------------- | ------------------------------------------------- |
+| `hash`        | `hash`        | MD5, SHA-1, SHA-256, and SHA-512 digests in hex   |
+| `hashid`      | `hashid`      | Candidate hash types from length, digits, prefix  |
+| `hmac`        | `hmac`        | HMAC tags and their constant-time check           |
+| `crc32`       | `crc32`       | CRC-32 checksum and its check                     |
+| `crc32_forge` | `crc32-forge` | Four bytes that give data a chosen CRC-32         |
+| `hash_ext`    | `hash-ext`    | SHA-256 length extension                          |
+| `jwt`         | `jwt`         | JWT decoding, analysis, cracking, and forging     |
+
+```mermaid
+flowchart LR
+    cli["HashCryptoCommands in main.rs"] --> hash["hash::run"]
+    cli --> hashid["hashid::run"]
+    cli --> hmac["hmac::run"]
+    cli --> crc["crc32::run"]
+    cli --> forge["crc32_forge::run"]
+    cli --> ext["hash_ext::run"]
+    cli --> jwt["jwt::run"]
+    forge -- "fold_chunk8, fold_byte, compute_bytes" --> crc
+    hash --> digests["md-5, sha1, sha2"]
+    hmac --> digests
+    ext -- "compress256" --> block["sha2::block_api"]
+    jwt --> digests
+    jwt --> b64["base64 URL_SAFE_NO_PAD"]
+    jwt --> json["serde_json"]
+    jwt --> par["rayon par_split"]
+```
+
+## Input limits
+
+Every module bounds its input before the expensive step, so a hostile
+argument or file costs a length check and nothing more. The
+`check_*_input_len` helpers take a `max_bytes` argument and clamp it to the
+constant of their module with `min`, so a caller can lower a limit and never
+raise it. The tests call them with a limit of 2 bytes and require the
+rejection to take less than 100 ms, as
+`check_hash_input_len_rejects_oversized` in
+`crates/crypto/hash/tests/hash_test.rs` does.
+
+| Constant                     | Value     | What it bounds                            |
+| ---------------------------- | --------- | ----------------------------------------- |
+| `MAX_HASH_BYTES`             | 16 MiB    | The text that `hash` digests              |
+| `MAX_HASHID_LEN`             | 4096      | The trimmed text that `hashid` classifies |
+| `MAX_HMAC_BYTES`             | 16 MiB    | The key and the message of `hmac`, each   |
+| `MAX_HMAC_TAG_HEX_LEN`       | 128       | The hex tag that a `verify-*` decodes     |
+| `MAX_CRC32_BYTES`            | 16 MiB    | The text of `crc32`                       |
+| `MAX_CRC32_CHECKSUM_HEX_LEN` | 8         | The checksum of `crc32 verify`            |
+| `MAX_CRC32_FORGE_BYTES`      | 16 MiB    | The decoded data and suffix of the forge  |
+| `MAX_CRC32_TARGET_HEX_LEN`   | 8         | The target of `crc32-forge`               |
+| `MAX_APPEND_LEN`             | 64 KiB    | The data that `hash-ext` appends          |
+| `MAX_ORIGINAL_HASH_HEX_LEN`  | 64        | The trimmed hash that `hash-ext` extends  |
+| `MAX_JWT_LEN`                | 64 KiB    | A trimmed token and a forged payload      |
+| `MAX_JWT_WORDLIST_BYTES`     | 256 MiB   | The wordlist of `jwt crack`               |
+| `MAX_JWT_KEY_BYTES`          | 1 MiB     | The key file of `jwt confuse`             |
+
+## Hash generation and identification
+
+`hash::run` takes the input of any variant, checks it against
+`MAX_HASH_BYTES`, and then calls `md5_hash`, `sha1_hash`, `sha256_hash`, or
+`sha512_hash`. Each one feeds the UTF-8 bytes of the text to the hasher of its
+crate and returns the digest as lowercase hex. `hash all` prints the four
+digests on labeled lines.
+
+`hashid::identify` trims the text before it measures it, so white space
+around a hash never counts toward `MAX_HASHID_LEN`.
+`identify_trims_before_length_check` pins that an MD5 hash with 4096 spaces
+in front of it is still identified. A longer text gives an empty list, and
+`hashid::run` refuses it with an error. The rules below run in this order,
+and each rule that holds appends its names to the list.
+
+| Rule                                            | Names                                       |
+| ----------------------------------------------- | ------------------------------------------- |
+| 32 hex digits                                   | MD5, MD4, MD2, NTLM                         |
+| 40 hex digits                                   | SHA-1, RIPEMD-160                           |
+| 56 hex digits                                   | SHA-224                                     |
+| 64 hex digits                                   | SHA-256, RIPEMD-256, Snefru-256, GOST R 34.11-94 |
+| 96 hex digits                                   | SHA-384                                     |
+| 128 hex digits                                  | SHA-512, Whirlpool, SHA-512/256             |
+| Starts with `$2a$`, `$2b$`, `$2y$`, or `$2x$`   | bcrypt                                      |
+| Starts with `$argon2`                           | Argon2                                      |
+| Starts with `$1$`, `$5$`, or `$6$`              | MD5, SHA-256, or SHA-512 Crypt (Unix)       |
+| Base64 characters, not all hex, 24, 28, 44, 88  | MD5, SHA-1, SHA-256, or SHA-512 (Base64)    |
+| 16 hex digits                                   | MySQL (old)                                 |
+| 41 characters that start with `*`               | MySQL 5.x                                   |
+
+## HMAC
+
+`hmac::hmac` is one generic function over `sha2::Digest`. A key longer than
+the block is replaced by its digest, the key is padded with zeros to the
+block, and the tag is `H((key ^ 0x5c) || H((key ^ 0x36) || message))`. The
+block is 64 bytes for MD5, SHA-1, and SHA-256, and 128 bytes for SHA-512.
+`crates/crypto/hash/tests/hmac_test.rs` pins the vectors of RFC 2104, RFC
+2202, and RFC 4231, and a 131-byte key that must be hashed first.
+
+A `verify-*` subcommand computes the tag again and compares it with the tag
+the user gave. `verify_with` answers `false` for a tag longer than
+`MAX_HMAC_TAG_HEX_LEN`, 128 hex digits, which is the length of a SHA-512 tag,
+before it decodes anything, and for a tag that is not hex. Neither case is an
+error, so the command prints `mismatch`. `ct_eq` returns `false` when the
+lengths differ and otherwise ORs the XOR of every byte pair into one byte, so
+its running time does not depend on where the first differing byte sits. Its
+doc comment explains that `==` on slices or on hex strings stops at the first
+difference and would leak the tag through timing.
+
+## CRC-32
+
+`crc32::compute_bytes` is a slice-by-8 CRC-32 of the reflected polynomial
+`0xEDB8_8320`. `CRC32_SLICE8` holds eight tables of 256 entries that a
+`LazyLock` builds on first use. Table 0 is the byte table, and table k
+extends table k - 1 by one more byte shift, so `fold8` folds eight bytes with
+eight lookups. The register starts at `0xFFFF_FFFF`. Eight-byte chunks go
+through `fold8`, a remaining four-byte word goes through tables 0 to 3, the
+last bytes go through `fold1`, and the result is inverted. `compute` formats
+it as 8 lowercase hex digits, and `test_known_vector` pins `cbf43926` for
+`123456789`.
+
+`crc32 verify` lowercases the checksum and compares it as text with those 8
+digits, so a checksum written without its leading zeros never matches.
+
+## CRC-32 forgery
+
+`crc32_forge` finds the four bytes that, appended to some data, give the
+whole a chosen CRC-32. It solves for them directly instead of searching.
+
+```mermaid
+flowchart TD
+    hex["Data as hex"] --> bound["bounded_crc32_hex: trim, at most 2 x MAX_CRC32_FORGE_BYTES characters"]
+    bound --> fold["crc32_internal_from_hex: HEX_NIBBLE, 16 characters per fold_chunk8"]
+    fold --> state["Register after the data, not inverted"]
+    target["Target, at most 8 hex digits"] --> tstate["Target ^ 0xFFFF_FFFF"]
+    tstate --> rev["Four reverse steps through INV_TABLE"]
+    rev --> base0["base0"]
+    state --> delta["delta = register ^ base0"]
+    base0 --> delta
+    delta --> bytes["Byte i = byte i of delta ^ index i"]
+```
+
+One step of the CRC is `state' = (state >> 8) ^ table[(state ^ byte) & 0xFF]`.
+`INV_TABLE` maps the top byte of every entry of `CRC32_TABLE` back to the
+index of the entry, so the top byte of a state names the table index that
+produced it. `forge_from_internal_state` walks four steps back from the
+target state. At each step the index is `INV_TABLE[state >> 24]` and the
+earlier state is `(state ^ table[index]) << 8` with an unknown low byte. That
+low byte only touches bits 0 to 7, so it never changes the index of the next
+step back, as the comments of the function explain. After four steps, the
+register after the data must equal `base0` with the four unknown bytes XORed
+in, so `delta` holds them, and each appended byte is a byte of `delta` XORed
+with the table index of its step.
+
+The data arrives as hex and is never decoded into a buffer.
+`crc32_internal_from_hex` turns 16 hex characters into 8 bytes with the
+`HEX_NIBBLE` table and folds them with `crc32::fold_chunk8`, which uses the
+slice-by-8 tables of `crc32`, and folds the rest with `crc32::fold_byte`. An
+odd length or a character outside `0-9a-fA-F` is refused as
+`Invalid hex input`, and `crc32_hex_error` decodes the text with the `hex`
+crate once more only to attach its error as the cause.
+`forge_crc32_hex_matches_byte_forge_across_remainders` checks for every
+length from 0 to 24 bytes that the hex path gives the same bytes as
+`forge_crc32` on raw bytes and that the forged data has the target CRC, and
+`forge_crc32_hex_accepts_uppercase` pins `7fd9a5c6` for `deadbeef` and the
+target `cafebabe`.
+
+`crc32-forge verify` decodes the suffix into a vector with
+`decode_crc32_hex_with_limit`, folds it into the register of the data one
+byte at a time through `CRC32_TABLE`, and compares the result with the
+target. It appends every byte of the suffix, whatever its length.
+
+## SHA-256 length extension
+
+`hash_ext::sha256_extend` takes `SHA-256(secret || message)`, the length of
+`secret || message`, and the data to append, and returns the hash of
+`secret || message || padding || append` without the secret.
+
+```mermaid
+flowchart LR
+    h["Hash, 64 hex digits"] --> words["Eight big-endian u32 words"]
+    len["Original length"] --> glue["sha256_padding"]
+    glue --> total["Original length + glue + append, checked"]
+    app["Append"] --> buf["Append + sha256_finish_padding"]
+    total --> buf
+    words --> comp["compress256 over the blocks of the buffer"]
+    buf --> comp
+    comp --> newh["New hash"]
+    glue --> suffix["Forged suffix = glue + append"]
+    app --> suffix
+```
+
+A SHA-256 hash is the chaining state after the last block, so loading its 32
+bytes as eight big-endian words lets the compression go on from where the
+original message ended. `sha256_padding` rebuilds the padding that SHA-256
+put after `secret || message`: `0x80`, zeros, and the bit length as a 64-bit
+big-endian number, up to a multiple of 64 bytes. The appended data then gets
+the padding of the whole extended message from `sha256_finish_padding`, and
+`compress256` of `sha2::block_api` runs over those blocks. The forged suffix
+is the glue padding followed by the appended data, which is what the user
+sends after the original message.
+
+Every length sum goes through `checked_add` and every bit length through
+`checked_mul`, so a length that would not fit the 64-bit length field of
+SHA-256 is an error. `extend_rejects_bit_length_overflow` and
+`extend_rejects_padded_length_overflow` in
+`crates/crypto/hash/tests/hash_ext_test.rs` pin both cases. The helper
+`verify_extension` of that file hashes `secret || message || suffix`
+directly and requires the same hash, a suffix that starts with `0x80`, and a
+suffix that ends with the appended data.
+
+## JWT
+
+```mermaid
+flowchart TD
+    token["Token"] --> split["split_jwt: trim, MAX_JWT_LEN, splitn(4, '.')"]
+    split --> decode["decode: base64url without padding, UTF-8 header and payload"]
+    decode --> show["decode and analyze print through display_jwt_text"]
+    decode --> alg["extract_algorithm reads alg with serde_json"]
+    alg --> vul["find_vulnerabilities"]
+    alg --> crack["crack: HS256, HS384, or HS512 only"]
+    crack --> words["Wordlist through read_jwt_bytes_with_limit, par_split on newline"]
+    words --> mac["hs_mac and constant_time_eq for each line"]
+    decode --> none["forge_none: payload kept, alg none, empty signature"]
+    decode --> confuse["forge_alg_confusion: alg replaced, HMAC with the key file"]
+```
+
+`split_jwt` trims the token, refuses one longer than `MAX_JWT_LEN`, and
+splits it with `splitn(4, '.')`, so a token packed with dots yields at most
+four slices. It accepts exactly three parts.
+`decode_rejects_dot_bomb_without_scanning_all_segments` pins that 65536 dots
+are refused within 100 ms. `decode` reads each part as base64url without
+padding, requires the header and the payload to be UTF-8, and turns the
+signature into hex. It keeps control characters as they are, and
+`decode_keeps_raw_control_characters_in_payload` pins that.
+
+`decode` and `analyze` print the header and the payload through
+`display_jwt_text`. It writes newline, tab, and carriage return as `\n`,
+`\t`, and `\r`, and every other control character as `U+` and four hex
+digits, so a hostile payload cannot move the cursor or recolor the terminal.
+`jwt_decode_cli_escapes_control_characters_in_payload` in
+`crates/app/happy-cracking/tests/jwt_test.rs` runs the binary and requires
+no raw carriage return or escape byte in its output.
+
+`extract_algorithm` parses the header as JSON and reads `alg`, and gives
+`unknown` when the header is not JSON or has no string `alg`. Reading the key
+from parsed JSON keeps a value such as
+`"comment": "fake \"alg\": \"HS256\""` from being taken for the algorithm,
+which `extract_algorithm_security_cases` pins. `find_vulnerabilities`
+returns one warning for each finding below, or the single warning
+`Invalid JSON header - parsing failed`.
+
+| Header finding                   | What the warning says                          |
+| -------------------------------- | ---------------------------------------------- |
+| `alg` is `none` in any case      | Signature verification is disabled             |
+| `alg` is HS256, HS384, or HS512  | Check for algorithm confusion, RS256 to HS256  |
+| `jku` present                    | Possible SSRF or key injection                 |
+| `x5u` present                    | Possible SSRF or key injection                 |
+| `kid` present                    | Check for SQL injection or path traversal      |
+| `jwk` present                    | Possible key self-signing attack               |
+
+`crack_hmac_secret` uppercases the algorithm and accepts only HS256, HS384,
+and HS512. It signs the first two parts of the token exactly as they appear
+in it, so no re-encoding changes the signing input. The wordlist comes from
+`read_jwt_bytes_with_limit`, which reads through `take(max + 1)`, so even a
+file without an end stops one byte past `MAX_JWT_WORDLIST_BYTES`.
+`read_jwt_bytes_with_limit_bounds_device_without_eof` pins that with
+`/dev/zero`. `par_split` cuts the bytes at newlines across the rayon pool,
+and `crack_one_secret` strips a trailing carriage return, skips an empty
+line, computes the MAC with `hs_mac`, and compares it with
+`constant_time_eq`. `find_map_any` returns the secret of any matching line.
+`hs_mac` uses a block of 64 bytes for HS256 and 128 bytes for
+HS384 and HS512. `jwt.rs` carries its own `hmac_digest` and
+`constant_time_eq`, which follow the same construction as `hmac::hmac` and
+`hmac::ct_eq`, both private to `hmac.rs`.
+
+`forge_none` refuses a payload longer than `MAX_JWT_LEN` before it parses it,
+requires it to be JSON, and joins the base64url of the fixed header
+`{"alg":"none","typ":"JWT"}`, the base64url of the payload, and an empty
+signature, so the token ends with a dot. `forge_none_rejects_oversized_payload`
+pins the 100 ms bound of the length check.
+
+`forge_alg_confusion` is what the help of `jwt confuse` calls an
+algorithm-confusion forge, which re-signs an RS* token as HS256 with a
+public key file as the HMAC secret. It decodes the token,
+uppercases the requested algorithm and accepts only HS256, HS384, and HS512,
+parses the header, replaces `alg`, serializes the header again with
+`serde_json::to_string`, and signs the base64url of the new header and of the
+decoded payload with the bytes of the key file. It does not check the
+algorithm of the original token. A header that is JSON but neither an
+object nor `null` reaches `header_val["alg"] = ...`, and the `IndexMut` of
+`serde_json::Value` panics on it in `src/value/index.rs` of serde_json
+1.0.157.
+
+`verify_hs` and `crack_hmac_secret_list` are library functions that no
+command calls. `crates/crypto/hash/tests/jwt_attack_test.rs` uses them to
+check the cracker and the confusion forge against a token signed with the
+secret `secret`.

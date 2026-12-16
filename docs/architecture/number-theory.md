@@ -1,0 +1,347 @@
+# Number theory
+
+`hc-math` in `crates/crypto/math` holds six modules. Each one defines a
+`clap::Subcommand` enum and a `run` function.
+`crates/app/happy-cracking/src/main.rs` wires `math`, `primes`, and
+`numconv` in `UtilitiesCommands`, `rsa` in `HashCryptoCommands`, and `ec`
+and `dh` in `AdvancedCryptoCommands`. The crate depends on no other crate of
+the workspace. It takes big integers from `num-bigint`, `num-integer`, and
+`num-traits`, and hex output from `hex`. The options and the output of `rsa`
+are in [Hash and crypto](../readme/hash-and-crypto.md), and those of `ec` and
+`dh` in [Advanced crypto](../readme/advanced-crypto.md).
+
+| Module      | Command   | Integers                                          | Work                                         |
+| ----------- | --------- | ------------------------------------------------- | -------------------------------------------- |
+| `mathtools` | `math`    | `u128`, `BigInt` in `modinv`, `BigUint` for even moduli above `u64::MAX` | GCD, LCM, inverse, power, Montgomery types |
+| `primes`    | `primes`  | `u128`, `BigUint` in the `_biguint` functions     | Miller-Rabin, trial division, Pollard's Rho  |
+| `numbersys` | `numconv` | `u128`                                            | Conversion between bases 2 to 36             |
+| `rsa`       | `rsa`     | `BigUint`, `BigInt` for signed Bezout terms       | RSA operations and attacks                   |
+| `ec`        | `ec`      | `BigInt` coordinates, `BigUint` scalars and orders | Curve arithmetic, point order, Pohlig-Hellman |
+| `dh`        | `dh`      | `BigUint`                                         | Public key, shared secret, discrete log      |
+
+```mermaid
+flowchart LR
+    util["math, primes, numconv"] --> mt["mathtools"]
+    util --> pr["primes"]
+    util --> ns["numbersys"]
+    rsaC["rsa"] --> rsa["rsa"]
+    adv["ec, dh"] --> ec["ec"]
+    adv --> dh["dh"]
+    pr -- "Montgomery, Montgomery64" --> mt
+    rsa -- "pollard_rho_biguint" --> pr
+    ec -- "factorize_biguint" --> pr
+```
+
+The commands parse their numbers from text. `math`, `primes`, and `numconv`
+read `u128`, so they refuse a number above `u128::MAX` at the parse. `rsa`,
+`ec`, and `dh` read big integers, and bound them twice. The trimmed decimal
+text may hold at most 4933 digits, the length of the largest 16384-bit
+number, and that check runs before the parse, so a long argument costs a
+length comparison. Each operation then refuses any operand of more than
+16384 bits. `test_parse_rsa_int_rejects_oversized_decimal`,
+`test_parse_ec_int_rejects_oversized_decimal`, and
+`test_parse_dh_int_rejects_oversized_decimal` require the decimal check to
+answer within 100 ms.
+
+| Constant               | Value        | Module | What it bounds                               |
+| ---------------------- | ------------ | ------ | -------------------------------------------- |
+| `MAX_RSA_DEC_LEN`      | 4933         | `rsa`  | Digits of a trimmed decimal argument         |
+| `MAX_RSA_BITS`         | 16384        | `rsa`  | Bits of every operand                        |
+| `MAX_HASTAD_E`         | 64           | `rsa`  | `e` of Hastad and the length of each list    |
+| `MAX_FERMAT_ITERS`     | 10000000     | `rsa`  | Steps of Fermat's method                     |
+| `MAX_POLLARD_P1_BOUND` | 10000000     | `rsa`  | Smoothness bound of Pollard's p - 1          |
+| `MAX_EC_DEC_LEN`       | 4933         | `ec`   | Digits of a decimal argument after its sign  |
+| `MAX_EC_BITS`          | 16384        | `ec`   | Bits of coordinates, parameters, scalars     |
+| `MAX_BSGS_ITERATIONS`  | `1 << 22`    | `ec`   | Baby steps, `isqrt(order) + 1`               |
+| `MAX_POINT_ORDER_ITERATIONS` | `1 << 22` | `ec` | Additions of the point order search         |
+| `MAX_DH_DEC_LEN`       | 4933         | `dh`   | Digits of a trimmed decimal argument         |
+| `MAX_DH_BITS`          | 16384        | `dh`   | Bits of every operand                        |
+| `MAX_BSGS_ITERATIONS`  | `1 << 22`    | `dh`   | Baby steps, `isqrt(order) + 1`               |
+
+## Montgomery arithmetic
+
+`mathtools::modpow` computes `base^exp mod m` for `u128` operands and picks
+its arithmetic by the size and the parity of the modulus.
+
+```mermaid
+flowchart TD
+    call["modpow(base, exp, m)"] --> zero{"m is 0"}
+    zero -- yes --> err["Error: Modulus must be non-zero"]
+    zero -- no --> one{"m is 1"}
+    one -- yes --> r0["0"]
+    one -- no --> small{"m at most u64::MAX"}
+    small -- yes --> odd64{"m odd"}
+    odd64 -- yes --> m64["Montgomery64, R = 2^64"]
+    odd64 -- no --> sq["Square and multiply in u128"]
+    small -- no --> odd128{"m odd"}
+    odd128 -- yes --> m128["Montgomery, R = 2^128"]
+    odd128 -- no --> big["BigUint::modpow"]
+```
+
+Montgomery form keeps a value `a` as `aR mod m`, and `reduce` turns a
+double-width product `t` into `tR^-1 mod m` with two multiplications, an
+addition, and a shift instead of a division. That needs `m_prime`, which is
+`-m^-1 mod R` and exists only for an odd `m`, so `Montgomery64::new` and
+`Montgomery::new` refuse an even modulus with an error instead of a panic.
+`mathtools_security_test.rs` pins both messages.
+
+- `Montgomery64` works with `R = 2^64`. `new` finds `m^-1 mod 2^64` with six
+  Newton steps `x = x * (2 - m * x)` from 1, and `R^2 mod m` from the square
+  of `R mod m` in `u128`. `reduce` takes a `u128`, and when the sum
+  overflows, the lost carry is worth `2^64` in the quotient, so a wrapping
+  subtraction of `m` corrects it.
+- `Montgomery` works with `R = 2^128`. `new` uses seven Newton steps, and
+  finds `R^2 mod m` by doubling `R mod m` 128 times with
+  `overflowing_shl(1)`, subtracting `m` when the flag is set or the value
+  reaches `m`. The flag of `overflowing_shl` reports a shift of 128 bits or
+  more, not a lost bit, as the Rust documentation of `u128::overflowing_shl`
+  shows with `0x10u128.overflowing_shl(127) == (0, false)`. A doubled value
+  of `2^128` or more therefore loses its top bit, which can happen only for a
+  modulus above `2^127`. For `m = u128::MAX` the loop ends with `r2 = 0`,
+  while `R^2 mod m` is 1. `modpow`, `miller_rabin`, and `pollard_rho` build a
+  `Montgomery` for every odd modulus above `u64::MAX`.
+- `widening_mul_u128` multiplies two `u128` values from their 64-bit halves
+  into a low and a high `u128`, and `Montgomery::reduce` takes that pair.
+- `transform` enters Montgomery form by multiplying with `r2`, `reduce_from`
+  leaves it, and `pow` squares and multiplies from `transform(1)`.
+
+An even modulus up to `u64::MAX` keeps the plain square and multiply in
+`u128`, because both factors are below `2^64` and their product fits. An
+even modulus above `u64::MAX` goes to `BigUint::modpow`, and
+`test_modpow_overflow` pins that path with `3^100 mod 2^65`. `modinv` runs
+the extended Euclidean algorithm on `BigInt`, because a `u128` above
+`i128::MAX` does not fit the signed type, and `test_modinv_large_inputs`
+pins the inverse of `u128::MAX - 2` modulo `u128::MAX`. `gcd` is Euclid's
+algorithm on `u128`, and `lcm` returns 0 when either number is 0 and
+otherwise refuses an overflow of `(a / gcd) * b` as `LCM overflow`.
+
+## Primality and factorization
+
+`primes::is_prime` runs Miller-Rabin in Montgomery form. A number up to
+`u64::MAX` goes to `miller_rabin_u64` with the 12 prime bases from 2 to 37
+and `Montgomery64`, and a larger one to `miller_rabin` with the 20 prime
+bases from 2 to 71 and `Montgomery`. Both stop at the first base that is not
+below the number. `test_is_prime_large_performance` requires `2^64 - 59` and
+`2^127 - 1` to be found prime within 50 ms each.
+
+```mermaid
+flowchart TD
+    n["factorize(n) on u128"] --> le1{"n at most 1"}
+    le1 -- yes --> none["No factors"]
+    le1 -- no --> trial["Divide out 2, 3, 5, 7, 11, 13"]
+    trial --> rec["factor_recursive"]
+    rec --> lt{"below 1000"}
+    lt -- yes --> td["Trial division"]
+    lt -- no --> mr{"is_prime"}
+    mr -- yes --> push["Keep n as a prime"]
+    mr -- no --> rho["pollard_rho"]
+    rho --> fail{"returned n"}
+    fail -- yes --> keep["Keep n as it is"]
+    fail -- no --> split["factor_recursive on d and n / d"]
+```
+
+`pollard_rho` is Pollard's Rho with Brent's cycle detection. A number up to
+`u64::MAX` goes to `pollard_rho_u64`, the same algorithm on `u64` and
+`Montgomery64`, and an even number gives 2. The walk is `f(x) = x^2 + c` in
+Montgomery form from `y = 2`, with `c` taken in turn from 1, 3, 5, 7, 2, 4,
+6, and 8. The products of `|x - y|` gather in `q` over batches of up to 100
+steps, and one binary GCD per batch tests them. When a batch gives `n`
+itself, the walk goes back to the start of the batch and takes one GCD per
+step. The cycle length `r` doubles each round, and once it passes `1 << 20`
+the function returns `n` at once, without trying the other constants, which
+keeps a hard composite from hanging the command. `factor_recursive` then
+keeps that `n` as one factor, so `primes factorize` can print a composite
+number. `primes_dos.rs` requires the factorization of
+166153499473114561646947067345511247, the product of the primes after
+`2^58` and `2^59`, to end within 2 seconds.
+
+`factorize_biguint` extends this to numbers above `u128::MAX`. A part that
+fits in `u128` goes to `factorize`. A larger part goes to
+`pollard_rho_biguint`, which tries `c` from 1 to 19 with
+`pollard_rho_brent` on `BigUint`, in batches of up to 128 steps, and gives
+up a constant once `r` passes 1000000. A part that no constant splits is kept
+as one factor. `test_factor_large_composite_dos_protection` in `ec_dos.rs`
+pins the split of `(2^40 + 15) * (2^89 - 1)`, a number above `u128::MAX`.
+`pollard_rho_biguint` refuses `n <= 1` and is also what
+`rsa pollard-rho` and `rsa auto` call.
+
+`format_factors` writes `p^e` for an exponent above 1, joins the factors
+with ` × `, and writes `1` for an empty list.
+
+## Base conversion
+
+`numbersys::convert` trims the input, refuses a base outside 2 to 36 and an
+empty input, parses the text with `u128::from_str_radix`, and writes the
+value in the target base with the digits `0-9` and lowercase `a-z`. Zero is
+written as `0`.
+
+## RSA
+
+Every `rsa` subcommand reads its numbers with `parse_rsa_int` and works on
+`BigUint`. `big_modpow` refuses a zero modulus before it calls
+`BigUint::modpow`, and `rsa_zero_mod_fix.rs` pins its message
+`Modulus must be non-zero`. `compute_d` refuses `p = 0` and `q = 0` before it
+subtracts 1 from them, because the subtraction would go below zero on
+`BigUint`, which `rsa_compute_d_dos.rs` pins.
+
+| Subcommand       | Function                | Method                                                    |
+| ---------------- | ----------------------- | --------------------------------------------------------- |
+| `compute-d`      | `compute_d`             | `e^-1 mod (p - 1)(q - 1)` by the extended Euclidean algorithm |
+| `encrypt`        | `big_modpow`            | `m^e mod n`                                               |
+| `decrypt`        | `big_modpow`            | `c^d mod n`                                               |
+| `factorize-n`    | `fermat_factor`         | Fermat's method with 1000000 steps                        |
+| `wiener`         | `wiener_attack`         | Continued fraction of `e / n`                             |
+| `small-e`        | `BigUint::nth_root`     | Integer `e`-th root of `c`                                |
+| `hastad`         | `hastad_broadcast`      | CRT of `e` ciphertexts, then the `e`-th root              |
+| `common-modulus` | `common_modulus_attack` | `c1^s * c2^t mod n` with `e1 s + e2 t = 1`                |
+| `pollard-p1`     | `pollard_p1`            | `a = a^k mod n` for `k` from 2 to `B`                     |
+| `pollard-rho`    | `pollard_rho_biguint`   | Pollard's Rho, Brent's variant                            |
+| `auto`           | `auto_attack`           | The attacks in a fixed order                              |
+
+- `fermat_factor` refuses more than `MAX_FERMAT_ITERS` steps and `n <= 1`,
+  splits an even `n` as 2 and `n / 2`, and otherwise steps `a` up from the
+  ceiling of `sqrt(n)` until `a^2 - n` is a square `b^2`. It returns
+  `a - b` and `a + b` unless one of them is 1.
+- `wiener_attack` takes each convergent `k / d` of the continued fraction of
+  `e / n`. It needs `(e d - 1) / k` to divide exactly into a candidate
+  `phi` below `n + 1`, `s = n - phi + 1` to be at least 3, and `s^2 - 4n` to
+  be a perfect square. It then encrypts 2 with `e` and decrypts it with `d`,
+  and returns `d` only when 2 comes back.
+- `hastad_broadcast` takes `e` from 1 to `MAX_HASTAD_E`, needs at least `e`
+  pairs, uses the first `e`, refuses a zero modulus, and combines them with
+  the CRT through `big_modinv`. The `e`-th root of the result must be exact.
+  The command also refuses a list of more than `MAX_HASTAD_E` values while it
+  parses it.
+- `common_modulus_attack` finds `s` and `t` with `extended_gcd_bigint` on
+  `BigInt` and needs `gcd(e1, e2) = 1`. A negative coefficient raises the
+  inverse of its ciphertext modulo `n` to the opposite power.
+- `pollard_p1` refuses a bound above `MAX_POLLARD_P1_BOUND` and `n <= 1`,
+  splits an even `n` as 2 and `n / 2`, and takes `gcd(a - 1, n)` after every
+  power, so it stops at the first `k` that reveals a factor. A GCD equal to
+  `n` is an error that suggests a smaller bound.
+
+```mermaid
+flowchart TD
+    start["auto_attack(n, e, c, B, fermat_iters)"] --> guard["n and e non-zero, n, e, and c at most MAX_RSA_BITS"]
+    guard --> se{"c given, e from 2 to 32, exact e-th root of c"}
+    se -- yes --> r1["Method small-e (e=N), m"]
+    se -- no --> w{"wiener_attack finds d"}
+    w -- yes --> r2["Method wiener, d, m when c is given"]
+    w -- no --> f{"fermat_factor with min(fermat_iters, MAX_FERMAT_ITERS)"}
+    f -- yes --> r3["Method fermat"]
+    f -- no --> p1{"pollard_p1 with min(B, MAX_POLLARD_P1_BOUND)"}
+    p1 -- yes --> r4["Method pollard-p1"]
+    p1 -- no --> rho{"pollard_rho_biguint"}
+    rho -- yes --> r5["Method pollard-rho"]
+    rho -- no --> fail["Error: All automatic RSA attacks failed"]
+```
+
+`auto_attack` returns the first attack that succeeds as an `RsaAutoResult`
+with the name of the method and the values it found. It clamps the number of
+Fermat steps and the p - 1 bound to their limits, where the subcommands
+`factorize-n` and `pollard-p1` would refuse a larger value. After a
+factoring attack, `finish_with_factors` computes `d` with `compute_d` and
+decrypts `c` when both are there, and leaves `d` out when `e` has no inverse.
+
+`rsa_dos.rs` calls the common modulus attack, Hastad, Pollard's p - 1,
+Pollard's Rho, Fermat, and Wiener with a zero modulus and requires an error
+rather than a panic, and calls `fermat_factor` with `n = 1`. It also pins
+every limit of `rsa` at one past its value, and the acceptance of a
+16384-bit modulus and of a 4933-digit argument.
+
+## Elliptic curves
+
+`ec` works on the curve `y^2 = x^3 + ax + b` modulo `p`. `ECPoint` is either
+`Infinity` or `Affine` with `BigInt` coordinates, and it derives `Hash` so
+that baby steps can be keys of a `HashMap`. `parse_point` reads `x,y`, or
+`inf`, `infinity` in any case, or `O` for the point at infinity.
+`parse_ec_int` allows a sign and counts the 4933 digits after it, and
+`parse_ec_uint` reads scalars and orders without a sign. Coordinates are
+reduced with `modp`, `((a % p) + p) % p`, so a negative input is valid.
+
+`ec::run` refuses `p = 0` and checks every point it was given with
+`validate_point_on_curve`, which bounds the bits of `a`, `b`, `p`, and the
+coordinates and then requires the point to satisfy the equation.
+`is_on_curve` answers `false` for `p = 0` instead of panicking, and
+`point_add` refuses it with `Modulus p must be non-zero`, which
+`ec_security_test.rs` pins. The code does not test `p` for primality. A
+denominator that shares a factor with `p` has no inverse, and `point_add`
+reports `Modular inverse does not exist`.
+
+- `point_add` returns the other point when one is the point at infinity,
+  returns the point at infinity for `P + (-P)` and for doubling a point with
+  `y = 0`, and otherwise uses the slope `(3x^2 + a) / 2y` for doubling and
+  `(y2 - y1) / (x2 - x1)` for two distinct points.
+- `scalar_multiply` doubles and adds over the bits of `n` from the top, so
+  the 16384-bit limit of `n` bounds it to 16384 doublings.
+- `point_order` adds the point to itself until it reaches the point at
+  infinity. It gives up past the Hasse bound `p + 1 + 2 isqrt(p)` and past
+  `MAX_POINT_ORDER_ITERATIONS` additions, so a curve over a large field is
+  refused instead of searched. `test_point_order_dos_large_p` in `ec_dos.rs`
+  pins the refusal for `p = 1000000007`.
+
+```mermaid
+flowchart TD
+    args["Generator P, target Q, order N"] --> fac["primes::factorize_biguint(N)"]
+    fac --> each["Each prime power q^e of N"]
+    each --> cof["P' = (N / q^e) P and Q' = (N / q^e) Q"]
+    cof --> e1{"e is 1"}
+    e1 -- yes --> bsgs["bsgs_ecdlp(P', Q', q)"]
+    e1 -- no --> digits["solve_prime_power_ecdlp, one BSGS per base-q digit"]
+    bsgs --> res["Residue modulo q^e"]
+    digits --> res
+    res --> crt["crt over every prime power"]
+    crt --> out["n with Q = nP"]
+```
+
+`pohlig_hellman` solves `Q = nP` when the order of `P` is smooth. It factors
+the order, and for each prime power `q^e` multiplies both points by
+`N / q^e` so that they fall into the subgroup of order `q^e`. For `e = 1`
+it runs baby-step giant-step on that subgroup. For a larger `e`,
+`solve_prime_power_ecdlp` finds the base-`q` digits of the logarithm one at a
+time with `g_base = q^(e - 1) P'`, a point of order `q`, and removes the part
+found so far from the target before the next digit. `crt` combines the
+residues and refuses moduli that are not pairwise coprime. The order is taken
+as given, and nothing checks that `N P` is the point at infinity. An order of
+0 or 1 has no factors and is refused as `Order must be > 1`.
+
+`bsgs_ecdlp` uses `m = isqrt(order) + 1` steps and refuses an `m` above
+`MAX_BSGS_ITERATIONS`, so the table of baby steps holds at most `1 << 22`
+points. Pohlig-Hellman calls it with each prime `q`, so the limit applies to
+the largest prime factor of the order, which must be below `2^44`.
+`test_pohlig_hellman_dos_large_order` in `ec_dos.rs` pins the refusal of the
+prime order `2^61 - 1`. The giant step adds `-mP`, which `negate_point`
+builds as `(x, -y mod p)`, and the answer is `(i m + j) mod order`.
+
+## Diffie-Hellman
+
+`dh::compute_pubkey` returns `g^a mod p` and `dh::compute_shared_secret`
+returns `B^a mod p`, both with `BigUint::modpow` after a check of `p = 0` and
+of the bits of every operand.
+
+`baby_step_giant_step` finds `x` with `g^x = target mod p`. It refuses
+`p = 0` and an order of 0, and refuses `m = isqrt(order) + 1` above
+`MAX_BSGS_ITERATIONS`, so the order must be below `2^44`.
+`test_dh_bsgs_dos` in `dh_dos.rs` pins the refusal of the order `2^64`. The
+baby steps store `g^j mod p` for `j < m` in a `HashMap`. The giant step
+multiplies by `g^-m`, which the code computes as `(g^(order - 1))^m mod p`.
+That equals `g^-m` only when `g^order = 1 mod p`, which the comment in the
+code assumes. After `m` giant steps without a match, the error says that the
+target may not be in the group that `g` generates. The answer is
+`(i m + j) mod order`. Nothing checks that `p` is prime.
+
+## Regression tests
+
+The tests under `crates/crypto/math/tests/` whose names end in `_dos.rs` or
+`_security_test.rs`, and `rsa_zero_mod_fix.rs`, pin the guards of this page.
+
+| File                         | What it pins                                                  |
+| ---------------------------- | ------------------------------------------------------------- |
+| `dh_dos.rs`                  | BSGS refuses the order `2^64`; the bit and digit limits of `dh` |
+| `ec_dos.rs`                  | `factorize_biguint` above `u128`; Pohlig-Hellman refuses a prime order of `2^61 - 1`; `point_order` refuses `p = 1000000007`; the bit and digit limits of `ec` |
+| `ec_security_test.rs`        | `p = 0` gives `false` from `is_on_curve` and an error from `point_add` |
+| `mathtools_security_test.rs` | `modpow` with `m = 0`, `LCM overflow`, even moduli for both Montgomery types |
+| `primes_dos.rs`              | `factorize` of a 118-bit semiprime ends within 2 seconds |
+| `rsa_compute_d_dos.rs`       | `compute_d` refuses `p = 0` and `q = 0`, and gives 2753 for 61, 53, 17 |
+| `rsa_dos.rs`                 | Six attacks refuse `n = 0`; the limits of `rsa` one past their value |
+| `rsa_zero_mod_fix.rs`        | `big_modpow` refuses a zero modulus with `Modulus must be non-zero` |

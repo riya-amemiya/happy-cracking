@@ -1,0 +1,82 @@
+# Invariants of the Encodings, the Ciphers, the Hashes, and the Math
+
+## Limits and their order
+
+- A size check runs before the parsing, the decoding, or the hashing that it
+  protects. The `check_*_input_len` functions lower the limit they are given
+  to the constant of their module with `min`, so a caller cannot raise it.
+  The DoS tests, such as `crates/crypto/hash/tests/hash_test.rs`,
+  `crates/crypto/hash/tests/jwt_test.rs`, and
+  `crates/crypto/math/tests/rsa_dos.rs`, expect a refusal within a time limit.
+- `decode_hex_with_limit` in `crates/crypto/encoding/src/hex.rs` never raises
+  its limit above `MAX_HEX_BYTES`, 16 MiB, and refuses an input by its number
+  of characters before it decodes. `aes`, `otp`, `xor`, `bitrot`, and
+  `padding` of `hc-symmetric` rely on it. The keys of AES and DES decode with
+  the key length as the limit.
+- `base58` and `base62` check `MAX_BASE58_BYTES` and `MAX_BASE62_BYTES`,
+  64 KiB, before the conversion to `BigUint`, and after the trim when they
+  decode. `a1z26` refuses a third digit while it reads, before it converts the
+  number.
+- The brute force, crack, and solve subcommands check their input limits in
+  `run`, such as `MAX_BRUTEFORCE_BYTES` of `caesar`, `affine`, `railfence`,
+  and `xor`, `MAX_CRACK_BYTES` of `vigenere`, and `MAX_SOLVE_BYTES` and
+  `MAX_SOLVE_ITERATIONS` of `substitution`, and the library functions stay
+  unbounded. `railfence` returns its input unchanged when the rails are as
+  many as the characters or more, and brute force stops at `MAX_RAILS`,
+  10,000.
+- `columnar` checks the length of its key and `adfgvx` the length of its
+  transposition key, both at most 1,000,000, before they check the
+  characters. `enigma crack` checks `MAX_CRACK_LETTERS`, 4096, and
+  `MAX_CRACK_HITS`, 256, before the search, and the parallel search refuses
+  more than `MAX_SCANS`, 20,000,000, scans.
+- `zero_pad` takes a block size of at most `MAX_ZERO_PAD_BLOCK_SIZE`, 16 MiB.
+  `xor crib` keeps at most `MAX_CRIB_HITS`, 10,000, hits.
+- The JWT functions refuse a token longer than `MAX_JWT_LEN`, 64 KiB, and
+  split it with `splitn` into at most 4 parts, so a token of many dots does
+  no extra work. A wordlist or a key file is read through `take` of its limit
+  plus one byte, and a test reads `/dev/zero`.
+- `hashid` measures the length after the trim, against `MAX_HASHID_LEN`,
+  4096. The verify subcommands of `hmac` refuse a tag longer than
+  `MAX_HMAC_TAG_HEX_LEN`, 128, characters before they decode it and compare
+  with `ct_eq`, which reads every byte. The length arithmetic of `hash-ext`
+  is checked arithmetic.
+
+## Number theory and public keys
+
+- `modpow` refuses a modulus of 0 with `Modulus must be non-zero`, and both
+  Montgomery types refuse an even modulus. `compute_d` refuses a `p` or `q`
+  of 0 before it subtracts 1, and `big_modpow` of `rsa` refuses a modulus of
+  0, as `rsa_compute_d_dos.rs` and `rsa_zero_mod_fix.rs` check.
+- Every operand of `rsa`, `ec`, and `dh` has at most 16,384 bits, and a
+  decimal argument is checked against 4933 digits before it is parsed. `rsa
+  hastad` takes an `e` and a number of values of at most `MAX_HASTAD_E`, 64.
+  `rsa auto` cuts the steps of Fermat's method to `MAX_FERMAT_ITERS` and the
+  bound of Pollard's p − 1 to `MAX_POLLARD_P1_BOUND`, both 10,000,000,
+  instead of refusing them.
+- Pollard's Rho stops after `1 << 20` steps and returns the number as a
+  factor when it finds none, as `primes_dos.rs` checks.
+- Every `ec` subcommand checks that its points lie on the curve before it
+  computes, and `is_on_curve` returns `false` for a modulus of 0. The
+  baby-step giant-step searches of `ec` and `dh` and the search of the order
+  of a point stop at `1 << 22` steps, as `ec_dos.rs` and `dh_dos.rs` check.
+
+## Output and pinned results
+
+- A subcommand that prints a candidate derived from its input escapes the
+  control characters through a `display_*` function, and the library returns
+  the raw text. `jwt decode` and `jwt analyze` print through
+  `display_jwt_text`.
+- `substitution solve` seeds its generator with 42, so a change to the seed
+  or to `BIGRAM_HUNDREDTHS` changes the key that `substitution_test.rs` pins.
+  `enigma_test.rs` pins the double stepping, the two turnovers of the rotors
+  VI to VIII, and the ciphertext `BDZGO`.
+- `crc32_forge_test.rs` checks that the suffix forged from bytes and from hex
+  is the same and reaches the target for data of every length from 0 to 24
+  bytes, and pins the suffix `7fd9a5c6` for `deadbeef` and `cafebabe`.
+- The SIMD and the scalar paths of `hex` match the `hex` crate, and the
+  decoder of Quoted-Printable matches a byte by byte reference in its tests.
+  `const` assertions in `nato.rs` and `semaphore.rs` stop the build when a
+  decode table misses a code.
+- `unsafe` in these crates appears only in the SIMD code of
+  `crates/crypto/encoding/src/hex.rs`, `crates/crypto/cipher/src/rot.rs`, and
+  `crates/crypto/cipher/src/atbash.rs`.

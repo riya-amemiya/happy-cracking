@@ -1,0 +1,91 @@
+# hc-internal
+
+`hc-internal` in `crates/search/internal` is the public library through
+which `hrg` and `hfd` take the search crates of the workspace. Its README
+describes it as the shared walker, search, printer, regex, encoding, and
+filesystem library behind those two tools, and says that other crates can
+depend on it directly. The crate is imported as `hc_internal`. It has no
+code of its own. `crates/search/internal/src/lib.rs` holds one doc comment
+and the `pub use` lines of the modules in the table below, and the crate has
+no tests.
+
+```mermaid
+flowchart LR
+    hrg["hrg"] --> internal["hc-internal"]
+    hfd["hfd"] --> internal
+    internal --> charset["hc-charset as encoding"]
+    internal --> fs["hc-fs as gitconfig, ignore, nfc, unixhome"]
+    internal --> gnu["hc-gnu as gnu"]
+    internal --> grep["hc-grep as grep"]
+    internal --> pcre["hc-pcre as pcre"]
+    internal --> re["hc-re as re"]
+    internal --> walker["hc-walker as walker"]
+    fs --> re
+    gnu --> re
+    grep --> re
+    walker --> re
+    pcre --> re
+    pcre --> ucd["hc-ucd"]
+    re --> ucd
+```
+
+Each arrow is a dependency in a `Cargo.toml`. `hc-charset` and `hc-ucd`
+depend on no other crate of the workspace. `hc-ucd` has no module of its own
+in `hc-internal`, and `hc-pcre` re-exports it as `hc_internal::pcre::ucd` and
+its `charset` module as `hc_internal::pcre::charset`.
+
+## Modules
+
+| Module | Crate and path | Main items | Topic |
+| --- | --- | --- | --- |
+| `encoding` | `hc-charset`, `crates/search/charset` | `Encoding`, `Decoder`, `DecodeOptions`, `DecodeReader`, `decode_all`, and `CoderResult` | [Charset](charset.md) |
+| `gitconfig` | `hc-fs`, `crates/search/fs/src/gitconfig.rs` | `RepoOpts`, `repo_sources`, `read_config_file_with_limit`, and `MAX_GITCONFIG_FILE_BYTES` (16 MiB) | [Filesystem helpers](filesystem-helpers.md) |
+| `gnu` | `hc-gnu`, `crates/search/gnu` | The `colors`, `exclude`, `locale`, `output`, and `regex` modules | [GNU grep compatibility](gnu-grep-compatibility.md) |
+| `grep` | `hc-grep`, `crates/search/grep` | The `bytes`, `matcher`, `regex`, `searcher`, and `printer` modules, and `Flags` | [Searcher and printer](searcher-and-printer.md) |
+| `ignore` | `hc-fs`, `crates/search/fs/src/ignore.rs` | `Ignore`, `load_ignore`, `glob_to_regex`, `read_ignore_file_with_limit`, and `MAX_IGNORE_FILE_BYTES` (16 MiB) | [Filesystem helpers](filesystem-helpers.md) |
+| `nfc` | `hc-fs`, `crates/search/fs/src/nfc.rs` | `precomposed` | [Filesystem helpers](filesystem-helpers.md) |
+| `pcre` | `hc-pcre`, `crates/search/pcre` | `Regex`, `Config`, `MatchOptions`, `CaptureLocations`, `escape`, `Error`, `ucd`, and `charset` | [PCRE](pcre.md) |
+| `re` | `hc-re`, `crates/search/re` | `Regex`, `RegexBuilder`, `RegexSet`, `RegexSetBuilder`, `SetMatches`, `Match`, `Matches`, `CaptureLocations`, `escape`, and `Error` | [Regex engine](regex-engine.md) |
+| `unixhome` | `hc-fs`, `crates/search/fs/src/unixhome.rs`, Unix only | `home_of`, `home_from_passwd_bytes`, `read_passwd_with_limit`, `read_passwd_file_with_limit`, and `MAX_PASSWD_FILE_BYTES` (16 MiB) | [Filesystem helpers](filesystem-helpers.md) |
+| `walker` | `hc-walker`, `crates/search/walker` | `WalkBuilder`, `DirEntry`, `WalkState`, `ParallelVisitor`, `ParallelVisitorBuilder`, `tree_threads`, `FileType`, `Error`, `Match`, and the `gitignore`, `glob`, `overrides`, and `types` modules | [Walker](walker.md) |
+
+`unixhome` sits behind `#[cfg(unix)]`, so `hc_internal::unixhome` does not
+exist on other targets. `hc-fs` declares it the same way, and its
+`gitconfig` module calls `unixhome::home_of` itself.
+
+## Dependents
+
+`hrg` and `hfd` are the only workspace packages whose `Cargo.toml` lists
+`hc-internal`. `happy-cracking` and the crates under `crates/crypto/` and
+`crates/tools/` do not depend on it, and neither does the nested workspace
+in `fuzz/`, which depends on `crates/app/happy-cracking`.
+
+| Package | Modules it imports | Files |
+| --- | --- | --- |
+| `hrg` | `encoding`, `gitconfig`, `gnu`, `grep`, `ignore`, `nfc`, `pcre`, and `walker` | `crates/app/hrg/src/*.rs` |
+| `hfd` | `gitconfig`, `gnu` for `output::strerror`, `ignore`, `nfc`, `re`, and `walker` | `crates/app/hfd/src/walk.rs`, `crates/app/hfd/src/expr.rs`, and `crates/app/hfd/src/fd/*.rs` |
+
+Neither package imports `hc_internal::unixhome`. `hrg` searches with `grep`,
+`gnu`, and `pcre`, and `hfd` matches names with `re`. [hgrep](hgrep.md) and
+[hfind](hfind.md) explain how each tool uses the modules.
+
+## Versions and releases
+
+Every package of the workspace takes its version from `[workspace.package]`
+in the root `Cargo.toml`, which is `1.7.0`. `[workspace.dependencies]` lists
+every `hc-*` crate with its path and an `=` requirement on that version, for
+example `hc-internal = { path = "crates/search/internal", version =
+"=1.7.0" }`. `hc-internal` names its seven crates with
+`workspace = true`, so a release of `hc-internal` depends on the crates of
+the same release. A version change edits `[workspace.package]` and every `=`
+requirement together, and the README of `hc-internal` shows the version in
+its `[dependencies]` example.
+
+`.github/workflows/release.yml` runs when a tag that matches `*.*.*` is
+pushed, and from a manual dispatch that defaults to a dry run. It checks
+that the tag, without a leading `v`, equals the first `version = ` line of
+the root `Cargo.toml`. Unless the run is a dry run, it authenticates with
+crates.io through `rust-lang/crates-io-auth-action` for Trusted Publishing.
+It then runs `cargo publish --workspace --locked`, so `hc-internal` is
+published in the same run as `hrg`, `hfd`, `happy-cracking`, and every other
+member under `crates/`, with the same version.
