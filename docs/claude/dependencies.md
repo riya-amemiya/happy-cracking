@@ -6,8 +6,6 @@
 | `anyhow` | Error handling with context |
 | `clap` | CLI argument parsing with derive macros |
 | `des` | DES block cipher |
-| `hdrhistogram` | Latency histograms for `httpload` |
-| `httparse` | HTTP response parsing for `httpload` |
 | `num-bigint` | Big integer arithmetic (math, primes, Base58, Base62) |
 | `rand` | Random sampling for `wordgen` and `zipcrack` |
 | `rayon` | Parallel search in `hashcrack`, `zipcrack`, `jwt`, and `enigma` |
@@ -18,4 +16,4 @@
 | `url` | URL parsing |
 | `zip` | ZIP archives for `zipcrack` |
 
-Each crate under `crates/` lists only the crates it uses in its own `Cargo.toml`. The crates under `crates/search/`, `hrg`, and `hfd` also use `memchr`, `memmap2`, `rustix` (Unix), and `unicode-normalization` (macOS), and they search with `hc-re`. `hc-net` uses `rustix` with its `net` feature on Linux and Android to set `TCP_QUICKACK` for `httpload`. `hc-encoding` writes Base64, base64url, hexadecimal, and URL percent-encoding itself, the other crates encode and decode hexadecimal with `hc_encoding::hex`, `hc-digest` computes MD4 and MD5 itself for `hc-hash` and `hc-crack`, and `hc-math` computes the GCD, the extended GCD, parity, and division with remainder of big integers itself. `hc-pcre` searches with `hc-re` for the literals that a match starts with, and both read their Unicode data from `hc-ucd`. `regex` is only a dev-dependency of `hc-re`, whose tests and benchmark compare with it. Versions shared by several crates live in `[workspace.dependencies]` in the root `Cargo.toml`.
+Each crate under `crates/` lists only the crates it uses in its own `Cargo.toml`. The crates under `crates/search/`, `hrg`, and `hfd` also use `memchr`, `memmap2`, `rustix` (Unix), and `unicode-normalization` (macOS), and they search with `hc-re`. `hc-net` uses `rustix` with its `net` feature on Linux and Android to set `TCP_QUICKACK` for `httpload`. `hc-encoding` writes Base64, base64url, hexadecimal, and URL percent-encoding itself, the other crates encode and decode hexadecimal with `hc_encoding::hex`, `hc-digest` computes MD4 and MD5 itself for `hc-hash` and `hc-crack`, `hc-net` parses HTTP response heads and keeps latency histograms itself for `httpload`, and `hc-math` computes the GCD, the extended GCD, parity, and division with remainder of big integers itself. `hc-pcre` searches with `hc-re` for the literals that a match starts with, and both read their Unicode data from `hc-ucd`. `regex` is only a dev-dependency of `hc-re`, whose tests and benchmark compare with it. Versions shared by several crates live in `[workspace.dependencies]` in the root `Cargo.toml`.

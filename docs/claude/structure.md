@@ -241,9 +241,11 @@ happy-cracking/
 │       │       └── zipcrack_test.rs
 │       ├── net/              # hc-net: network tools
 │       │   ├── src/
-│       │   │   ├── httpload/         # Concurrent HTTP load generation
+│       │   │   ├── httpload/         # Concurrent HTTP load generation, with its response head parser (head.rs) and latency histogram (histogram.rs)
 │       │   │   └── portscan.rs       # nmap output parsing and port scanning
 │       │   └── tests/
+│       │       ├── head_test.rs
+│       │       ├── histogram_test.rs
 │       │       ├── httpload_test.rs
 │       │       └── portscan_test.rs
 │       ├── solve/            # hc-solve: automatic decoding and solving
