@@ -9,7 +9,7 @@ repository.workspace = true
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
-hex = "0.4.3"
+hc-encoding.workspace = true
 num-bigint.workspace = true
 num-integer = "0.1.47"
 num-traits = "0.2.19"

@@ -24,7 +24,10 @@ pub fn run(action: HashExtAction) -> Result<()> {
         } => {
             let result = sha256_extend(&original_hash, original_len, append.as_bytes())?;
             println!("New hash:       {}", result.new_hash);
-            println!("Forged suffix:  {}", hex::encode(&result.forged_suffix));
+            println!(
+                "Forged suffix:  {}",
+                hc_encoding::hex::encode_bytes(&result.forged_suffix)
+            );
         }
     }
     Ok(())
@@ -58,7 +61,8 @@ pub fn sha256_extend(
         );
     }
 
-    let hash_bytes = hex::decode(original_hash_hex).context("Invalid hex in original hash")?;
+    let hash_bytes =
+        hc_encoding::hex::decode_hex(original_hash_hex).context("Invalid hex in original hash")?;
     if hash_bytes.len() != 32 {
         anyhow::bail!(
             "SHA-256 hash must be 32 bytes (64 hex chars), got {}",
@@ -107,7 +111,7 @@ pub fn sha256_extend(
     forged_suffix.extend_from_slice(append);
 
     Ok(ExtensionResult {
-        new_hash: hex::encode(&new_hash_bytes),
+        new_hash: hc_encoding::hex::encode_bytes(&new_hash_bytes),
         forged_suffix,
     })
 }

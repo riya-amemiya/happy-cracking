@@ -2,6 +2,7 @@ use crate::md4::Md4;
 use crate::wordgen;
 use anyhow::{Context, Result};
 use clap::{Subcommand, ValueEnum};
+use hc_encoding::hex::encode_bytes;
 use md5::Md5;
 use rayon::prelude::*;
 use sha1::Sha1;
@@ -396,7 +397,7 @@ fn decode_target_digest(target: &str) -> Option<Vec<u8>> {
     if target.len() > MAX_TARGET_HASH_HEX_LEN {
         return None;
     }
-    hex::decode(normalize_hash(target)).ok()
+    hc_encoding::hex::decode_hex(&normalize_hash(target)).ok()
 }
 
 fn candidate_matches(
@@ -415,12 +416,12 @@ fn candidate_matches(
 #[must_use]
 pub fn compute_hash(algo: HashAlgo, input: &str) -> String {
     match algo {
-        HashAlgo::Md5 => hex::encode(hash_digest::<Md5>(input.as_bytes())),
-        HashAlgo::Sha1 => hex::encode(hash_digest::<Sha1>(input.as_bytes())),
-        HashAlgo::Sha256 => hex::encode(hash_digest::<Sha256>(input.as_bytes())),
-        HashAlgo::Sha512 => hex::encode(hash_digest::<Sha512>(input.as_bytes())),
-        HashAlgo::Md4 => hex::encode(md4_digest(input.as_bytes())),
-        HashAlgo::Ntlm => hex::encode(ntlm_digest(input)),
+        HashAlgo::Md5 => encode_bytes(hash_digest::<Md5>(input.as_bytes()).as_ref()),
+        HashAlgo::Sha1 => encode_bytes(hash_digest::<Sha1>(input.as_bytes()).as_ref()),
+        HashAlgo::Sha256 => encode_bytes(hash_digest::<Sha256>(input.as_bytes()).as_ref()),
+        HashAlgo::Sha512 => encode_bytes(hash_digest::<Sha512>(input.as_bytes()).as_ref()),
+        HashAlgo::Md4 => encode_bytes(&md4_digest(input.as_bytes())),
+        HashAlgo::Ntlm => encode_bytes(&ntlm_digest(input)),
     }
 }
 

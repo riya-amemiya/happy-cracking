@@ -64,15 +64,15 @@ fn bounded_otp_hex(hex_str: &str, max_bytes: usize) -> Result<&str> {
 }
 
 fn invalid_otp_hex<T>(hex_str: &str) -> Result<T> {
-    match hex::decode(hex_str) {
-        Err(err) => Err(anyhow::Error::new(err).context("Failed to decode hex input")),
+    match hc_encoding::hex::decode_hex(hex_str) {
+        Err(err) => Err(err.context("Failed to decode hex input")),
         Ok(_) => Err(anyhow::anyhow!("Failed to decode hex input")),
     }
 }
 
 pub fn decode_otp_hex_with_limit(hex_str: &str, max_bytes: usize) -> Result<Vec<u8>> {
     let hex_str = bounded_otp_hex(hex_str, max_bytes)?;
-    hex::decode(hex_str).context("Failed to decode hex input")
+    hc_encoding::hex::decode_hex(hex_str).context("Failed to decode hex input")
 }
 
 pub fn hex_char_count(byte_len: usize) -> Result<usize> {

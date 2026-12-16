@@ -67,7 +67,7 @@ pub fn decode_des_hex_with_limit(hex_str: &str, max_bytes: usize) -> Result<Vec<
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
-    hex::decode(hex_str).context("Failed to decode hex input")
+    hc_encoding::hex::decode_hex(hex_str).context("Failed to decode hex input")
 }
 
 fn parse_des_blocks(hex_input: &str) -> Result<Vec<u8>> {
@@ -102,7 +102,7 @@ pub fn des_encrypt(hex_input: &str, hex_key: &str) -> Result<String> {
         cipher.encrypt_block(&mut block_array);
         output.extend_from_slice(&block_array);
     }
-    Ok(hex::encode(output))
+    Ok(hc_encoding::hex::encode_bytes(&output))
 }
 
 pub fn des_decrypt(hex_input: &str, hex_key: &str) -> Result<String> {
@@ -123,7 +123,7 @@ pub fn des_decrypt(hex_input: &str, hex_key: &str) -> Result<String> {
         cipher.decrypt_block(&mut block_array);
         output.extend_from_slice(&block_array);
     }
-    Ok(hex::encode(output))
+    Ok(hc_encoding::hex::encode_bytes(&output))
 }
 
 pub fn tdes_encrypt(hex_input: &str, hex_key: &str) -> Result<String> {
@@ -145,7 +145,7 @@ pub fn tdes_encrypt(hex_input: &str, hex_key: &str) -> Result<String> {
         cipher.encrypt_block(&mut block_array);
         output.extend_from_slice(&block_array);
     }
-    Ok(hex::encode(output))
+    Ok(hc_encoding::hex::encode_bytes(&output))
 }
 
 pub fn tdes_decrypt(hex_input: &str, hex_key: &str) -> Result<String> {
@@ -167,5 +167,5 @@ pub fn tdes_decrypt(hex_input: &str, hex_key: &str) -> Result<String> {
         cipher.decrypt_block(&mut block_array);
         output.extend_from_slice(&block_array);
     }
-    Ok(hex::encode(output))
+    Ok(hc_encoding::hex::encode_bytes(&output))
 }

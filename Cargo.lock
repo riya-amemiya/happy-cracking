@@ -409,7 +409,6 @@ dependencies = [
  "hc-net",
  "hc-solve",
  "hc-symmetric",
- "hex",
  "zip",
 ]
 
@@ -426,7 +425,6 @@ dependencies = [
  "anyhow",
  "clap",
  "hc-encoding",
- "hex",
 ]
 
 [[package]]
@@ -449,7 +447,7 @@ version = "1.7.0"
 dependencies = [
  "anyhow",
  "clap",
- "hex",
+ "hc-encoding",
  "md-5",
  "rand",
  "rayon",
@@ -464,7 +462,6 @@ version = "1.7.0"
 dependencies = [
  "anyhow",
  "clap",
- "hex",
  "num-bigint",
  "num-traits",
 ]
@@ -505,7 +502,6 @@ dependencies = [
  "anyhow",
  "clap",
  "hc-encoding",
- "hex",
  "md-5",
  "rayon",
  "serde_json",
@@ -532,7 +528,7 @@ version = "1.7.0"
 dependencies = [
  "anyhow",
  "clap",
- "hex",
+ "hc-encoding",
  "num-bigint",
  "num-integer",
  "num-traits",
@@ -583,7 +579,6 @@ dependencies = [
  "hc-analysis",
  "hc-cipher",
  "hc-encoding",
- "hex",
 ]
 
 [[package]]
@@ -595,7 +590,6 @@ dependencies = [
  "clap",
  "des",
  "hc-encoding",
- "hex",
 ]
 
 [[package]]
@@ -637,12 +631,6 @@ name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
-
-[[package]]
-name = "hex"
-version = "0.4.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "hfd"

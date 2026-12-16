@@ -51,15 +51,15 @@ fn bounded_rc4_hex(hex_str: &str, max_bytes: usize) -> Result<&str> {
 }
 
 fn invalid_rc4_hex<T>(hex_str: &str) -> Result<T> {
-    match hex::decode(hex_str) {
-        Err(err) => Err(anyhow::Error::new(err).context("Failed to decode hex input")),
+    match hc_encoding::hex::decode_hex(hex_str) {
+        Err(err) => Err(err.context("Failed to decode hex input")),
         Ok(_) => Err(anyhow::anyhow!("Failed to decode hex input")),
     }
 }
 
 pub fn decode_rc4_hex_with_limit(hex_str: &str, max_bytes: usize) -> Result<Vec<u8>> {
     let hex_str = bounded_rc4_hex(hex_str, max_bytes)?;
-    hex::decode(hex_str).context("Failed to decode hex input")
+    hc_encoding::hex::decode_hex(hex_str).context("Failed to decode hex input")
 }
 
 pub fn rc4_hex(input_hex: &str, key: &[u8]) -> Result<(String, Vec<u8>)> {
@@ -134,7 +134,7 @@ pub fn run(action: Rc4Action) -> Result<()> {
         }
         Rc4Action::CipherAscii { input, key } => {
             let result = cipher_ascii_with_limit(&input, &key, MAX_RC4_BYTES)?;
-            println!("Hex: {}", hex::encode(&result));
+            println!("Hex: {}", hc_encoding::hex::encode_bytes(&result));
             if let Ok(s) = std::str::from_utf8(&result) {
                 println!("ASCII: {}", display_rc4_text(s));
             }

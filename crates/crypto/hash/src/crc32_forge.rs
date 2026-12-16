@@ -41,8 +41,8 @@ fn bounded_crc32_hex(hex_str: &str, max_bytes: usize) -> Result<&str> {
 }
 
 fn crc32_hex_error(hex_str: &str) -> anyhow::Error {
-    match hex::decode(hex_str) {
-        Err(err) => anyhow::Error::new(err).context("Invalid hex input"),
+    match hc_encoding::hex::decode_hex(hex_str) {
+        Err(err) => err.context("Invalid hex input"),
         Ok(_) => anyhow::anyhow!("Invalid hex input"),
     }
 }
@@ -101,7 +101,7 @@ fn crc32_internal_from_hex(hex_str: &str, max_bytes: usize) -> Result<u32> {
 
 pub fn decode_crc32_hex_with_limit(hex_str: &str, max_bytes: usize) -> Result<Vec<u8>> {
     let hex_str = bounded_crc32_hex(hex_str, max_bytes)?;
-    hex::decode(hex_str).context("Invalid hex input")
+    hc_encoding::hex::decode_hex(hex_str).context("Invalid hex input")
 }
 
 pub fn parse_crc32_target(target: &str) -> Result<u32> {
@@ -117,7 +117,7 @@ pub fn run(action: Crc32ForgeAction) -> Result<()> {
             let crc_after_data = crc32_internal_from_hex(&input, MAX_CRC32_FORGE_BYTES)?;
             let target_crc = parse_crc32_target(&target)?;
             let forge_bytes = forge_from_internal_state(crc_after_data, target_crc);
-            println!("{}", hex::encode(forge_bytes));
+            println!("{}", hc_encoding::hex::encode_bytes(&forge_bytes));
         }
         Crc32ForgeAction::Verify {
             input,

@@ -42,7 +42,7 @@ fn xor_bruteforce_cli_escapes_control_characters() {
 fn xor_crack_cli_escapes_newlines_in_plaintext() {
     let plain = b"Burning 'em, if you ain't quick and nimble\nI go crazy when I hear a cymbal";
     let ct = xor::xor_bytes(plain, b"ICE");
-    let hex = hex::encode(&ct);
+    let hex = hc_encoding::hex::encode_bytes(&ct);
     let output = run_xor(&["xor", "crack", &hex, "--key-length", "3", "--max-len", "10"]);
     assert!(output.status.success(), "{:?}", output.stderr);
     let stdout = String::from_utf8(output.stdout).unwrap();

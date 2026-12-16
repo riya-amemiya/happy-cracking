@@ -29,7 +29,6 @@ hc-solve.workspace = true
 hc-symmetric.workspace = true
 
 [dev-dependencies]
-hex = "0.4.3"
 zip = { version = "9.9.0", default-features = false, features = [
     "aes-crypto",
     "deflate",

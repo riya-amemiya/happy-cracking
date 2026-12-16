@@ -65,9 +65,11 @@ flowchart TD
     hrg --> internal
     hfd --> internal
     cipher --> math
+    math --> encoding
     hash --> encoding
     symmetric --> encoding
     analysis --> encoding
+    crack --> encoding
     solve --> analysis
     solve --> cipher
     solve --> encoding

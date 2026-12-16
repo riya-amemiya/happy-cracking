@@ -125,8 +125,8 @@ fn bounded_xor_hex(hex_str: &str, max_bytes: usize) -> Result<&str> {
 }
 
 fn invalid_xor_hex<T>(hex_str: &str) -> Result<T> {
-    match hex::decode(hex_str) {
-        Err(err) => Err(anyhow::Error::new(err).context("Failed to decode input hex")),
+    match hc_hex::decode_hex(hex_str) {
+        Err(err) => Err(err.context("Failed to decode input hex")),
         Ok(_) => Err(anyhow::anyhow!("Failed to decode input hex")),
     }
 }
@@ -383,7 +383,7 @@ fn run_crack(input: &str, max_len: usize, top: usize, key_length: Option<usize>)
             cand.score,
             cand.key.len()
         );
-        println!("Key (hex):   {}", hex::encode(&cand.key));
+        println!("Key (hex):   {}", hc_hex::encode_bytes(&cand.key));
         if let Ok(s) = std::str::from_utf8(&cand.key)
             && s.chars().all(|c| c.is_ascii_graphic())
         {
@@ -392,7 +392,7 @@ fn run_crack(input: &str, max_len: usize, top: usize, key_length: Option<usize>)
         if let Ok(s) = std::str::from_utf8(&cand.plaintext) {
             println!("Plaintext:   {}", display_xor_text(s));
         } else {
-            println!("Plaintext (hex): {}", hex::encode(&cand.plaintext));
+            println!("Plaintext (hex): {}", hc_hex::encode_bytes(&cand.plaintext));
         }
         println!();
     }
@@ -421,7 +421,7 @@ fn run_crib(input: &str, crib: &str, limit: usize) -> Result<()> {
         println!(
             "offset={:<4} key_frag(hex)={}  key_frag(ascii)={:?}  window={:?}",
             hit.offset,
-            hex::encode(&hit.key_fragment),
+            hc_hex::encode_bytes(&hit.key_fragment),
             String::from_utf8_lossy(&hit.key_fragment),
             hit.plaintext_window
         );

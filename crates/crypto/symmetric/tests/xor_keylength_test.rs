@@ -33,7 +33,7 @@ fn check_key_length_accepts_limit() {
 
 #[test]
 fn keylength_run_rejects_excessive_max_len() {
-    let input = hex::encode(b"HELLO WORLD HELLO WORLD HELLO WORLD HELLO WORLD");
+    let input = hc_encoding::hex::encode_bytes(b"HELLO WORLD HELLO WORLD HELLO WORLD HELLO WORLD");
     let err = xor::run(xor::XorAction::Keylength {
         input,
         max_len: xor::MAX_KEY_LENGTH + 1,

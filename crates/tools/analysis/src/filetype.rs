@@ -41,7 +41,7 @@ pub fn decode_identify_hex(hex_str: &str) -> Result<Vec<u8>> {
     } else {
         hex_str
     };
-    hex::decode(prefix).context("Failed to decode input as hex")
+    hc_encoding::hex::decode_hex(prefix).context("Failed to decode input as hex")
 }
 
 pub fn run(action: FiletypeAction) -> Result<()> {

@@ -10,7 +10,6 @@ repository.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 hc-encoding.workspace = true
-hex = "0.4.3"
 
 [lints]
 workspace = true

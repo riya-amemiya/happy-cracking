@@ -13,7 +13,7 @@ commands of `ClassicCipherCommands`, whose design
 The block functions of AES-128, DES, and Triple-DES come from the `aes` and
 `des` crates. The ECB and CBC modes, RC4, the one-time pad, XOR and its
 attacks, bit rotation, and padding are written in the crate. It depends on
-`hc-encoding` for hex and on the `hex` crate, and has no `unsafe` code.
+`hc-encoding` for hex, and has no `unsafe` code.
 
 ## Hex arguments
 
@@ -94,7 +94,7 @@ removes padding. `test_ecb_known_vector` pins the NIST vector
 ## DES and Triple-DES
 
 `des_cipher` runs `Des` and `TdesEde3` of the `des` crate in ECB, 8 bytes at a
-time, and decodes and encodes hex with the `hex` crate.
+time, and decodes and encodes hex with `hc_encoding::hex`.
 `decode_des_hex_with_limit` decodes the key with a limit of 8 or 24 bytes, so
 a longer key text is refused as Denial of Service, and a shorter key with
 `DES key must be exactly 8 bytes (16 hex chars), got N bytes` or

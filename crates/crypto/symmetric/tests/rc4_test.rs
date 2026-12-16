@@ -17,7 +17,10 @@ fn test_rc4_known_vector() {
     let plaintext = b"Plaintext";
     let key = b"Key";
     let encrypted = rc4::rc4(plaintext, key).unwrap();
-    assert_eq!(hex::encode(&encrypted), "bbf316e8d940af0ad3");
+    assert_eq!(
+        hc_encoding::hex::encode_bytes(&encrypted),
+        "bbf316e8d940af0ad3"
+    );
 }
 
 #[test]
@@ -136,7 +139,7 @@ fn cipher_ascii_with_limit_accepts_empty_input() {
 #[test]
 fn cipher_ascii_with_limit_known_vector() {
     let data = rc4::cipher_ascii_with_limit("Plaintext", "Key", 16).unwrap();
-    assert_eq!(hex::encode(&data), "bbf316e8d940af0ad3");
+    assert_eq!(hc_encoding::hex::encode_bytes(&data), "bbf316e8d940af0ad3");
 }
 
 fn rc4_hex_matches_decode_rc4_encode(input_hex: &str, key: &[u8]) {
@@ -144,14 +147,17 @@ fn rc4_hex_matches_decode_rc4_encode(input_hex: &str, key: &[u8]) {
     let decoded = rc4::decode_rc4_hex_with_limit(input_hex, rc4::MAX_RC4_BYTES).unwrap();
     let expected = rc4::rc4(&decoded, key).unwrap();
     assert_eq!(plain, expected);
-    assert_eq!(hex_out, hex::encode(&expected));
+    assert_eq!(hex_out, hc_encoding::hex::encode_bytes(&expected));
 }
 
 #[test]
 fn rc4_hex_plaintext_key() {
     let (hex_out, plain) = rc4::rc4_hex("506c61696e74657874", b"Key").unwrap();
     assert_eq!(hex_out, "bbf316e8d940af0ad3");
-    assert_eq!(plain, hex::decode("bbf316e8d940af0ad3").unwrap());
+    assert_eq!(
+        plain,
+        hc_encoding::hex::decode_hex("bbf316e8d940af0ad3").unwrap()
+    );
 }
 
 #[test]
@@ -203,7 +209,7 @@ fn rc4_hex_rejects_oversized() {
 #[test]
 fn rc4_hex_4k_matches_library_path() {
     let data: Vec<u8> = (0u8..=255).cycle().take(4096).collect();
-    rc4_hex_matches_decode_rc4_encode(&hex::encode(&data), b"Key");
+    rc4_hex_matches_decode_rc4_encode(&hc_encoding::hex::encode_bytes(&data), b"Key");
 }
 
 #[test]
@@ -222,7 +228,7 @@ fn display_rc4_text_escapes_control_characters() {
 #[test]
 fn rc4_hex_keeps_raw_control_characters() {
     let ct = rc4::rc4(CTRL_PLAIN.as_bytes(), b"Key").unwrap();
-    let (_, plain) = rc4::rc4_hex(&hex::encode(&ct), b"Key").unwrap();
+    let (_, plain) = rc4::rc4_hex(&hc_encoding::hex::encode_bytes(&ct), b"Key").unwrap();
     assert_eq!(plain, CTRL_PLAIN.as_bytes());
     assert!(std::str::from_utf8(&plain).unwrap().contains('\r'));
     assert!(std::str::from_utf8(&plain).unwrap().contains('\u{1b}'));

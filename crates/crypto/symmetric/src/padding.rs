@@ -46,8 +46,8 @@ fn bounded_padding_hex(hex_str: &str, max_bytes: usize) -> Result<&str> {
 }
 
 fn invalid_padding_hex<T>(hex_str: &str) -> Result<T> {
-    match hex::decode(hex_str) {
-        Err(err) => Err(anyhow::Error::new(err).context("Failed to decode input hex")),
+    match hc_encoding::hex::decode_hex(hex_str) {
+        Err(err) => Err(err.context("Failed to decode input hex")),
         Ok(_) => Err(anyhow::anyhow!("Failed to decode input hex")),
     }
 }

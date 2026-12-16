@@ -5,8 +5,8 @@ text or a file and report on it: `cipherid`, `entropy`, `filetype`,
 `frequency`, `hexdump`, `strings`, and `strtools`. Each module has an action
 enum and a `run()`, and `UtilitiesCommands` in `main.rs` calls them as the
 commands `cipherid`, `entropy`, `filetype`, `frequency`, `hexdump`, `strings`,
-and `str`. The crate depends on `hc-encoding` for the hex decoder of
-`strings` and on the `hex` crate. `cipherid` reads the statistics of
+and `str`. The crate depends on `hc-encoding` for the hex decoders of
+`strings` and `filetype`. `cipherid` reads the statistics of
 `frequency`, and `hc-solve` calls `cipherid::analyze`,
 `frequency::chi_squared`, and `strtools::reverse`, as
 [Solving](solving.md) describes. The options and messages of the commands are
@@ -235,8 +235,8 @@ more than `MAX_STRINGS_BYTES`, 16 MiB, and refused when it reaches that byte.
 A hex argument is trimmed, refused when it has more than twice
 `MAX_STRINGS_BYTES` characters, and decoded with
 `hc_encoding::hex::decode_hex_with_limit`. When that decoder fails,
-`invalid_strings_hex` decodes the text again with the `hex` crate to attach
-the reason of that crate to `Failed to decode input as hex`.
+`invalid_strings_hex` decodes the text again with `hc_encoding::hex::decode_hex`
+to attach its reason to `Failed to decode input as hex`.
 
 ```mermaid
 flowchart LR

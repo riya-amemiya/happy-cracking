@@ -129,7 +129,7 @@ pub fn run(action: RsaAction) -> Result<()> {
             if !ascii.is_empty() {
                 println!("ASCII: {ascii}");
             }
-            println!("Hex: {}", hex::encode(m.to_bytes_be()));
+            println!("Hex: {}", hc_encoding::hex::encode_bytes(&m.to_bytes_be()));
         }
         RsaAction::Encrypt { m, e, n } => {
             let m = parse_rsa_int(&m, "m")?;
@@ -165,7 +165,7 @@ pub fn run(action: RsaAction) -> Result<()> {
             if !ascii.is_empty() {
                 println!("ASCII: {ascii}");
             }
-            println!("Hex: {}", hex::encode(m.to_bytes_be()));
+            println!("Hex: {}", hc_encoding::hex::encode_bytes(&m.to_bytes_be()));
         }
         RsaAction::Hastad {
             e,
@@ -182,7 +182,7 @@ pub fn run(action: RsaAction) -> Result<()> {
             if !ascii.is_empty() {
                 println!("ASCII: {ascii}");
             }
-            println!("Hex: {}", hex::encode(m.to_bytes_be()));
+            println!("Hex: {}", hc_encoding::hex::encode_bytes(&m.to_bytes_be()));
         }
         RsaAction::CommonModulus { n, e1, e2, c1, c2 } => {
             let n = parse_rsa_int(&n, "n")?;
@@ -196,7 +196,7 @@ pub fn run(action: RsaAction) -> Result<()> {
             if !ascii.is_empty() {
                 println!("ASCII: {ascii}");
             }
-            println!("Hex: {}", hex::encode(m.to_bytes_be()));
+            println!("Hex: {}", hc_encoding::hex::encode_bytes(&m.to_bytes_be()));
         }
         RsaAction::PollardP1 { n, b } => {
             let n = parse_rsa_int(&n, "n")?;
@@ -256,7 +256,10 @@ fn print_auto_result(r: &RsaAutoResult) {
         if !ascii.is_empty() {
             println!("m (ascii) = {ascii}");
         }
-        println!("m (hex) = {}", hex::encode(m.to_bytes_be()));
+        println!(
+            "m (hex) = {}",
+            hc_encoding::hex::encode_bytes(&m.to_bytes_be())
+        );
     }
 }
 

@@ -56,7 +56,26 @@ pub fn decode_hex_with_limit(hex_str: &str, max_bytes: usize) -> Result<Vec<u8>>
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
-    decode_bytes(hex_str.as_bytes()).context("Failed to decode hex")
+    decode_hex(hex_str).context("Failed to decode hex")
+}
+
+pub fn decode_hex(hex_str: &str) -> Result<Vec<u8>> {
+    let src = hex_str.as_bytes();
+    if !src.len().is_multiple_of(2) {
+        anyhow::bail!("Odd number of digits");
+    }
+    decode_bytes(src).ok_or_else(|| invalid_digit(src))
+}
+
+fn invalid_digit(src: &[u8]) -> anyhow::Error {
+    let index = src
+        .iter()
+        .position(|&byte| DECODE_LUT[usize::from(byte)] == 0xFF)
+        .unwrap_or_default();
+    anyhow::anyhow!(
+        "Invalid character {:?} at position {index}",
+        char::from(src[index])
+    )
 }
 
 fn decode_bytes(src: &[u8]) -> Option<Vec<u8>> {
