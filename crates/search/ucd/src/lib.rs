@@ -1,4 +1,16 @@
-use super::ucd_tables as t;
+//! Unicode 17.0.0 data for the regex engines of happy-cracking: general
+//! categories, scripts and script extensions, binary properties, grapheme
+//! breaks, and case folding, with the property names that PCRE2 takes. The
+//! [`charset`] module holds sets of code point ranges built from them.
+
+pub mod charset;
+mod tables;
+
+use tables as t;
+pub use tables::{
+    SCRIPT_BOPOMOFO, SCRIPT_COMMON, SCRIPT_COUNT, SCRIPT_HAN, SCRIPT_HANGUL, SCRIPT_HIRAGANA,
+    SCRIPT_INHERITED, SCRIPT_KATAKANA, SCRIPT_UNKNOWN,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum PropKind {
