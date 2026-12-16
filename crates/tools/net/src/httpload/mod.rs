@@ -1,8 +1,10 @@
 mod engine;
+pub mod head;
+pub mod histogram;
 
 use anyhow::{Context, Result, bail};
 use clap::{Subcommand, ValueEnum};
-use hdrhistogram::Histogram;
+use histogram::Histogram;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -574,8 +576,8 @@ fn read_body(data: Option<&str>, data_file: Option<&str>) -> Result<Vec<u8>> {
     }
 }
 
-pub(crate) fn new_histogram() -> Histogram<u64> {
-    Histogram::<u64>::new_with_bounds(1, HIST_MAX_NS, 3).expect("histogram bounds")
+pub(crate) fn new_histogram() -> Histogram {
+    Histogram::new(HIST_MAX_NS)
 }
 
 fn duration_secs(d: Duration) -> f64 {

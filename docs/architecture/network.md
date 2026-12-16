@@ -4,9 +4,9 @@
 in `main.rs` calls. `portscan` reads the output of nmap, runs nmap, and lists
 the common ports. `httpload`, in `src/httpload/mod.rs` and
 `src/httpload/engine.rs`, sends HTTP requests over many connections at once
-and reports throughput and latency. The crate depends on `httparse` for
-response heads, `hdrhistogram` without default features for latencies,
-`rustls` and `webpki-roots` for TLS, with the crypto of `hc-tls-provider`,
+and reports throughput and latency. It parses response heads with its own
+`head` module and keeps latencies in its own `histogram` module. The crate
+depends on `rustls` and `webpki-roots` for TLS, with the crypto of `hc-tls-provider`,
 `rustix` with its `net` feature on Linux and Android for `TCP_QUICKACK`,
 `url` for URLs, `hc-encoding` for the Base64 of basic authentication, and `serde` and `serde_json` for the JSON summary. The
 options and messages of both commands are in the user guide
@@ -217,8 +217,9 @@ together send at most `--qps` requests a second without a lock.
 `read_response` reads into an 8 KiB array and appends to a buffer that it
 parses after each read. More than `MAX_RESPONSE_BYTES`, 16 MiB, in the
 buffer, or a head of more than `MAX_HEADER_BYTES`, 64 KiB, without its blank
-line, is a `parse` error. `try_parse` hands the buffer to
-`httparse::Response` with room for 96 headers and reads four of them.
+line, is a `parse` error. `try_parse` hands the buffer to `head::parse` with
+a limit of 96 headers and reads four of them in the callback that
+`head::parse` calls for each header.
 
 | Header | Effect |
 | --- | --- |
@@ -235,6 +236,22 @@ chunked response count from the end of the head to the end of the trailer,
 chunk sizes included. A response with neither `Content-Length` nor chunked
 encoding has no body. Bytes after the end of a response stay in the buffer
 for the next one.
+
+`head::parse` returns `Ok(None)` while the head is incomplete, `Err(Malformed)`
+for a head it refuses, and otherwise a `Head` with the version, 0 for
+HTTP/1.0 and 1 for HTTP/1.1, the status, and the length of the head with its
+blank line. It skips empty lines before the status line, takes `\r\n` or a
+bare `\n` as a line end, and accepts a status line without a reason. The
+reason and the header values may hold a tab, any byte from a space to `~`,
+and any byte above `0x7f`, and a header name only the token characters of RFC
+9110, so a space before the colon, a folded line, a lone `\r`, and a control
+byte are refused. Spaces and tabs around a value are dropped. A head with
+more headers than the limit is refused once the header past the limit is
+complete. `value_end` checks 8 bytes of a value at once in a `u64`: a byte
+below a space or equal to `0x7f` sets its top bit in
+`(word - 0x20 * ONES) & !word` or in the same test on `word ^ 0x7f * ONES`,
+and the lowest set bit marks the first such byte, which ends the value unless
+it is a tab.
 
 `--redirects` follows a status of 301, 302, 303, 307, or 308 with a
 `Location` of at most `MAX_URL_LEN`, joined to the current URL. It follows
@@ -268,13 +285,23 @@ the provider.
 
 Each worker fills a `Partial`, so no lock is taken per request. It counts
 successes, errors, and body bytes, keeps the sum, the minimum, and the
-maximum of the latencies in nanoseconds, records each latency in an
-`hdrhistogram` `Histogram<u64>` from 1 ns to `HIST_MAX_NS`, 60 seconds, with
-3 significant digits, clamping a latency into that range, and counts status
-codes below 600 and errors by kind. `merge` adds the parts together. The mean
-comes from the exact sum, and the standard deviation and the percentiles 50,
-75, 90, 95, and 99 come from the merged histogram. A run without a success
-reports 0 for all of them.
+maximum of the latencies in nanoseconds, records each latency in a
+`histogram::Histogram` up to `HIST_MAX_NS`, 60 seconds, clamping a latency
+into the range from 1 ns, and counts status codes below 600 and errors by
+kind. `merge` adds the parts together. The mean comes from the exact sum,
+and the standard deviation and the percentiles 50, 75, 90, 95, and 99 come
+from the merged histogram. A run without a success reports 0 for all of them.
+
+`Histogram` keeps 3 significant digits with the bins of an HDR histogram.
+Bucket 0 holds the values below 2,048 one by one, and bucket `b` above it
+holds 1,024 bins of width `2^b` from `2^(b + 10)`, so a value lands in bucket
+`53 - (value | 2047).leading_zeros()` at index `(value >> b) + (b << 10)`.
+`new` allocates the bins up to the bucket of the maximum, and `record` clamps
+a value to the maximum. `value_at_quantile` takes the rank
+`ceil(quantile * total)`, at least 1, sums the counts 8 bins at a time until
+the rank falls in a block, and returns the highest value of the bin that
+reaches it, or the lowest for the quantile 0. `stdev` takes the middle of
+each bin, its lowest value plus half its width, as the value of its counts.
 
 | Error kind | Cause |
 | --- | --- |

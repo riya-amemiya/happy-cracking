@@ -1,6 +1,6 @@
-use super::{LoadReport, MAX_URL_LEN, Prepared, build_request, new_histogram};
+use super::histogram::Histogram;
+use super::{LoadReport, MAX_URL_LEN, Prepared, build_request, head, new_histogram};
 use anyhow::{Context, Result};
-use hdrhistogram::Histogram;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{
@@ -351,46 +351,43 @@ fn try_parse(buf: &[u8], method_head: bool) -> std::result::Result<Option<Parsed
     if buf.len() > MAX_HEADER_BYTES && !buf.windows(4).any(|w| w == b"\r\n\r\n") {
         return Err(ErrKind::Parse);
     }
-    let mut headers = [httparse::EMPTY_HEADER; 96];
-    let mut resp = httparse::Response::new(&mut headers);
-    let parsed = match resp.parse(buf) {
-        Ok(httparse::Status::Complete(n)) => n,
-        Ok(httparse::Status::Partial) => return Ok(None),
-        Err(_) => return Err(ErrKind::Parse),
-    };
-    let status = resp.code.unwrap_or(0);
-    let version = resp.version.unwrap_or(1);
     let mut content_length = None;
+    let mut bad_length = false;
     let mut chunked = false;
-    let mut close = version == 0;
+    let mut close = false;
     let mut location = String::new();
-    for header in resp.headers {
-        if header.name.eq_ignore_ascii_case("content-length") {
-            let text = std::str::from_utf8(header.value).map_err(|_| ErrKind::Parse)?;
-            let len = text.trim().parse::<u64>().map_err(|_| ErrKind::Parse)?;
-            if content_length.is_some() {
-                return Err(ErrKind::Parse);
+    let head = head::parse(buf, 96, |name, value| {
+        if name.eq_ignore_ascii_case(b"content-length") {
+            let len = std::str::from_utf8(value)
+                .ok()
+                .and_then(|text| text.trim().parse::<u64>().ok());
+            match len {
+                Some(len) if content_length.is_none() => content_length = Some(len),
+                _ => bad_length = true,
             }
-            content_length = Some(len);
-        } else if header.name.eq_ignore_ascii_case("transfer-encoding")
-            && header
-                .value
-                .windows(7)
-                .any(|w| w.eq_ignore_ascii_case(b"chunked"))
+        } else if name.eq_ignore_ascii_case(b"transfer-encoding")
+            && value.windows(7).any(|w| w.eq_ignore_ascii_case(b"chunked"))
         {
             chunked = true;
-        } else if header.name.eq_ignore_ascii_case("connection") {
-            if header
-                .value
-                .windows(5)
-                .any(|w| w.eq_ignore_ascii_case(b"close"))
-            {
+        } else if name.eq_ignore_ascii_case(b"connection") {
+            if value.windows(5).any(|w| w.eq_ignore_ascii_case(b"close")) {
                 close = true;
             }
-        } else if header.name.eq_ignore_ascii_case("location") {
-            location = String::from_utf8_lossy(header.value).trim().to_string();
+        } else if name.eq_ignore_ascii_case(b"location") {
+            location = String::from_utf8_lossy(value).trim().to_string();
         }
+    });
+    let head = match head {
+        Ok(Some(head)) => head,
+        Ok(None) => return Ok(None),
+        Err(head::Malformed) => return Err(ErrKind::Parse),
+    };
+    if bad_length {
+        return Err(ErrKind::Parse);
     }
+    let status = head.status;
+    let parsed = head.len;
+    close |= head.version == 0;
     let no_body = method_head || matches!(status, 100..=199 | 204 | 304);
     if no_body {
         return Ok(Some(Parsed {
@@ -719,7 +716,7 @@ struct Partial {
     sum_ns: u128,
     min_ns: u64,
     max_ns: u64,
-    hist: Histogram<u64>,
+    hist: Histogram,
     status: [u64; 600],
     kinds: [u64; 7],
 }
@@ -754,7 +751,7 @@ impl Partial {
         self.sum_ns += u128::from(ns);
         self.min_ns = self.min_ns.min(ns);
         self.max_ns = self.max_ns.max(ns);
-        let _ = self.hist.record(ns);
+        self.hist.record(ns);
         if (status as usize) < self.status.len() {
             self.status[status as usize] += 1;
         }
@@ -804,7 +801,7 @@ fn merge(prep: &Prepared, parts: Vec<Partial>, elapsed: Duration) -> LoadReport 
         if part.success > 0 {
             min_ns = min_ns.min(part.min_ns);
             max_ns = max_ns.max(part.max_ns);
-            let _ = hist.add(&part.hist);
+            hist.add(&part.hist);
         }
         for (i, count) in part.status.iter().enumerate() {
             status[i] += count;
