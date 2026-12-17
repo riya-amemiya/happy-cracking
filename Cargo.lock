@@ -381,7 +381,7 @@ dependencies = [
 
 [[package]]
 name = "happy-cracking"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -405,7 +405,7 @@ checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 
 [[package]]
 name = "hc-analysis"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -414,15 +414,15 @@ dependencies = [
 
 [[package]]
 name = "hc-args"
-version = "1.7.0"
+version = "1.8.0"
 
 [[package]]
 name = "hc-charset"
-version = "1.7.0"
+version = "1.8.0"
 
 [[package]]
 name = "hc-cipher"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -432,7 +432,7 @@ dependencies = [
 
 [[package]]
 name = "hc-crack"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -445,7 +445,7 @@ dependencies = [
 
 [[package]]
 name = "hc-digest"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "hc-encoding",
  "sha1",
@@ -454,7 +454,7 @@ dependencies = [
 
 [[package]]
 name = "hc-encoding"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -463,7 +463,7 @@ dependencies = [
 
 [[package]]
 name = "hc-find"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "hc-args",
  "hc-fs",
@@ -475,7 +475,7 @@ dependencies = [
 
 [[package]]
 name = "hc-fs"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "hc-re",
  "memchr",
@@ -484,7 +484,7 @@ dependencies = [
 
 [[package]]
 name = "hc-gnu"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "hc-re",
  "memchr",
@@ -492,7 +492,7 @@ dependencies = [
 
 [[package]]
 name = "hc-grep"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "hc-re",
  "memchr",
@@ -504,7 +504,7 @@ dependencies = [
 
 [[package]]
 name = "hc-hash"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -516,7 +516,7 @@ dependencies = [
 
 [[package]]
 name = "hc-internal"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "hc-args",
  "hc-charset",
@@ -533,7 +533,7 @@ dependencies = [
 
 [[package]]
 name = "hc-math"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -543,7 +543,7 @@ dependencies = [
 
 [[package]]
 name = "hc-net"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -559,14 +559,14 @@ dependencies = [
 
 [[package]]
 name = "hc-noise"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "hc-encoding",
 ]
 
 [[package]]
 name = "hc-pcre"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "hc-re",
  "hc-ucd",
@@ -575,7 +575,7 @@ dependencies = [
 
 [[package]]
 name = "hc-re"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "hc-ucd",
  "memchr",
@@ -584,7 +584,7 @@ dependencies = [
 
 [[package]]
 name = "hc-solve"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -595,7 +595,7 @@ dependencies = [
 
 [[package]]
 name = "hc-symmetric"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -605,7 +605,7 @@ dependencies = [
 
 [[package]]
 name = "hc-tls-provider"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "aes",
  "hc-noise",
@@ -617,11 +617,11 @@ dependencies = [
 
 [[package]]
 name = "hc-ucd"
-version = "1.7.0"
+version = "1.8.0"
 
 [[package]]
 name = "hc-walker"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "hc-re",
  "memchr",
@@ -636,7 +636,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "hfd"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "hc-internal",
 ]
@@ -652,7 +652,7 @@ dependencies = [
 
 [[package]]
 name = "hrg"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "hc-internal",
  "memchr",
