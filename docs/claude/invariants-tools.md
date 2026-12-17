@@ -48,6 +48,9 @@
 
 - `portscan` validates the target and the `--args` of nmap before it starts
   nmap, and removes the environment variables that change the nmap it runs.
+  `portscan scan` prints nmap's output through `display_nmap_output`, which
+  keeps newline and tab and escapes the other control characters, while
+  `run_nmap` and `parse_nmap_output` keep the raw text.
 - `httpload` refuses a carriage return, a line feed, or a NUL byte in a
   header name or value both where it parses a header line and where it builds
   the request. A redirect stays on the same origin and refuses user
