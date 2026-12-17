@@ -83,7 +83,7 @@ This installs the `happy-cracking` CLI only. The companion tools are separate pa
 
 | Command     | Description                                                                                          |
 | ----------- | ---------------------------------------------------------------------------------------------------- |
-| `hashcrack` | Recover hashes via dictionary, hashcat-style rules, mask, hybrid wordlist-plus-digits, brute-force, or table lookup (MD5/SHA1/SHA256/SHA512/MD4/NTLM, optional salt, rayon-parallel) |
+| `hashcrack` | Recover hashes via dictionary, hashcat-style rules, mask, hybrid wordlist-plus-digits, brute-force, or table lookup (MD5/SHA1/SHA256/SHA512/MD4/NTLM, optional salt, searched on every thread) |
 | `zipcrack`  | Crack password-protected ZIP archives (ZipCrypto and WinZip AES) via dictionary, wordgen brute-force, mask, or random sampling, plus archive info |
 
 ### Attack / Recon (3 tools)

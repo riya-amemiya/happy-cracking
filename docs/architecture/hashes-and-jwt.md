@@ -7,7 +7,7 @@ The same enum also holds `hashcrack` and `zipcrack`, which belong to
 `hc-crack`. The crate depends on `hc-digest` and `hc-encoding` of the
 workspace. It takes its digests from `hc-digest`, base64url from
 `hc_encoding::base64::encode_url_safe` and `decode_url_safe`, JSON
-from `hc-json`, and parallel iteration from `rayon`. The options and the
+from `hc-json`, and the parallel search from `hc-par`. The options and the
 output of each command are in [Hash and crypto](../readme/hash-and-crypto.md).
 
 | Module        | Command       | Work                                              |
@@ -36,7 +36,7 @@ flowchart LR
     jwt --> digests
     jwt --> b64["hc_encoding::base64 encode_url_safe, decode_url_safe"]
     jwt --> json["hc-json"]
-    jwt --> par["rayon find_map_any over chunks"]
+    jwt --> par["hc_par::find_map_any over chunks"]
 ```
 
 ## Input limits
@@ -276,7 +276,7 @@ file without an end stops one byte past `MAX_JWT_WORDLIST_BYTES`.
 `/dev/zero`. `crack_hmac_secret` cuts the bytes into chunks of
 `WORDLIST_CHUNK`, 64 KiB, and `line_start` moves each cut to the start of
 the next line, so every line belongs to exactly one chunk. `find_map_any` of
-rayon runs over the chunks. A chunk splits its bytes at newlines, strips a
+`hc-par` runs over the chunks, as [parallel.md](parallel.md) describes. A chunk splits its bytes at newlines, strips a
 trailing carriage return, skips an empty line, and checks each secret with
 one `HmacCheck` of the digest of the algorithm. `HmacCheck` keeps the inner
 padded key followed by the signing input, and the outer padded key followed

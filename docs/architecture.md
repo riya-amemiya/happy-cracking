@@ -1,6 +1,6 @@
 # Architecture
 
-happy-cracking is a workspace of thirty-one crates, which sit in four groups
+happy-cracking is a workspace of thirty-two crates, which sit in four groups
 under `crates/`. `app` holds the three packages that install binaries:
 `happy-cracking`, the CTF command line and the library that re-exports the
 modules of the `hc-*` crates as `happy_cracking::crypto::<module>`, `hrg`,
@@ -19,7 +19,9 @@ and other crates.
 `search` also holds `hc-error`, the error type that the commands of
 `happy-cracking` return, and `hc-args` with `hc-args-derive`, the command
 line parser of `happy-cracking` and `hfd` and the derive macros that write
-its tables from the action enums.
+its tables from the action enums, and `hc-par`, the parallel loops on scoped
+threads that the line searcher, the GNU search of `hrg`, the crackers,
+`jwt crack`, and `enigma crack` run on.
 The directory of a crate carries its package name without the `hc-` prefix,
 so `hc-cipher` is `crates/crypto/cipher` and `hc-tls-provider` is
 `crates/tools/tls-provider`. The fuzz targets under `fuzz/` form a nested
@@ -67,6 +69,7 @@ flowchart TD
         ucd["hc-ucd"]
         url["hc-url"]
         json["hc-json"]
+        par["hc-par"]
     end
     happy --> analysis
     happy --> cipher
@@ -98,6 +101,9 @@ flowchart TD
     tls --> noise
     crack --> digest
     crack --> noise
+    crack --> par
+    hash --> par
+    cipher --> par
     happy --> err
     analysis --> err
     cipher --> err
@@ -127,6 +133,7 @@ flowchart TD
     internal --> grep
     internal --> json
     internal --> noise
+    internal --> par
     internal --> pcre
     internal --> re
     internal --> ucd
@@ -142,6 +149,7 @@ flowchart TD
     fs --> ucd
     grep --> re
     grep --> json
+    grep --> par
     gnu --> re
     pcre --> re
     pcre --> ucd
@@ -170,6 +178,7 @@ flowchart TD
 | `hc-ucd` | `charset`, `tables` | Unicode 17.0.0 tables of general categories, scripts, binary properties, grapheme breaks, bidi classes, case folding, PCRE2 property names, canonical decomposition and composition, joining types, and the IDNA mapping of UTS #46, with the `CharSet` range type and `nfc`, Normalization Form C of a string |
 | `hc-url` | `encode`, `host`, `idna`, `parse`, `punycode` | URL parser of the WHATWG URL Standard with relative resolution, IPv4 and IPv6 hosts, international domain names in ASCII with Punycode, and percent-encoding, behind `httpload` |
 | `hc-json` | `float`, `value`, `write` | JSON writer with compact and indented output through the `ToJson` trait, and JSON reader into a tree of `Value`, with no dependencies, behind the JSON printer of `hc-grep`, the summary of `hrg`, `jwt`, and `httpload` |
+| `hc-par` | `lib` | Parallel searches and maps over index ranges and slices on helper threads that `std::thread::scope` starts and joins for each loop, with a process-wide limit of helper threads, in safe Rust with no dependencies, behind the line searcher of `hc-grep`, the GNU search of `hrg`, `hashcrack`, `zipcrack`, `jwt crack`, and `enigma crack` |
 | `hc-walker` | `default_types`, `dir`, `fsys`, `gitignore`, `glob`, `overrides`, `types`, `walk` | Sequential and parallel directory walks filtered by `.gitignore`, `.ignore`, the global and explicit ignore files, globs, overrides, and file types |
 | `hc-fs` | `gitconfig`, `ignore`, `nfc`, `unixhome` | The git ignore rules and the git configuration with its includes that the find syntax of `hfind` and the GNU recursion of `hgrep` read, NFC names on macOS, and the home directory of `~user` |
 | `hc-charset` | `cjk`, `data`, `machine`, `single_byte`, `unicode` | The choice of an encoding from a byte order mark or a label, and the streaming decoding of 40 encodings to UTF-8 |
@@ -179,7 +188,7 @@ flowchart TD
 | `hc-args-derive` | `case`, `item`, `table` | The `Subcommand` and `ValueEnum` derive macros, which read an enum with its `command` and `arg` attributes from the token stream and write the static table of `hc-args` and the code that fills the enum from the `Matches`, with no dependencies |
 | `hc-error` | `lib` | The error type that `main` and every `run()` of `happy-cracking` return, one pointer wide, which holds a message or a converted error under context messages, with the `Context` trait and the `err!` and `bail!` macros, in safe Rust with no dependencies |
 | `hc-find` | `args`, `expr`, `walk`, `fd` | The command lines of `hfd` and `hfind`, read as a find expression evaluated on its own preorder walk, or as an fd command line run on `hc-walker`, with `run`, which takes the arguments, the program name, and the reading of bare positional arguments, and `main`, which takes them from the process |
-| `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{args, encoding, find, gitconfig, gnu, grep, ignore, json, nfc, pcre, re, ucd, unixhome, url, walker}`, and of `hc-noise` as `hc_internal::noise` |
+| `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{args, encoding, find, gitconfig, gnu, grep, ignore, json, nfc, par, pcre, re, ucd, unixhome, url, walker}`, and of `hc-noise` as `hc_internal::noise` |
 | `hrg` | `app`, `escape`, `flags`, `gitfilter`, `gnu_search`, `gnuwalk`, `haystack`, `hiargs`, `hostname`, `matchers`, `messages`, `ordered`, `out`, `patterns`, `process`, `queue`, `worker`, `doc`, `bin` | The `hrg`, `hgrep`, and `hg` binaries, which take the GNU grep or the ripgrep meaning of a flag from the program name, and search with the GNU printer in the order of the walk or with the printers of `hc-grep` in parallel |
 | `hfd` | `bin` | The `hfd` and `hfind` binaries, which call `hc_internal::find::main` |
 
@@ -215,6 +224,7 @@ Each topic has its own file in `docs/architecture/`.
 - [hgrep](architecture/hgrep.md) covers the binaries of `hrg`, their argument parsing, and their search drivers.
 - [Command line parser](architecture/args.md) covers the option table, the parsing, the help, and the shell completions of `hc-args`, and the derive macros of `hc-args-derive`.
 - [Error type](architecture/error.md) covers the `Error` of `hc-error`, its conversions, its context messages, and the forms it is shown in.
+- [Parallel loops](architecture/parallel.md) covers how `hc-par` splits a range over scoped threads, stops a search after a match, keeps the order of a map, and limits the helper threads of the process.
 - [hfind](architecture/hfind.md) covers the binaries of `hfd`, their find and fd command lines, and their walk.
 - [Why hgrep and hfind outrun ripgrep and fd](hgrep-hfind-performance.md) compares the walker, the literal fast path, and the output of `hg` and `hfd` with ripgrep and fd.
 - [Fuzzing](architecture/fuzzing.md) covers the fuzz targets and the ClusterFuzzLite workflows.

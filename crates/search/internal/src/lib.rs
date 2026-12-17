@@ -10,6 +10,7 @@ pub use hc_gnu as gnu;
 pub use hc_grep as grep;
 pub use hc_json as json;
 pub use hc_noise as noise;
+pub use hc_par as par;
 pub use hc_pcre as pcre;
 pub use hc_re as re;
 pub use hc_ucd as ucd;

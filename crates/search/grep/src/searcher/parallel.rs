@@ -13,20 +13,11 @@ use super::lines::{self, LineStep};
 const PANICKED: &str = "search worker panicked";
 
 pub fn thread_count() -> usize {
-    rayon::current_num_threads()
+    hc_par::threads()
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-pub fn run_workers<F: Fn() + Sync>(workers: usize, work: F) {
-    rayon::in_place_scope(|scope| {
-        for _ in 1..workers {
-            scope.spawn(|_| work());
-        }
-        work();
-    });
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -666,7 +657,7 @@ pub fn count_parallel(
     let next = AtomicUsize::new(0);
     let failed = AtomicBool::new(false);
     let total = Mutex::new(Ok(Some(CountOut::zero())));
-    run_workers(thread_count().min(chunks.len()), || {
+    hc_par::run(thread_count().min(chunks.len()), || {
         let fork = matcher.par_fork();
         let finder = fork.as_deref().unwrap_or(matcher);
         let mut acc = CountOut::zero();

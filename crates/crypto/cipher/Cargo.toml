@@ -10,7 +10,7 @@ repository.workspace = true
 hc-args = { workspace = true, features = ["derive"] }
 hc-error.workspace = true
 hc-math.workspace = true
-rayon.workspace = true
+hc-par.workspace = true
 
 [lints]
 workspace = true

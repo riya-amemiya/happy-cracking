@@ -2,7 +2,7 @@
 edition.workspace = true
 name = "hc-internal"
 version.workspace = true
-description = "Shared command line parser, walker, search, printer, regex, encoding, and filesystem helpers for hrg and hfd, the find and fd command lines of hfd, the Noise XX handshake, Unicode normalization data, a URL parser, and a JSON writer and reader"
+description = "Shared command line parser, walker, search, printer, regex, encoding, and filesystem helpers for hrg and hfd, the find and fd command lines of hfd, the Noise XX handshake, Unicode normalization data, a URL parser, a JSON writer and reader, and parallel loops on scoped threads"
 license.workspace = true
 repository.workspace = true
 
@@ -15,6 +15,7 @@ hc-gnu.workspace = true
 hc-grep.workspace = true
 hc-json.workspace = true
 hc-noise.workspace = true
+hc-par.workspace = true
 hc-pcre.workspace = true
 hc-re.workspace = true
 hc-ucd.workspace = true

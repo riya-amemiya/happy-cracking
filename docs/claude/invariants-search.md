@@ -44,6 +44,17 @@
   0x20 are escaped, and indented output steps by two spaces. `parse` in
   `src/value.rs` refuses the 128th nested array or object, so its
   recursion is bounded.
+- `hc-par` depends on no crate and has no `unsafe`. Its closures borrow the
+  data of the caller only because every helper thread starts and is joined
+  inside `std::thread::scope`, so no helper outlives the loop that started
+  it. `lease` keeps the helpers of all loops of the process at or under
+  `threads`, and the parallel search of `hc-grep` searches on the calling
+  thread alone when its lease grants no helper, since its calling thread
+  only feeds the sink and waits for chunks. A search and a map of `hc-par`
+  work on helpers only while the calling thread waits, or on the calling
+  thread alone with fewer than 2 helpers, and `Scope::spawn` holds two small
+  blocks during the work of a helper, so that the per-index buffers of the
+  helpers do not share cache lines.
 - The range tables of `hc-ucd`, its `PROPERTY_NAMES`, `DECOMPOSITION` by
   code point, and `COMPOSITION` by pair stay sorted, because they are
   searched with a binary search.

@@ -3,7 +3,6 @@ use hc_args::{Subcommand, ValueEnum};
 use hc_digest::{Digest, LANES, Md4, Md5, Sha1, Sha256, Sha512};
 use hc_encoding::hex::encode_bytes;
 use hc_error::{Context, Result};
-use rayon::prelude::*;
 use std::io::{BufRead, Read};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -572,7 +571,7 @@ pub fn find_in_candidates<S: AsRef<str> + Sync>(
     candidates: &[S],
 ) -> Option<String> {
     let target = decode_target_digest(target)?;
-    candidates.par_chunks(WORD_CHUNK).find_map_any(|chunk| {
+    hc_par::find_map_chunks(candidates, WORD_CHUNK, |chunk| {
         let mut batch = Batch::new(algo, &target, salt, pos);
         chunk
             .iter()
@@ -668,13 +667,11 @@ fn search_positions<'a>(
     let total = positions.iter().try_fold(1u64, |total, symbols| {
         total.checked_mul(symbols.len() as u64)
     })?;
-    (0..total.div_ceil(INDEX_CHUNK))
-        .into_par_iter()
-        .find_map_any(|chunk| {
-            let start = chunk * INDEX_CHUNK;
-            let end = total.min(start + INDEX_CHUNK);
-            search_range(positions, start, end, batch())
-        })
+    hc_par::find_map_any(total.div_ceil(INDEX_CHUNK), |chunk| {
+        let start = chunk * INDEX_CHUNK;
+        let end = total.min(start + INDEX_CHUNK);
+        search_range(positions, start, end, batch())
+    })
 }
 
 fn search_range(
@@ -1002,7 +999,7 @@ where
     R: AsRef<str> + Sync,
 {
     let target = decode_target_digest(target)?;
-    words.par_chunks(RULE_WORD_CHUNK).find_map_any(|chunk| {
+    hc_par::find_map_chunks(words, RULE_WORD_CHUNK, |chunk| {
         let mut batch = Batch::new(algo, &target, None, SaltPosition::Suffix);
         let mut candidate = String::new();
         chunk
@@ -1122,7 +1119,7 @@ pub fn hybrid_attack<S: AsRef<str> + Sync>(
         return Ok(None);
     };
 
-    let found = words.par_chunks(HYBRID_WORD_CHUNK).find_map_any(|chunk| {
+    let found = hc_par::find_map_chunks(words, HYBRID_WORD_CHUNK, |chunk| {
         let mut batch = Batch::new(algo, &target, None, SaltPosition::Suffix);
         chunk
             .iter()

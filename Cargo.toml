@@ -20,6 +20,7 @@ members = [
     "crates/search/grep",
     "crates/search/internal",
     "crates/search/json",
+    "crates/search/par",
     "crates/search/pcre",
     "crates/search/re",
     "crates/search/ucd",
@@ -60,6 +61,7 @@ hc-json = { path = "crates/search/json", version = "=1.8.0" }
 hc-math = { path = "crates/crypto/math", version = "=1.8.0" }
 hc-net = { path = "crates/tools/net", version = "=1.8.0" }
 hc-noise = { path = "crates/crypto/noise", version = "=1.8.0" }
+hc-par = { path = "crates/search/par", version = "=1.8.0" }
 hc-pcre = { path = "crates/search/pcre", version = "=1.8.0" }
 hc-re = { path = "crates/search/re", version = "=1.8.0" }
 hc-roots = { path = "crates/tools/roots", version = "=1.8.0" }
@@ -73,7 +75,6 @@ aes = "0.9.4"
 memchr = "2.8.4"
 memmap2 = "0.9.12"
 num-bigint = "0.5.1"
-rayon = "1.12.0"
 regex = "1.13.2"
 rustix = { version = "1.1.6", features = ["fs"] }
 rustls = { version = "0.23.49", default-features = false, features = ["std", "tls12"] }

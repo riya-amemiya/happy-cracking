@@ -12,7 +12,7 @@ hc-digest.workspace = true
 hc-encoding.workspace = true
 hc-error.workspace = true
 hc-noise.workspace = true
-rayon.workspace = true
+hc-par.workspace = true
 zip = { version = "9.9.0", default-features = false, features = [
     "aes-crypto",
     "deflate",
