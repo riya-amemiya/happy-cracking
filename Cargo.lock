@@ -371,12 +371,11 @@ dependencies = [
 name = "hc-grep"
 version = "1.8.0"
 dependencies = [
+ "hc-json",
  "hc-re",
  "memchr",
  "memmap2",
  "rayon",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -387,8 +386,8 @@ dependencies = [
  "hc-digest",
  "hc-encoding",
  "hc-error",
+ "hc-json",
  "rayon",
- "serde_json",
 ]
 
 [[package]]
@@ -401,6 +400,7 @@ dependencies = [
  "hc-fs",
  "hc-gnu",
  "hc-grep",
+ "hc-json",
  "hc-noise",
  "hc-pcre",
  "hc-re",
@@ -408,6 +408,10 @@ dependencies = [
  "hc-url",
  "hc-walker",
 ]
+
+[[package]]
+name = "hc-json"
+version = "1.8.0"
 
 [[package]]
 name = "hc-math"
@@ -426,12 +430,11 @@ dependencies = [
  "hc-args",
  "hc-encoding",
  "hc-error",
+ "hc-json",
  "hc-tls-provider",
  "hc-url",
  "rustix",
  "rustls",
- "serde",
- "serde_json",
  "webpki-roots",
 ]
 
@@ -536,7 +539,6 @@ dependencies = [
  "memmap2",
  "rayon",
  "rustix",
- "serde_json",
 ]
 
 [[package]]
@@ -566,12 +568,6 @@ checksum = "3a580c13f0ffc335ef42dd3f6b1a41b726051c5e1656d9a3aa6fddb3c5dfbbf9"
 dependencies = [
  "hybrid-array",
 ]
-
-[[package]]
-name = "itoa"
-version = "1.0.19"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "js-sys"
@@ -810,49 +806,6 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
-
-[[package]]
-name = "serde"
-version = "1.0.230"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
-dependencies = [
- "serde_core",
- "serde_derive",
-]
-
-[[package]]
-name = "serde_core"
-version = "1.0.230"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
-dependencies = [
- "serde_derive",
-]
-
-[[package]]
-name = "serde_derive"
-version = "1.0.230"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
-name = "serde_json"
-version = "1.0.157"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
-dependencies = [
- "itoa",
- "memchr",
- "serde",
- "serde_core",
- "zmij",
-]
 
 [[package]]
 name = "sha1"
@@ -1136,12 +1089,6 @@ name = "zlib-rs"
 version = "0.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aa76918995d776d9dd34d371030be228d021137449771493d56e29f77e4148ac"
-
-[[package]]
-name = "zmij"
-version = "1.0.23"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
 name = "zopfli"

@@ -119,17 +119,15 @@ impl<'a> AddAssign<&'a Stats> for Stats {
     }
 }
 
-impl serde::Serialize for Stats {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        use serde::ser::SerializeStruct;
-        let mut state = s.serialize_struct("Stats", 7)?;
-        state.serialize_field("elapsed", &self.elapsed)?;
-        state.serialize_field("searches", &self.searches)?;
-        state.serialize_field("searches_with_match", &self.searches_with_match)?;
-        state.serialize_field("bytes_searched", &self.bytes_searched)?;
-        state.serialize_field("bytes_printed", &self.bytes_printed)?;
-        state.serialize_field("matched_lines", &self.matched_lines)?;
-        state.serialize_field("matches", &self.matches)?;
-        state.end()
+impl hc_json::ToJson for Stats {
+    fn to_json(&self, out: &mut hc_json::Out<'_>) {
+        out.object()
+            .field("elapsed", &self.elapsed)
+            .field("searches", &self.searches)
+            .field("searches_with_match", &self.searches_with_match)
+            .field("bytes_searched", &self.bytes_searched)
+            .field("bytes_printed", &self.bytes_printed)
+            .field("matched_lines", &self.matched_lines)
+            .field("matches", &self.matches);
     }
 }
