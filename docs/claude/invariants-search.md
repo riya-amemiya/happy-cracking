@@ -135,6 +135,9 @@
   command line of `hfd` prints what fd 10.4.2 prints.
   `hc-args` depends on no crate without its `derive` feature, and with it
   only on `hc-args-derive`, which depends on no crate.
+- `Reader` of `hc-args` borrows the arguments it is given and holds no
+  table. It never drops a value after `=` in silence: when neither `value`
+  nor `attached` took it, the next item is an `Err` with the whole argument.
 - A command that `hc-args-derive` writes refuses a repeated option, and a
   command that nests subcommands answers a command line without one with
   `Stop::Missing`, for which the caller prints the short help to standard
