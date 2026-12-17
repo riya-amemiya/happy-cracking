@@ -224,7 +224,7 @@ happy-cracking/
 │   │           ├── xor_keylength_test.rs
 │   │           └── xor_test.rs
 │   ├── search/
-│   │   ├── args/             # hc-args: command line parser driven by a static table of options, groups, and subcommands, with clap 4 compatible errors, help, and shell completions, behind the fd command line of hc-find and the commands of happy-cracking, unit tests in src/tests.rs, src/help.rs, and src/derive.rs
+│   │   ├── args/             # hc-args: command line parser driven by a static table of options, groups, and subcommands, with clap 4 compatible errors, help, and shell completions, behind the fd command line of hc-find and the commands of happy-cracking, and a Reader that yields the options and values of a command line one at a time without a table, unit tests in src/tests.rs, src/help.rs, src/derive.rs, and src/reader.rs
 │   │   ├── args-derive/      # hc-args-derive: the Subcommand and ValueEnum derive macros that hc-args re-exports with its derive feature, unit tests in src/case.rs, src/table.rs, and src/lib.rs
 │   │   ├── charset/          # hc-charset: character encoding detection and streaming decoding to UTF-8, unit tests in src/tests.rs
 │   │   ├── error/            # hc-error: error type one pointer wide with context messages and the err and bail macros, returned by the commands of happy-cracking, unit tests in src/tests.rs

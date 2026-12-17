@@ -1,6 +1,6 @@
 # hc-args
 
-A command line parser driven by a static table of options, groups, and subcommands, from the [happy-cracking](https://github.com/riya-amemiya/happy-cracking) project. It refuses a command line with the error texts, usage lines, and tips of clap 4, and writes the help and the shell completions of the same table. It reads the fd command line of [`hfd`](https://crates.io/crates/hfd) and the command line of [`happy-cracking`](https://crates.io/crates/happy-cracking). `hc-internal` re-exports it as `hc_internal::args`. It has no dependencies. Its `derive` feature adds [`hc-args-derive`](https://crates.io/crates/hc-args-derive), which has none either, and exports the `Subcommand` and `ValueEnum` derive macros that write the table of an enum.
+A command line parser driven by a static table of options, groups, and subcommands, from the [happy-cracking](https://github.com/riya-amemiya/happy-cracking) project. It refuses a command line with the error texts, usage lines, and tips of clap 4, and writes the help and the shell completions of the same table. It reads the fd command line of [`hfd`](https://crates.io/crates/hfd) and the command line of [`happy-cracking`](https://crates.io/crates/happy-cracking). Its `Reader` reads a command line one token at a time for a caller that needs no table. `hc-internal` re-exports it as `hc_internal::args`. It has no dependencies. Its `derive` feature adds [`hc-args-derive`](https://crates.io/crates/hc-args-derive), which has none either, and exports the `Subcommand` and `ValueEnum` derive macros that write the table of an enum.
 
 ## Installation
 
@@ -24,6 +24,7 @@ cargo add hc-args --features derive
 | `Group` | Arguments that conflict with the same arguments and appear together in the usage line |
 | `parse` | Parses the arguments after the program name into `Matches`, or returns `Stop` for help (`Help`), a command line without arguments for a command that then shows its help (`Missing`), version (`Version`), or a refused command line (`Error`) |
 | `Matches` | The values of each argument (`has`, `take`, `texts`, `paths`, `parsed`, `occurrences`), the chosen subcommand (`subcommand`), and the unparsed arguments of a subcommand that keeps them (`raw`) |
+| `Reader`, `Token` | An iterator over a slice of arguments that needs no table: `Short` for each letter of a cluster, `Long` for a name, and `Value` for a bare word and for every argument after `--`, with `value` and `attached` for the value of an option, `rest` for the arguments that are left, and `word` for the argument of the last token |
 | `help` | `render`, `print`, and `Paint`, the help text with the layout and colors of clap 4 |
 | `complete` | `generate` and `Shell`, the completion scripts for bash, elvish, fish, PowerShell, and zsh |
 | `Subcommand`, `ValueEnum` | With the `derive` feature: the derive macros for an enum of subcommands and for an enum of choices, and the `Subcommand` trait with `COMMANDS`, the table of the enum, and `from_matches`, which reads the enum from the `Matches` of its parent |
@@ -69,6 +70,41 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+```
+
+## Reading without a table
+
+A command with a few options can match on them itself. `Reader` yields the options and the values in order and borrows the arguments. A value after `=` that nothing took, as in `--verbose=1`, comes back as an `Err` with the whole argument.
+
+```rust
+use std::ffi::OsString;
+use std::process::ExitCode;
+
+use hc_args::{Reader, Token};
+
+fn main() -> ExitCode {
+    let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let mut reader = Reader::new(&arguments);
+    let mut verbose = false;
+    let mut output = None;
+    while let Some(token) = reader.next() {
+        match token {
+            Ok(Token::Short('v') | Token::Long("verbose")) => verbose = true,
+            Ok(Token::Short('o') | Token::Long("output")) => output = reader.value(),
+            Ok(Token::Value(input)) => {
+                println!("{} {verbose} {output:?} {:?}", input.display(), reader.rest());
+            }
+            Ok(Token::Short(_) | Token::Long(_)) | Err(_) => {
+                eprintln!(
+                    "unknown option {}",
+                    reader.word().unwrap_or_default().display()
+                );
+                return ExitCode::from(2);
+            }
+        }
+    }
+    ExitCode::SUCCESS
 }
 ```
 
