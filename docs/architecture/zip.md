@@ -94,7 +94,8 @@ the next block that no thread has taken from an `AtomicUsize` and fills its
 `OnceLock`, so every thread that calls it shares the blocks, and whose `keys`
 waits for all of them. A `Session` compares the verifier and builds the
 `HybridAes` of the AES key. `authentic` checks the first 10 bytes of the
-HMAC-SHA1 of the encrypted data against the authentication code. The data is
+HMAC-SHA1 of the encrypted data against the authentication code with
+`hmac::ct_eq`. The data is
 decrypted with `apply_ctr_le` of `HybridAes`, AES in counter mode whose
 128-bit little-endian counter starts at 1. An AE-2 entry stores no CRC-32, so
 its output is not checked against one.

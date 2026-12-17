@@ -1,6 +1,7 @@
 use hc_args::Subcommand;
 use hc_digest::{Digest, Md5, Sha1, Sha256, Sha512};
 use hc_error::Result;
+use std::hint::black_box;
 
 #[derive(Subcommand)]
 pub enum HmacAction {
@@ -174,16 +175,12 @@ pub fn hmac_sha512(key: &[u8], message: &[u8]) -> String {
 ///
 /// Using `==` on `&[u8]` or comparing two hex-encoded `String`s would short
 /// circuit at the first mismatch and is therefore unsafe in this role.
-#[inline]
-fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+#[must_use]
+pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;
     }
-    let mut diff: u8 = 0;
-    for (x, y) in a.iter().zip(b.iter()) {
-        diff |= x ^ y;
-    }
-    diff == 0
+    black_box(a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y))) == 0
 }
 
 pub const MAX_HMAC_BYTES: usize = 16 * 1024 * 1024;
