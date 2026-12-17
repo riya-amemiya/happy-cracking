@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use hc_internal::grep::printer::Stats;
+use hc_internal::json::{self, Value};
 use hc_internal::walker::WalkState;
 
 use super::doc;
@@ -276,19 +277,29 @@ pub(crate) fn print_stats<W: Write>(
 ) -> io::Result<()> {
     let elapsed = started.elapsed();
     if mode == SearchMode::Json {
-        let summary = serde_json::json!({
-            "type": "summary",
-            "data": {
-                "stats": stats,
-                "elapsed_total": {
-                    "secs": elapsed.as_secs(),
-                    "nanos": elapsed.subsec_nanos(),
-                    "human": format!("{:0.6}s", elapsed.as_secs_f64()),
-                },
-            }
-        });
-        serde_json::to_writer(&mut wtr, &summary)?;
-        wtr.write_all(b"\n")
+        let summary = Value::from([
+            ("type", Value::from("summary")),
+            (
+                "data",
+                Value::from([
+                    ("stats", json::to_value(stats)),
+                    (
+                        "elapsed_total",
+                        Value::from([
+                            ("secs", Value::from(elapsed.as_secs())),
+                            ("nanos", Value::from(u64::from(elapsed.subsec_nanos()))),
+                            (
+                                "human",
+                                Value::from(format!("{:0.6}s", elapsed.as_secs_f64())),
+                            ),
+                        ]),
+                    ),
+                ]),
+            ),
+        ]);
+        let mut line = json::to_string(&summary);
+        line.push('\n');
+        wtr.write_all(line.as_bytes())
     } else {
         write!(
             wtr,

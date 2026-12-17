@@ -132,6 +132,33 @@ fn forge_alg_confusion_hs256() {
 }
 
 #[test]
+fn forge_alg_confusion_writes_the_header_with_the_new_algorithm() {
+    let forged = forge_alg_confusion(TEST_TOKEN, b"public-key-material", "hs384").unwrap();
+    assert_eq!(
+        decode(&forged).unwrap().header,
+        r#"{"alg":"HS384","typ":"JWT"}"#
+    );
+}
+
+#[test]
+fn forge_alg_confusion_gives_a_null_header_the_algorithm() {
+    let forged = forge_alg_confusion("bnVsbA.e30.", b"public-key-material", "HS256").unwrap();
+    assert_eq!(decode(&forged).unwrap().header, r#"{"alg":"HS256"}"#);
+}
+
+#[test]
+fn forge_alg_confusion_refuses_a_header_that_is_not_an_object() {
+    let err = forge_alg_confusion("WzFd.e30.", b"public-key-material", "HS256").unwrap_err();
+    assert!(err.to_string().contains("JWT header is not a JSON object"));
+}
+
+#[test]
+fn forge_alg_confusion_refuses_a_header_that_is_not_json() {
+    let err = forge_alg_confusion("e2FsZw.e30.", b"public-key-material", "HS256").unwrap_err();
+    assert!(err.to_string().contains("Invalid header JSON"));
+}
+
+#[test]
 fn read_jwt_bytes_with_limit_rejects_oversized_file() {
     let path = scratch_file("oversize");
     fs::write(&path, vec![b'a'; 32]).unwrap();
