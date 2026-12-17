@@ -55,6 +55,13 @@
   thread alone with fewer than 2 helpers, and `Scope::spawn` holds two small
   blocks during the work of a helper, so that the per-index buffers of the
   helpers do not share cache lines.
+- `hc-inflate` depends on no crate and has no `unsafe`. `inflate`, `zlib`,
+  and `inflate_prefix` in `crates/search/inflate/src/lib.rs` return nothing
+  once the output passes the limit they are given, so a stream that expands
+  without end stops there. `inflate_prefix` answers `Truncated` only when
+  the input ran out before the final block ended, and `Invalid` for a
+  stream that breaks the format before that, so `hc-zip` decrypts more of
+  an entry only for a stream that may still be valid.
 - The range tables of `hc-ucd`, its `PROPERTY_NAMES`, `DECOMPOSITION` by
   code point, and `COMPOSITION` by pair stay sorted, because they are
   searched with a binary search.

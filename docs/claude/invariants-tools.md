@@ -37,6 +37,14 @@
 - `zipcrack` accepts a password only for an archive with an encrypted entry
   whose entries all decrypt within `MAX_VERIFY_UNCOMPRESSED`, 16 MiB, in all,
   and refuses an archive of more than `MAX_ZIP_ENTRIES`, 10,000, entries.
+- `hc-zip` has no `unsafe`. `Entry::decrypt` in `crates/tools/zip/src/lib.rs`
+  returns the content only when its CRC-32 matches, except for an AE-2 entry
+  of WinZip AES, which stores no CRC-32. A ZipCrypto entry with Deflate is
+  decrypted in steps of `PROBES`, 256 bytes, 4 KiB, and 64 KiB, and a start
+  that `hc_inflate::inflate_prefix` finds invalid ends the decryption, so a
+  wrong password that passes the check byte costs no full decryption.
+  `zip_test.rs` compares its results with archives that the `zip` crate
+  writes.
 - `auto --recursive` refuses a depth above `MAX_DECODE_DEPTH`, 12, and stops
   at `MAX_TREE_NODES`, 256, nodes. `chain` refuses more than 50 operations
   before it runs any and checks the 50 MiB of `MAX_OUTPUT_SIZE` before and

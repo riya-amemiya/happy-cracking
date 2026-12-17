@@ -9,8 +9,8 @@ is a command of `UtilitiesCommands`. `wordgen` is also the candidate source of
 random sampling from it, and `hashcrack brute` reads its character set
 through `wordgen::normalize_charset`. Every search runs on `hc-par`. The crate
 depends on `hc-digest` for the digests, of which `hashcrack` computes MD4
-and MD5 eight candidates at a time with `Digest::digest_lanes`, `zip` with the
-features `aes-crypto` and `deflate` for the archives, `hc-noise` for the random indices,
+and MD5 eight candidates at a time with `Digest::digest_lanes`, `hc-zip` for
+the archives, `hc-noise` for the random indices,
 `hc-par` for the parallel searches, and `hc-encoding` for hex. The options and messages of the commands are in the user
 guides [Cracking](../readme/cracking.md) and
 [Utilities](../readme/utilities.md).
@@ -26,7 +26,7 @@ flowchart LR
     wordgen --> plan
     hashcrack --> par["hc_par::find_map_any"]
     zipcrack --> par
-    zipcrack --> zip["zip::ZipArchive"]
+    zipcrack --> zip["hc_zip::Archive"]
 ```
 
 ## Limits
@@ -316,40 +316,38 @@ produce the lines of the writers in the same order.
 ## zipcrack
 
 `zipcrack` reads the archive into memory with `read_zipcrack_bytes_with_limit`
-up to `MAX_ZIP_BYTES`, 64 MiB, and every attack checks a candidate with
-`verify_password`. The crate decrypts nothing itself.
-`verify_password_with_limit` opens the bytes as a `zip::ZipArchive` for each
-candidate and asks `ZipArchive::by_index_decrypt` for each encrypted entry,
-so `zipcrack` attacks the encryption methods that the `zip` crate decrypts
-with its `aes-crypto` and `deflate` features, which README.md lists as
-ZipCrypto and WinZip AES. The tests build their archives with
-`AesMode::Aes256`.
+up to `MAX_ZIP_BYTES`, 64 MiB, and reads it with `hc-zip`, whose reader and
+decryption [zip.md](zip.md) describes. `dict`, `brute`, `mask`, and
+`random` parse the archive once with `open`, which keeps it only when it
+holds 10,000 entries or fewer and the data of every entry can be read, and
+check each candidate against that `Archive` with `verify`.
+`verify_password_with_limit` parses the bytes itself on each call. The
+tests build their archives with `AesMode::Aes256` of the `zip` crate, a
+dev-dependency.
 
 ```mermaid
 flowchart TD
-    candidate["candidate password"] --> open["ZipArchive::new over the bytes"]
-    open --> count{"10,000 entries or fewer"}
-    count -- no --> reject["false"]
-    count -- yes --> entry["next entry, by_index_raw"]
-    entry --> enc{"encrypted"}
-    enc -- no --> entry
-    enc -- yes --> decrypt["by_index_decrypt with the password"]
-    decrypt -- error --> reject
-    decrypt --> sink["copy through take into io::sink"]
-    sink --> cap{"total 16 MiB or less"}
-    cap -- no --> reject
-    cap -- yes --> entry
-    entry -- no entry left --> saw{"an encrypted entry was seen"}
-    saw -- yes --> accept["true"]
-    saw -- no --> reject
+    candidate["candidate password"] --> enc{"an encrypted entry"}
+    enc -- no --> reject["false"]
+    enc -- yes --> check{"Entry::check passes on every encrypted entry"}
+    check -- no --> reject
+    check -- yes --> entry["next encrypted entry"]
+    entry --> decrypt["Entry::decrypt with the budget left of 16 MiB"]
+    decrypt -- None --> reject
+    decrypt --> budget["subtract the output from the budget"]
+    budget --> entry
+    entry -- no entry left --> accept["true"]
 ```
 
-A password counts only when every encrypted entry decrypts and decompresses
-without an error, and an archive without an encrypted entry never yields a
-password. The decompressed bytes go to `io::sink` through `take` with one
-byte more than `MAX_VERIFY_UNCOMPRESSED`, so a check holds no decompressed
-buffer, and the total over all entries is capped at the same 16 MiB, which
-bounds a ZIP bomb. `verify_rejects_when_decompressed_member_exceeds_byte_cap`,
+A candidate first has to pass `Entry::check` on every encrypted entry, which
+reads only the ZipCrypto header or derives the WinZip password verifier,
+and refuses all but one in 256 or one in 65,536 wrong passwords without
+touching the rest of the data. Only then is each encrypted entry decrypted
+and decompressed, and a password counts only when every one of them passes
+its authentication code, its Deflate stream, and its CRC-32. An archive
+without an encrypted entry never yields a password. The output limit of
+each entry is what is left of `MAX_VERIFY_UNCOMPRESSED`, 16 MiB, after the
+entries before it, which bounds a ZIP bomb. `verify_rejects_when_decompressed_member_exceeds_byte_cap`,
 `verify_rejects_when_total_uncompressed_exceeds_cap`, and
 `verify_rejects_when_entry_count_exceeds_cap` pin the three bounds.
 
@@ -369,9 +367,10 @@ one `Rng` of `hc_noise::random` and gives each thread of
 `find_map_any_init` a generator that `fork` takes from it under a `Mutex`,
 and it can try a password twice.
 
-`info` calls `list_entries`, which reads each entry with `by_index_raw`
+`info` calls `list_entries`, which reads each entry of `Archive::entries`
 without a password and reports its name, its size, whether it is encrypted,
-and its compression method in the `Debug` form of the `zip` crate. The name
+and its compression method in the `Debug` form of `hc_zip::Method`, which
+is `Stored`, `Deflated`, `Aes`, or `Unsupported` with the method number. The name
 is printed through `display_entry_name`, which escapes control characters,
 and `list_entries` itself keeps them, which
 `list_entries_keeps_raw_control_characters_in_names` checks.

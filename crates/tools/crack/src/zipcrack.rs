@@ -2,8 +2,9 @@ use crate::wordgen;
 use hc_args::Subcommand;
 use hc_error::{Context, Result};
 use hc_noise::random::{Below, Rng};
+use hc_zip::Archive;
 use std::fmt::Write as _;
-use std::io::{self, Cursor, Read};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
@@ -228,49 +229,36 @@ fn verify_password_with_limit(
     max_uncompressed: u64,
     max_entries: usize,
 ) -> bool {
-    let Ok(mut archive) = zip::ZipArchive::new(Cursor::new(zip_bytes)) else {
-        return false;
-    };
+    open(zip_bytes, max_entries).is_some_and(|archive| verify(&archive, password, max_uncompressed))
+}
 
-    if archive.len() > max_entries {
+fn open(zip_bytes: &[u8], max_entries: usize) -> Option<Archive<'_>> {
+    Archive::parse(zip_bytes, max_entries)
+        .ok()
+        .filter(|archive| archive.entries().iter().all(|entry| entry.data().is_ok()))
+}
+
+fn verify(archive: &Archive<'_>, password: &str, max_uncompressed: u64) -> bool {
+    let password = password.as_bytes();
+    let encrypted = || archive.entries().iter().filter(|entry| entry.encrypted());
+    if encrypted().next().is_none() || !encrypted().all(|entry| entry.check(password)) {
         return false;
     }
-
-    let mut saw_encrypted = false;
-    let mut total_uncompressed = 0u64;
-    for i in 0..archive.len() {
-        let encrypted = match archive.by_index_raw(i) {
-            Ok(entry) => entry.encrypted(),
-            Err(_) => return false,
-        };
-        if !encrypted {
-            continue;
-        }
-        saw_encrypted = true;
-
-        let Ok(entry) = archive.by_index_decrypt(i, password.as_bytes()) else {
+    let mut left = usize::try_from(max_uncompressed).unwrap_or(usize::MAX);
+    for entry in encrypted() {
+        let Some(out) = entry.decrypt(password, left) else {
             return false;
         };
-
-        let mut limited = entry.take(max_uncompressed.saturating_add(1));
-        match io::copy(&mut limited, &mut io::sink()) {
-            Ok(n) if n <= max_uncompressed => {
-                total_uncompressed = total_uncompressed.saturating_add(n);
-                if total_uncompressed > max_uncompressed {
-                    return false;
-                }
-            }
-            _ => return false,
-        }
+        left -= out.len();
     }
-
-    saw_encrypted
+    true
 }
 
 #[must_use]
 pub fn dict_attack(zip_bytes: &[u8], words: &[&str]) -> Option<String> {
+    let archive = open(zip_bytes, MAX_ZIP_ENTRIES)?;
     hc_par::find_map_any(words.len(), |index| {
-        verify_password(zip_bytes, words[index]).then(|| words[index].to_string())
+        verify(&archive, words[index], MAX_VERIFY_UNCOMPRESSED).then(|| words[index].to_string())
     })
 }
 
@@ -299,9 +287,12 @@ pub fn brute_attack(
         );
     }
 
+    let Some(archive) = open(zip_bytes, MAX_ZIP_ENTRIES) else {
+        return Ok(None);
+    };
     for len in min_len..=max_len {
         let count = wordgen::combination_count(chars.len(), len)?;
-        let found = search_indexed(zip_bytes, count, |index| {
+        let found = search_indexed(&archive, count, |index| {
             wordgen::candidate_from_index(&chars, len, index)
         });
         if found.is_some() {
@@ -324,9 +315,8 @@ pub fn mask_attack(zip_bytes: &[u8], mask: &str, charset: &str) -> Result<Option
     if total > MAX_BRUTE_SPACE {
         hc_error::bail!("Mask keyspace ({total}) exceeds the limit of {MAX_BRUTE_SPACE}");
     }
-    Ok(search_indexed(zip_bytes, total, |index| {
-        plan.candidate(index)
-    }))
+    Ok(open(zip_bytes, MAX_ZIP_ENTRIES)
+        .and_then(|archive| search_indexed(&archive, total, |index| plan.candidate(index))))
 }
 
 pub fn random_attack(
@@ -351,6 +341,9 @@ pub fn random_attack(
 
     let pick = Below::new(chars.len());
     let source = Mutex::new(Rng::new().context("Failed to read random bytes")?);
+    let Some(archive) = open(zip_bytes, MAX_ZIP_ENTRIES) else {
+        return Ok(None);
+    };
     let found = hc_par::find_map_any_init(
         count,
         || {
@@ -362,20 +355,20 @@ pub fn random_attack(
         },
         |(rng, candidate, indices), _| {
             wordgen::append_random(candidate, &chars, indices, &pick, rng);
-            verify_password(zip_bytes, candidate).then(|| candidate.clone())
+            verify(&archive, candidate, MAX_VERIFY_UNCOMPRESSED).then(|| candidate.clone())
         },
     );
     Ok(found)
 }
 
 fn search_indexed(
-    zip_bytes: &[u8],
+    archive: &Archive<'_>,
     total: u128,
     candidate_at: impl Fn(u128) -> String + Sync,
 ) -> Option<String> {
     hc_par::find_map_any(total, |index| {
         let candidate = candidate_at(index);
-        if verify_password(zip_bytes, &candidate) {
+        if verify(archive, &candidate, MAX_VERIFY_UNCOMPRESSED) {
             Some(candidate)
         } else {
             None
@@ -388,28 +381,28 @@ pub fn list_entries(zip_bytes: &[u8]) -> Result<Vec<EntryInfo>> {
 }
 
 pub fn list_entries_with_limit(zip_bytes: &[u8], max_entries: usize) -> Result<Vec<EntryInfo>> {
-    let mut archive =
-        zip::ZipArchive::new(Cursor::new(zip_bytes)).context("Failed to open zip archive")?;
-
-    if archive.len() > max_entries {
-        hc_error::bail!(
+    let archive = match Archive::parse(zip_bytes, max_entries) {
+        Err(hc_zip::Error::TooManyEntries { .. }) => hc_error::bail!(
             "Zip exceeds maximum of {max_entries} entries to prevent Denial of Service"
-        );
-    }
-
-    let mut entries = Vec::with_capacity(archive.len());
-    for i in 0..archive.len() {
-        let entry = archive
-            .by_index_raw(i)
-            .with_context(|| format!("Failed to read entry at index {i}"))?;
-        entries.push(EntryInfo {
-            name: entry.name()?.into_owned(),
-            size: entry.size(),
-            encrypted: entry.encrypted(),
-            method: format!("{:?}", entry.compression()),
-        });
-    }
-    Ok(entries)
+        ),
+        parsed => parsed.context("Failed to open zip archive")?,
+    };
+    archive
+        .entries()
+        .iter()
+        .enumerate()
+        .map(|(i, entry)| {
+            entry
+                .data()
+                .with_context(|| format!("Failed to read entry at index {i}"))?;
+            Ok(EntryInfo {
+                name: entry.name().into_owned(),
+                size: entry.size(),
+                encrypted: entry.encrypted(),
+                method: format!("{:?}", entry.method()),
+            })
+        })
+        .collect()
 }
 
 pub fn read_zipcrack_bytes_with_limit(path: &Path, max_bytes: usize) -> Result<Vec<u8>> {
@@ -431,7 +424,7 @@ pub fn read_zipcrack_bytes_with_limit(path: &Path, max_bytes: usize) -> Result<V
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
+    use std::io::{Cursor, Write};
     use zip::AesMode;
     use zip::write::{FileOptions, ZipWriter};
 

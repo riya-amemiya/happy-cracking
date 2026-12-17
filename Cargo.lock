@@ -282,6 +282,7 @@ dependencies = [
  "hc-error",
  "hc-noise",
  "hc-par",
+ "hc-zip",
  "zip",
 ]
 
@@ -360,6 +361,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "hc-inflate"
+version = "1.8.0"
+
+[[package]]
 name = "hc-internal"
 version = "1.8.0"
 dependencies = [
@@ -369,6 +374,7 @@ dependencies = [
  "hc-fs",
  "hc-gnu",
  "hc-grep",
+ "hc-inflate",
  "hc-json",
  "hc-noise",
  "hc-par",
@@ -490,6 +496,17 @@ version = "1.8.0"
 dependencies = [
  "hc-re",
  "memchr",
+]
+
+[[package]]
+name = "hc-zip"
+version = "1.8.0"
+dependencies = [
+ "aes",
+ "hc-digest",
+ "hc-hash",
+ "hc-inflate",
+ "zip",
 ]
 
 [[package]]
