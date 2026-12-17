@@ -81,7 +81,8 @@
 - The hot loops keep the shapes that LLVM vectorizes: the lane loop of
   `chacha20` in its own `#[inline(never)]` function, bounded by
   `count.min(LANES)`, on aarch64 the groups of `GROUP` lanes, each a loop
-  of exactly 4 lanes, the rounds written as macros because the workspace
+  of exactly `HALF` lanes that runs two blocks with their steps interleaved,
+  the rounds written as macros because the workspace
   lints refuse `#[inline(always)]`, and the 26-bit lanes of `poly1305`
   only under `cfg!(target_feature = "avx2")` from 1024 bytes and on aarch64
   from 4096 bytes, where they beat the 44-bit limbs.

@@ -85,9 +85,14 @@ at `keys[w][l]`. The loop runs `count.min(LANES)` times and sits in its own
 `#[inline(never)]` function, and LLVM turns it into vector instructions of
 the width that the build enables, 4 lanes with SSE2 and 8 with AVX2 on
 x86-64. On aarch64 LLVM leaves that loop scalar, so `stream` there computes
-the lanes in groups of `GROUP`, 4, each a loop of exactly 4 lanes that LLVM
-turns into NEON instructions, and computes the lanes after the last whole
-group one at a time, as the scalar loop did. The rounds are written as
+the lanes in groups of `GROUP`, 8, each a loop of exactly `HALF`, 4, lanes
+that LLVM turns into NEON instructions. The body of that loop runs the block
+function of lane `l` and of lane `l + HALF` with their steps interleaved,
+because a group of 4 lanes alone measured no faster than the scalar loop on
+Apple silicon: each step of a block waits on the one before it, and the
+interleaved second block gives the core a second chain of steps to run in
+the meantime. The lanes after the last whole group go through the loop over
+the remaining lanes, as before. The rounds are written as
 macros, so that the loop body holds the whole block function without
 `#[inline(always)]`, which the workspace lints refuse.
 `xor` and `apply` work in batches of `BATCH`, 1024 bytes, and XOR the words
