@@ -248,7 +248,7 @@ Every `jwt` subcommand that reads a token ignores white space around it and refu
 | Has `jwk`                              | `"jwk" (embedded key) header present - possible key self-signing attack`       |
 | Is not JSON                            | `Invalid JSON header - parsing failed`, alone                                  |
 
-`jwt crack TOKEN --wordlist FILE` tries every line of `FILE` as the HMAC secret of an HS256, HS384, or HS512 token, in parallel on the rayon thread pool. `-w` is the short form of `--wordlist`. Lines end at a newline, a carriage return at the end of a line is dropped, and empty lines are skipped. The command prints `Found secret: SECRET`, or `Not found`. When several lines match, it prints one of them.
+`jwt crack TOKEN --wordlist FILE` tries every line of `FILE` as the HMAC secret of an HS256, HS384, or HS512 token, in parallel on every thread of the machine. `-w` is the short form of `--wordlist`. Lines end at a newline, a carriage return at the end of a line is dropped, and empty lines are skipped. The command prints `Found secret: SECRET`, or `Not found`. When several lines match, it prints one of them.
 
 - A token with another algorithm is refused with `Token algorithm is ALG (need HS256/HS384/HS512 for dictionary crack)`, with `ALG` in upper case.
 - A `FILE` that cannot be opened or read is reported with `Failed to open file: FILE` or `Failed to read file: FILE`, and one longer than 268435456 bytes is refused with `Input exceeds maximum size of 268435456 bytes to prevent Denial of Service`.

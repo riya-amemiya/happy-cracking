@@ -8,6 +8,7 @@ use hc_internal::gnu::output::{
 use hc_internal::grep::matcher::Matcher;
 use hc_internal::grep::printer::termcolor::WriteColor;
 use hc_internal::grep::regex::RegexMatcher;
+use hc_internal::par;
 
 use super::matchers::{GnuAdapter, PcreMatcher};
 
@@ -734,7 +735,6 @@ impl<X: GnuExec + Sync, W: WriteColor> Grep<'_, X, W> {
     }
 
     fn print_parallel(&mut self, beg: usize, lim: usize) -> Result<u64, Failure> {
-        use rayon::prelude::*;
         let eol = self.eol();
         let threads = self.config.file_threads;
         let numbered = self.output.prefix.line_number;
@@ -758,10 +758,9 @@ impl<X: GnuExec + Sync, W: WriteColor> Grep<'_, X, W> {
             let bounds = line_bounds(&self.buf, start, end, eol, threads * 4);
             let buf: &[u8] = &self.buf;
             let counts: Vec<u64> = if numbered {
-                bounds
-                    .par_windows(2)
-                    .map(|w| memchr_iter(eol, &buf[w[0]..w[1]]).count() as u64)
-                    .collect()
+                par::map(bounds.len() - 1, |k| {
+                    memchr_iter(eol, &buf[bounds[k]..bounds[k + 1]]).count() as u64
+                })
             } else {
                 vec![0; bounds.len() - 1]
             };
@@ -776,72 +775,69 @@ impl<X: GnuExec + Sync, W: WriteColor> Grep<'_, X, W> {
             let name = self.input.name;
             let totalcc = self.totalcc;
             let bufbeg = self.bufbeg;
-            let pieces: Vec<ExecResult<Piece>> = bounds
-                .par_windows(2)
-                .zip(firsts.par_iter())
-                .map_init(
-                    || exec.fork(),
-                    |exec, (w, &first)| {
-                        let (s, e) = (w[0], w[1]);
-                        let mut out = Vec::new();
-                        let mut selected = 0u64;
-                        let mut encoding = false;
-                        let mut last_end = None;
-                        let mut line_no = first;
-                        let mut counted = s;
-                        let mut emit = |ls: usize, le: usize| -> ExecResult<()> {
-                            if numbered {
-                                line_no += memchr_iter(eol, &buf[counted..ls]).count() as u64;
-                                counted = ls;
-                            }
-                            let spans = if spans_wanted {
-                                exec.spans(buf, ls, le, eol)?
-                            } else {
-                                Vec::new()
-                            };
-                            let info = LineInfo {
-                                filename: name,
-                                line_number: line_no + 1,
-                                byte_offset: totalcc + (ls - bufbeg) as u64,
-                            };
-                            if output.write_line(
-                                &mut out,
-                                LineKind::Selected,
-                                &buf[ls..le - 1],
-                                &spans,
-                                info,
-                            ) == LineOutcome::Suppressed
-                            {
-                                encoding = true;
-                            } else {
-                                last_end = Some(le);
-                            }
-                            selected += 1;
-                            Ok(())
-                        };
-                        let mut p = s;
-                        while p < e {
-                            let found = exec.find_line(buf, p, e, eol)?;
-                            let (b, m_end) = found.unwrap_or((e, e));
-                            if invert {
-                                let mut q = p;
-                                while q < b {
-                                    let qe = memchr(eol, &buf[q..b]).map_or(b, |i| q + i + 1);
-                                    emit(q, qe)?;
-                                    q = qe;
-                                }
-                            } else if found.is_some() {
-                                emit(b, m_end)?;
-                            }
-                            if found.is_none() {
-                                break;
-                            }
-                            p = m_end;
+            let pieces: Vec<ExecResult<Piece>> = par::map_init(
+                bounds.len() - 1,
+                || exec.fork(),
+                |exec, k| {
+                    let (s, e, first) = (bounds[k], bounds[k + 1], firsts[k]);
+                    let mut out = Vec::new();
+                    let mut selected = 0u64;
+                    let mut encoding = false;
+                    let mut last_end = None;
+                    let mut line_no = first;
+                    let mut counted = s;
+                    let mut emit = |ls: usize, le: usize| -> ExecResult<()> {
+                        if numbered {
+                            line_no += memchr_iter(eol, &buf[counted..ls]).count() as u64;
+                            counted = ls;
                         }
-                        Ok((out, selected, encoding, last_end))
-                    },
-                )
-                .collect();
+                        let spans = if spans_wanted {
+                            exec.spans(buf, ls, le, eol)?
+                        } else {
+                            Vec::new()
+                        };
+                        let info = LineInfo {
+                            filename: name,
+                            line_number: line_no + 1,
+                            byte_offset: totalcc + (ls - bufbeg) as u64,
+                        };
+                        if output.write_line(
+                            &mut out,
+                            LineKind::Selected,
+                            &buf[ls..le - 1],
+                            &spans,
+                            info,
+                        ) == LineOutcome::Suppressed
+                        {
+                            encoding = true;
+                        } else {
+                            last_end = Some(le);
+                        }
+                        selected += 1;
+                        Ok(())
+                    };
+                    let mut p = s;
+                    while p < e {
+                        let found = exec.find_line(buf, p, e, eol)?;
+                        let (b, m_end) = found.unwrap_or((e, e));
+                        if invert {
+                            let mut q = p;
+                            while q < b {
+                                let qe = memchr(eol, &buf[q..b]).map_or(b, |i| q + i + 1);
+                                emit(q, qe)?;
+                                q = qe;
+                            }
+                        } else if found.is_some() {
+                            emit(b, m_end)?;
+                        }
+                        if found.is_none() {
+                            break;
+                        }
+                        p = m_end;
+                    }
+                    Ok((out, selected, encoding, last_end))
+                },
+            );
             for piece in pieces {
                 let (out, selected, encoding, last_end) = piece.map_err(Failure::Fatal)?;
                 self.scratch.extend_from_slice(&out);
@@ -1252,13 +1248,11 @@ impl std::ops::Deref for Data {
 }
 
 fn has_nul(data: &[u8], threads: usize) -> bool {
-    use rayon::prelude::*;
     if threads <= 1 {
         return memchr(0, data).is_some();
     }
     let part = data.len().div_ceil(threads * 4).max(1);
-    data.par_chunks(part)
-        .any(|chunk| memchr(0, chunk).is_some())
+    par::find_map_chunks(data, part, |chunk| memchr(0, chunk)).is_some()
 }
 
 fn precompute<X: GnuExec + Sync>(
@@ -1269,28 +1263,26 @@ fn precompute<X: GnuExec + Sync>(
     eol: u8,
     threads: usize,
 ) -> ExecResult<Vec<(usize, usize)>> {
-    use rayon::prelude::*;
-    let found: Vec<ExecResult<Vec<(usize, usize)>>> = line_bounds(buf, beg, lim, eol, threads * 4)
-        .par_windows(2)
-        .map_init(
-            || exec.fork(),
-            |exec, w| {
-                let (start, end) = (w[0], w[1]);
-                let mut found = Vec::new();
-                let mut p = start;
-                while p < end {
-                    match exec.find_line(buf, p, end, eol)? {
-                        Some((s, e)) => {
-                            found.push((s, e));
-                            p = e;
-                        }
-                        None => break,
+    let bounds = line_bounds(buf, beg, lim, eol, threads * 4);
+    let found: Vec<ExecResult<Vec<(usize, usize)>>> = par::map_init(
+        bounds.len() - 1,
+        || exec.fork(),
+        |exec, k| {
+            let (start, end) = (bounds[k], bounds[k + 1]);
+            let mut found = Vec::new();
+            let mut p = start;
+            while p < end {
+                match exec.find_line(buf, p, end, eol)? {
+                    Some((s, e)) => {
+                        found.push((s, e));
+                        p = e;
                     }
+                    None => break,
                 }
-                Ok(found)
-            },
-        )
-        .collect();
+            }
+            Ok(found)
+        },
+    );
     let mut all = Vec::new();
     for part in found {
         all.extend(part?);
@@ -1324,32 +1316,32 @@ fn parallel_count<X: GnuExec + Sync>(
     threads: usize,
     invert: bool,
 ) -> ExecResult<u64> {
-    use rayon::prelude::*;
-    line_bounds(buf, beg, lim, eol, threads * 4)
-        .par_windows(2)
-        .map_init(
-            || exec.fork(),
-            |exec, w| {
-                let (start, end) = (w[0], w[1]);
-                let mut matched = 0u64;
-                let mut p = start;
-                while p < end {
-                    match exec.find_line(buf, p, end, eol)? {
-                        Some((_, e)) => {
-                            matched += 1;
-                            p = e;
-                        }
-                        None => break,
+    let bounds = line_bounds(buf, beg, lim, eol, threads * 4);
+    par::map_init(
+        bounds.len() - 1,
+        || exec.fork(),
+        |exec, k| {
+            let (start, end) = (bounds[k], bounds[k + 1]);
+            let mut matched = 0u64;
+            let mut p = start;
+            while p < end {
+                match exec.find_line(buf, p, end, eol)? {
+                    Some((_, e)) => {
+                        matched += 1;
+                        p = e;
                     }
+                    None => break,
                 }
-                Ok(if invert {
-                    memchr_iter(eol, &buf[start..end]).count() as u64 - matched
-                } else {
-                    matched
-                })
-            },
-        )
-        .try_reduce(|| 0, |a, b| Ok(a + b))
+            }
+            Ok(if invert {
+                memchr_iter(eol, &buf[start..end]).count() as u64 - matched
+            } else {
+                matched
+            })
+        },
+    )
+    .into_iter()
+    .sum()
 }
 
 fn reuse_buffer(mut buf: Vec<u8>, eol: u8) -> Vec<u8> {

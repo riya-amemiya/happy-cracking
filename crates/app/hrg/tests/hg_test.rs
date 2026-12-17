@@ -222,7 +222,7 @@ fn hg_file_operand_does_not_require_a_tree_walk() {
 
 #[test]
 fn hg_no_ignore_walk_does_not_panic_when_a_large_file_splits() {
-    let dir = scratch("nested_rayon");
+    let dir = scratch("nested_split");
     let mut big = vec![b'x'; 2 * 1024 * 1024];
     big.extend_from_slice(b"needle\n");
     for i in 0..8 {

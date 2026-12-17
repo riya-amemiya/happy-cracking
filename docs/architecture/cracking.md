@@ -7,11 +7,11 @@ ZIP archive, and `wordgen` writes candidate strings. `hashcrack` and
 is a command of `UtilitiesCommands`. `wordgen` is also the candidate source of
 `zipcrack`, which takes its character sets, enumeration order, masks, and
 random sampling from it, and `hashcrack brute` reads its character set
-through `wordgen::normalize_charset`. Every search runs on rayon. The crate
+through `wordgen::normalize_charset`. Every search runs on `hc-par`. The crate
 depends on `hc-digest` for the digests, of which `hashcrack` computes MD4
 and MD5 eight candidates at a time with `Digest::digest_lanes`, `zip` with the
 features `aes-crypto` and `deflate` for the archives, `hc-noise` for the random indices,
-`rayon`, and `hc-encoding` for hex. The options and messages of the commands are in the user
+`hc-par` for the parallel searches, and `hc-encoding` for hex. The options and messages of the commands are in the user
 guides [Cracking](../readme/cracking.md) and
 [Utilities](../readme/utilities.md).
 
@@ -24,8 +24,8 @@ flowchart LR
     zipcrack --> random["wordgen::append_random"]
     wordgen["wordgen::run"] --> normalize
     wordgen --> plan
-    hashcrack --> rayon["rayon find_map_any"]
-    zipcrack --> rayon
+    hashcrack --> par["hc_par::find_map_any"]
+    zipcrack --> par
     zipcrack --> zip["zip::ZipArchive"]
 ```
 
@@ -250,15 +250,15 @@ so the target need not be hex.
 
 ### Parallel search
 
-`dict`, `rule`, `hybrid`, `brute`, and `mask` search with `find_map_any` of
-rayon over the chunks of a slice or of an index range. The documentation of
-`find_map_any` in rayon 1.12.0 says that it returns some match and not
-necessarily the first, and that it stops processing the rest as soon as
-possible after a match. So when two candidates of one length, or two words,
-match in different chunks, either can be printed, while a chunk keeps the
-order of its candidates, and lengths and algorithms, which run one after
-another, keep their order. No crate configures a thread pool, and the searches run on the
-global pool of rayon.
+`dict`, `rule`, `hybrid`, `brute`, and `mask` search with `find_map_chunks`
+and `find_map_any` of `hc-par` over the chunks of a slice or of an index
+range. As [parallel.md](parallel.md) describes, the search returns some match
+and not necessarily the first, and the other threads stop at their next index
+after a match. So when two candidates of one length, or two words, match in
+different chunks, either can be printed, while a chunk keeps the order of its
+candidates, and lengths and algorithms, which run one after another, keep
+their order. Each search runs on as many helper threads as `hc_par::threads`,
+which it starts and joins while the calling thread waits.
 
 ## wordgen
 
@@ -297,7 +297,7 @@ that is written when full, and other sets build each line as a `String`.
 
 `candidate_from_index` and `MaskPlan::candidate` compute the candidate at an
 index without walking the odometer, which lets `zipcrack` split a key space
-over rayon workers. The unit tests
+over the threads of `hc-par`. The unit tests
 `candidate_from_index_matches_enumerated_order` and
 `mask_candidate_matches_masked_order` in `wordgen.rs` check that both
 produce the lines of the writers in the same order.
@@ -362,11 +362,12 @@ bounds a ZIP bomb. `verify_rejects_when_decompressed_member_exceeds_byte_cap`,
 | `info` | none, it lists the entries | `MAX_ZIP_ENTRIES` |
 
 `dict` trims each line with `str::trim`, unlike `hashcrack`, which removes
-only a trailing `\r`. `dict` searches the words with `find_any`, and `brute`,
-`mask`, and `random` search an index range with `find_map_any`, so the
-notes on rayon above hold here as well. `random` seeds one `Rng` of
-`hc_noise::random` and gives each rayon job a generator that `fork` takes
-from it under a `Mutex`, and it can try a password twice.
+only a trailing `\r`. `dict` searches the indices of the words, and `brute`,
+`mask`, and `random` search an index range, with `find_map_any` of `hc-par`,
+so the notes on the parallel search above hold here as well. `random` seeds
+one `Rng` of `hc_noise::random` and gives each thread of
+`find_map_any_init` a generator that `fork` takes from it under a `Mutex`,
+and it can try a password twice.
 
 `info` calls `list_entries`, which reads each entry with `by_index_raw`
 without a password and reports its name, its size, whether it is encrypted,

@@ -2,7 +2,6 @@ use hc_args::Subcommand;
 use hc_digest::{Digest, Sha256, Sha384, Sha512};
 use hc_encoding::base64::{decode_url_safe, encode_url_safe};
 use hc_error::{Context, Result};
-use rayon::prelude::*;
 use std::fmt::Write as _;
 use std::io::Read;
 use std::marker::PhantomData;
@@ -408,9 +407,9 @@ pub fn crack_hmac_secret(token: &str, wordlist: &Path) -> Result<Option<String>>
     let (alg, msg, expected) = prepare_hs_crack(token)?;
 
     let bytes = read_jwt_bytes_with_limit(wordlist, MAX_JWT_WORDLIST_BYTES)?;
-    Ok((0..bytes.len().div_ceil(WORDLIST_CHUNK))
-        .into_par_iter()
-        .find_map_any(|index| {
+    Ok(hc_par::find_map_any(
+        bytes.len().div_ceil(WORDLIST_CHUNK),
+        |index| {
             let start = line_start(&bytes, index * WORDLIST_CHUNK);
             let end = line_start(&bytes, (index + 1) * WORDLIST_CHUNK);
             crack_secrets(
@@ -419,7 +418,8 @@ pub fn crack_hmac_secret(token: &str, wordlist: &Path) -> Result<Option<String>>
                 &expected,
                 bytes[start..end].split(|&b| b == b'\n'),
             )
-        }))
+        },
+    ))
 }
 
 /// Forge alg=none token (header with none + given payload + empty signature).
@@ -463,7 +463,7 @@ pub fn forge_alg_confusion(token: &str, key: &[u8], alg: &str) -> Result<String>
 /// Crack against an in-memory list of secrets (for tests).
 pub fn crack_hmac_secret_list(token: &str, secrets: &[&str]) -> Result<Option<String>> {
     let (alg, msg, expected) = prepare_hs_crack(token)?;
-    Ok(secrets.par_chunks(SECRET_CHUNK).find_map_any(|chunk| {
+    Ok(hc_par::find_map_chunks(secrets, SECRET_CHUNK, |chunk| {
         crack_secrets(
             &alg,
             msg.as_bytes(),

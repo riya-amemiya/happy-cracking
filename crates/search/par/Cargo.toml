@@ -1,0 +1,12 @@
+[package]
+edition.workspace = true
+name = "hc-par"
+version.workspace = true
+description = "Parallel searches and maps over index ranges and slices on scoped threads of the standard library, with a process-wide limit of helper threads, without dependencies, written for happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

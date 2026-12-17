@@ -1,6 +1,5 @@
 use hc_args::Subcommand;
 use hc_error::Result;
-use rayon::prelude::*;
 
 const ARMY: [&str; 5] = ["I", "II", "III", "IV", "V"];
 const NAVY: [&str; 8] = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
@@ -902,11 +901,12 @@ pub fn crack(
         hc_error::bail!("search space {scans} exceeds {MAX_SCANS}");
     }
 
-    let found: Vec<Hit> = jobs
-        .par_iter()
-        .flat_map(|job| scan_job(job, &cipher, &needle, plug, offset, max_hits))
-        .collect();
-    let mut found = found;
+    let mut found: Vec<Hit> = hc_par::map(jobs.len(), |k| {
+        scan_job(&jobs[k], &cipher, &needle, plug, offset, max_hits)
+    })
+    .into_iter()
+    .flatten()
+    .collect();
     found.sort_by(|a, b| {
         a.offset
             .cmp(&b.offset)

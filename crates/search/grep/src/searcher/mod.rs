@@ -850,6 +850,11 @@ impl Searcher {
             self.config.line_term.as_byte(),
             self.chunk_size(data.len()).max(DEFAULT_BUFFER_CAPACITY),
         );
+        let lease = hc_par::lease(threads.min(chunks.len()));
+        if lease.helpers() == 0 {
+            let mut core = Core::new(self, matcher, sink, false);
+            return self.drive_guarded(&mut core, data, guard, None);
+        }
         let shared = parallel::Shared::new(chunks.len(), threads);
         let job = parallel::Job {
             buf: data,
@@ -859,9 +864,9 @@ impl Searcher {
             guard: Some(guard),
             per_line: !self.is_line_by_line_fast_with(matcher),
         };
-        rayon::in_place_scope(|scope| {
-            for _ in 0..threads.min(chunks.len()) {
-                scope.spawn(|_| parallel::search_worker(&job, &shared, &chunks));
+        hc_par::scope(|scope| {
+            for _ in 0..lease.helpers() {
+                scope.spawn(|| parallel::search_worker(&job, &shared, &chunks));
             }
             let mut feed = parallel::Feed::new(&job, &shared, chunks.len());
             let mut core = Core::new(self, matcher, sink, false);
@@ -971,7 +976,7 @@ impl Searcher {
     fn can_parallelize(&self, len: usize) -> bool {
         self.config.parallel()
             && len >= self.config.parallel_threshold
-            && rayon::current_thread_index().is_none()
+            && !hc_par::on_helper()
             && parallel::thread_count() > 1
     }
 
@@ -1007,6 +1012,10 @@ impl Searcher {
             self.config.line_term.as_byte(),
             self.chunk_size(slice.len()),
         );
+        let lease = hc_par::lease(threads.min(chunks.len()));
+        if lease.helpers() == 0 {
+            return SliceByLine::new(self, &matcher, slice, write_to, binary).run();
+        }
         let shared = parallel::Shared::new(chunks.len(), threads);
         let job = parallel::Job {
             buf: slice,
@@ -1016,9 +1025,9 @@ impl Searcher {
             guard: None,
             per_line: !self.is_line_by_line_fast_with(&matcher),
         };
-        rayon::in_place_scope(|scope| {
-            for _ in 0..threads.min(chunks.len()) {
-                scope.spawn(|_| parallel::search_worker(&job, &shared, &chunks));
+        hc_par::scope(|scope| {
+            for _ in 0..lease.helpers() {
+                scope.spawn(|| parallel::search_worker(&job, &shared, &chunks));
             }
             let mut feed = parallel::Feed::new(&job, &shared, chunks.len());
             let result = SliceByLine::new(self, &matcher, slice, write_to, binary)

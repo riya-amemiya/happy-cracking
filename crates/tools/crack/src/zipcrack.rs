@@ -2,7 +2,6 @@ use crate::wordgen;
 use hc_args::Subcommand;
 use hc_error::{Context, Result};
 use hc_noise::random::{Below, Rng};
-use rayon::prelude::*;
 use std::fmt::Write as _;
 use std::io::{self, Cursor, Read};
 use std::path::{Path, PathBuf};
@@ -270,10 +269,9 @@ fn verify_password_with_limit(
 
 #[must_use]
 pub fn dict_attack(zip_bytes: &[u8], words: &[&str]) -> Option<String> {
-    words
-        .par_iter()
-        .find_any(|word| verify_password(zip_bytes, word))
-        .map(std::string::ToString::to_string)
+    hc_par::find_map_any(words.len(), |index| {
+        verify_password(zip_bytes, words[index]).then(|| words[index].to_string())
+    })
 }
 
 pub fn brute_attack(
@@ -353,22 +351,20 @@ pub fn random_attack(
 
     let pick = Below::new(chars.len());
     let source = Mutex::new(Rng::new().context("Failed to read random bytes")?);
-    let found = (0..count)
-        .into_par_iter()
-        .map_init(
-            || {
-                (
-                    source.lock().unwrap_or_else(PoisonError::into_inner).fork(),
-                    String::with_capacity(length),
-                    vec![0; length],
-                )
-            },
-            |(rng, candidate, indices), _| {
-                wordgen::append_random(candidate, &chars, indices, &pick, rng);
-                verify_password(zip_bytes, candidate).then(|| candidate.clone())
-            },
-        )
-        .find_map_any(|found| found);
+    let found = hc_par::find_map_any_init(
+        count,
+        || {
+            (
+                source.lock().unwrap_or_else(PoisonError::into_inner).fork(),
+                String::with_capacity(length),
+                vec![0; length],
+            )
+        },
+        |(rng, candidate, indices), _| {
+            wordgen::append_random(candidate, &chars, indices, &pick, rng);
+            verify_password(zip_bytes, candidate).then(|| candidate.clone())
+        },
+    );
     Ok(found)
 }
 
@@ -377,7 +373,7 @@ fn search_indexed(
     total: u128,
     candidate_at: impl Fn(u128) -> String + Sync,
 ) -> Option<String> {
-    (0..total).into_par_iter().find_map_any(|index| {
+    hc_par::find_map_any(total, |index| {
         let candidate = candidate_at(index);
         if verify_password(zip_bytes, &candidate) {
             Some(candidate)

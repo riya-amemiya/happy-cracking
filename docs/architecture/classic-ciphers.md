@@ -14,7 +14,7 @@ commands, `caesar`, `vigenere`, `beaufort`, `gronsfeld`, `atbash`,
 commands.
 
 The crate depends on `hc-math` for the `gcd` that `affine` checks its key
-with, and on `rayon` for the parallel search of `enigma::crack`.
+with, and on `hc-par` for the parallel search of `enigma::crack`.
 
 ```mermaid
 flowchart LR
@@ -26,7 +26,7 @@ flowchart LR
     order["shared::column_order"] --> columnar["columnar"]
     order --> adfgvx["adfgvx"]
     gcd["hc_math::mathtools::gcd"] --> affine["affine"]
-    rayon["rayon par_iter"] --> crack["enigma::crack"]
+    par["hc_par::map"] --> crack["enigma::crack"]
 ```
 
 ## Ciphers on single letters
@@ -335,7 +335,7 @@ flowchart TD
     pos -- no --> jobs["Jobs: greek rotor, rotor order, reflector, rings"]
     jobs --> bound{"Jobs times 26^3, or 26^4 for an M4, above MAX_SCANS"}
     bound -- yes --> space["search space N exceeds 20000000"]
-    bound -- no --> par["rayon par_iter, scan_job per job over every position"]
+    bound -- no --> par["hc_par::map, scan_job per job over every position"]
     par --> sort["Sort by offset, rotors, and position, keep --max-hits"]
 ```
 
@@ -350,7 +350,7 @@ tries all 17576 settings and needs `--position`. An M4 search needs
 `--rotors`, and fixed rotors with a greek rotor make the search an M4 search.
 
 Without `--position`, each job scans the 17576 window positions, or 456976
-for an M4, on a thread of `rayon`, stops after `--max-hits` hits, and the
+for an M4, on a thread of `hc_par::map`, stops after `--max-hits` hits, and the
 hits of all jobs are sorted and cut to `--max-hits`. The product of jobs and
 positions must stay within `MAX_SCANS`, 20000000, and the navy pool with both
 reflectors, the largest search the options allow, is 11811072 scans. With

@@ -2,8 +2,8 @@
 
 `hc-grep` in `crates/search/grep` is the line search library behind the
 ripgrep-style search of `hrg`, and `hc-internal` re-exports it as
-`hc_internal::grep`. It depends on `hc-json`, `hc-re`, `memchr`, `memmap2`,
-and `rayon`. Outside the tests, each of its five public modules
+`hc_internal::grep`. It depends on `hc-json`, `hc-par`, `hc-re`, `memchr`,
+and `memmap2`. Outside the tests, each of its five public modules
 uses only the modules above it in the table. `Flags` in
 `crates/search/grep/src/lib.rs` is the `u32` bit set in which the builders of
 every module keep their boolean options.
@@ -300,8 +300,11 @@ detection modes, and the parallel search.
 
 `Searcher::can_parallelize` holds when the parallel search is on, the buffer
 holds at least `PARALLEL_THRESHOLD` (4 MiB), the calling thread is not a
-`rayon` worker, and `rayon` has more than one thread. `split_chunks` cuts the
-buffer into chunks that end on terminators. `chunk_size` is the length
+helper of `hc-par`, and `hc_par::threads` is more than one. `split_chunks`
+cuts the buffer into chunks that end on terminators. The search then takes a
+lease of up to one helper per thread, at most one per chunk, from `hc-par`,
+as [parallel.md](parallel.md) describes, and searches on the calling thread
+alone when the lease grants no helper. `chunk_size` is the length
 divided by 64 chunks per thread, clamped between 1 MiB, or the threshold
 when it is smaller, and 16 MiB. The guarded search uses chunks of at least
 `DEFAULT_BUFFER_CAPACITY`.
@@ -310,8 +313,8 @@ when it is smaller, and 16 MiB. The guarded search uses chunks of at least
 sequenceDiagram
     participant Main as Calling thread
     participant Shared as parallel::Shared
-    participant Worker as rayon worker
-    Main->>Worker: spawn up to one worker per thread in rayon::in_place_scope
+    participant Worker as hc-par helper
+    Main->>Worker: spawn one worker per leased helper in hc_par::scope
     loop each chunk
         Worker->>Shared: claim the next chunk within the window
         Worker->>Worker: check_region, then search_chunk or search_lines_chunk

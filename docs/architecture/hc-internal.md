@@ -20,6 +20,7 @@ flowchart LR
     internal --> gnu["hc-gnu as gnu"]
     internal --> grep["hc-grep as grep"]
     internal --> json["hc-json as json"]
+    internal --> par["hc-par as par"]
     internal --> pcre["hc-pcre as pcre"]
     internal --> noise["hc-noise as noise"]
     internal --> re["hc-re as re"]
@@ -36,6 +37,7 @@ flowchart LR
     gnu --> re
     grep --> re
     grep --> json
+    grep --> par
     walker --> re
     pcre --> re
     pcre --> ucd
@@ -44,7 +46,7 @@ flowchart LR
 ```
 
 Each arrow is a dependency in a `Cargo.toml`. `hc-args`, `hc-charset`,
-`hc-json`, `hc-noise`, and `hc-ucd` depend on no other crate of the workspace. `hc-internal` re-exports
+`hc-json`, `hc-noise`, `hc-par`, and `hc-ucd` depend on no other crate of the workspace. `hc-internal` re-exports
 `hc-ucd` as `hc_internal::ucd`, and `hc-pcre`
 also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
 `hc_internal::pcre::charset`.
@@ -63,6 +65,7 @@ also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
 | `json` | `hc-json`, `crates/search/json` | `ToJson`, `Key`, `Out`, `Object`, `Array`, `append`, `append_pretty`, `to_string`, `to_string_pretty`, `parse`, `to_value`, `Value`, `Number`, and `Error` | [JSON](json.md) |
 | `nfc` | `hc-fs`, `crates/search/fs/src/nfc.rs` | `precomposed` | [Filesystem helpers](filesystem-helpers.md) |
 | `noise` | `hc-noise`, `crates/crypto/noise` | ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points, and the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake | [Noise](noise.md) |
+| `par` | `hc-par`, `crates/search/par` | `threads`, `on_helper`, `lease`, `Lease`, `scope`, `Scope`, `run`, `find_map_any`, `find_map_any_init`, `find_map_chunks`, `map`, `map_init`, and `Index` | [Parallel loops](parallel.md) |
 | `pcre` | `hc-pcre`, `crates/search/pcre` | `Regex`, `Config`, `MatchOptions`, `CaptureLocations`, `escape`, `Error`, `ucd`, and `charset` | [PCRE](pcre.md) |
 | `re` | `hc-re`, `crates/search/re` | `Regex`, `RegexBuilder`, `RegexSet`, `RegexSetBuilder`, `SetMatches`, `Match`, `Matches`, `CaptureLocations`, `escape`, and `Error` | [Regex engine](regex-engine.md) |
 | `ucd` | `hc-ucd`, `crates/search/ucd` | `general_category`, `grapheme_break`, the `GB_*` values, `decompose`, `Decomposition`, `compose`, `nfc`, `is_nfc`, `bidi_class`, `joining_type`, `idna`, and `Idna` | [Unicode data](unicode-data.md) |
@@ -82,10 +85,13 @@ exist on other targets. `hc-fs` declares it the same way, and its
 in `fuzz/`, which depends on `crates/app/happy-cracking`. `hc-net` under
 `crates/tools/` takes `hc-url` and `hc-json` as direct dependencies for
 `httpload`, and `hc-hash` under `crates/crypto/` takes `hc-json` for `jwt`.
+`hc-hash` and `hc-cipher` under `crates/crypto/` and `hc-crack` under
+`crates/tools/` take `hc-par` as a direct dependency for their parallel
+searches.
 
 | Package | Modules it imports | Files |
 | --- | --- | --- |
-| `hrg` | `encoding`, `gitconfig`, `gnu`, `grep`, `ignore`, `json`, `nfc`, `pcre`, and `walker` | `crates/app/hrg/src/*.rs` |
+| `hrg` | `encoding`, `gitconfig`, `gnu`, `grep`, `ignore`, `json`, `nfc`, `par`, `pcre`, and `walker` | `crates/app/hrg/src/*.rs` |
 | `hfd` | `find` | `crates/app/hfd/src/bin/hfd.rs` and `crates/app/hfd/src/bin/hfind.rs` |
 
 Neither package imports `hc_internal::unixhome`. `hrg` searches with `grep`,
@@ -100,7 +106,7 @@ Every package of the workspace takes its version from `[workspace.package]`
 in the root `Cargo.toml`, which is `1.8.0`. `[workspace.dependencies]` lists
 every `hc-*` crate with its path and an `=` requirement on that version, for
 example `hc-internal = { path = "crates/search/internal", version =
-"=1.8.0" }`. `hc-internal` names its thirteen crates with
+"=1.8.0" }`. `hc-internal` names its fourteen crates with
 `workspace = true`, so a release of `hc-internal` depends on the crates of
 the same release. A version change edits `[workspace.package]` and every `=`
 requirement together, and the README of `hc-internal` shows the version in

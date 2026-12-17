@@ -290,7 +290,8 @@ configuration, the colors, and the regular expressions that it uses.
   when `GnuPrinterConfig::file_threads` is above 1, which happens when the
   search runs on one thread. `has_nul` scans the map in parallel, and
   `precompute` finds the matching lines of windows of `WINDOW`, 8 MiB, times
-  the thread count with rayon, each part with its own copy of the matcher
+  the thread count with `map_init` of `hc_internal::par`, each part with its
+  own copy of the matcher
   from `GnuExec::fork`. `-c` takes `parallel_count`, and output without
   context lines takes `print_parallel`.
 - `worker::gnu_run` refuses an input file that is also standard output with
