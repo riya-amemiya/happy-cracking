@@ -47,3 +47,6 @@ queue_rules:
       - and: *queue_checks
     merge_conditions:
       - and: *queue_checks
+
+conflict_resolvers:
+  - auto: true
