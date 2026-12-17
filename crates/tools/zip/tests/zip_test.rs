@@ -141,7 +141,7 @@ fn zipcrypto_checked_by_crc(content: &[u8]) -> Vec<u8> {
         &20_u16.to_le_bytes(),
         &20_u16.to_le_bytes(),
         &common,
-        &[0; 12],
+        &[0; 14],
         name,
     ]
     .concat();
