@@ -345,7 +345,7 @@ failure of `ClientConnection::new` counts as `ErrKind::Tls`, reported as
 | Crate | Version in `[workspace.dependencies]` | Used by | For |
 | --- | --- | --- | --- |
 | `aes` | `0.9.4` | `gcm` | the AES-128 and AES-256 block functions |
-| `hc-noise` | `=1.7.0`, the workspace crate | `aead`, `ed25519`, `kx` | ChaCha20-Poly1305, X25519, and the Edwards25519 points |
+| `hc-noise` | `=1.8.0`, the workspace crate | `aead`, `ed25519`, `kx` | ChaCha20-Poly1305, X25519, and the Edwards25519 points |
 | `num-bigint` | `0.5.1` | `ecdsa`, `ed25519`, `rsa` | `BigUint` arithmetic of the signature checks |
 | `rand` | `0.10.5` | `random` | `SysRng` |
 | `rustls` | `0.23.49`, default features off, `std` and `tls12` | every module that implements a rustls trait | the provider traits, `CipherSuite`, `SignatureScheme`, and `pki_types` |
