@@ -80,3 +80,30 @@ jobs:
 
       - name: Compare
         run: python3 head/.github/bench/tools.py base/target/release head/target/release ~/.cargo/registry/src 9 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  hc-noise:
+    if: >-
+      (github.event.action == 'labeled' && github.event.label.name == 'benchmark') ||
+      (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'benchmark'))
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: head
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+
+      - name: Build
+        run: |
+          cp -R head/.github/bench/noise program
+          for side in base head; do
+            rm -rf "$side/.github/bench/noise"
+            cp -R program "$side/.github/bench/noise"
+            cargo build --manifest-path "$side/.github/bench/noise/Cargo.toml" --release
+          done
+
+      - name: Compare
+        run: python3 head/.github/bench/noise.py base/.github/bench/noise/target/release/noise-bench head/.github/bench/noise/target/release/noise-bench 9 | tee -a "$GITHUB_STEP_SUMMARY"
