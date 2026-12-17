@@ -1,5 +1,6 @@
-use rustls::crypto::GetRandomFailed;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RandomError;
 
-pub fn fill(buf: &mut [u8]) -> Result<(), GetRandomFailed> {
-    hc_noise::random::secret(buf).map_err(|_| GetRandomFailed)
+pub fn fill(buf: &mut [u8]) -> Result<(), RandomError> {
+    hc_noise::random::secret(buf).map_err(|_| RandomError)
 }

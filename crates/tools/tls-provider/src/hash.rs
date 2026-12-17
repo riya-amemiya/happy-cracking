@@ -1,63 +1,43 @@
-use std::marker::PhantomData;
-
-use rustls::crypto::hash::{Context, Hash, HashAlgorithm, Output};
 use sha2::{Digest, Sha256, Sha384};
 
-pub struct ShaHash<D> {
-    algorithm: HashAlgorithm,
-    digest: PhantomData<fn() -> D>,
+use crate::digest::HashAlg;
+
+#[derive(Clone)]
+pub enum Hash {
+    Sha256(Sha256),
+    Sha384(Sha384),
 }
 
-pub static SHA256: ShaHash<Sha256> = ShaHash {
-    algorithm: HashAlgorithm::SHA256,
-    digest: PhantomData,
-};
-
-pub static SHA384: ShaHash<Sha384> = ShaHash {
-    algorithm: HashAlgorithm::SHA384,
-    digest: PhantomData,
-};
-
-impl<D> Hash for ShaHash<D>
-where
-    D: Digest + Clone + Send + Sync + 'static,
-{
-    fn start(&self) -> Box<dyn Context> {
-        Box::new(ShaContext(D::new()))
+impl Hash {
+    #[must_use]
+    pub fn new(alg: HashAlg) -> Option<Self> {
+        match alg {
+            HashAlg::Sha256 => Some(Self::Sha256(Sha256::new())),
+            HashAlg::Sha384 => Some(Self::Sha384(Sha384::new())),
+            HashAlg::Sha512 => None,
+        }
     }
 
-    fn hash(&self, data: &[u8]) -> Output {
-        Output::new(&D::digest(data))
+    #[must_use]
+    pub fn alg(&self) -> HashAlg {
+        match self {
+            Self::Sha256(_) => HashAlg::Sha256,
+            Self::Sha384(_) => HashAlg::Sha384,
+        }
     }
 
-    fn output_len(&self) -> usize {
-        <D as Digest>::output_size()
+    pub fn update(&mut self, data: &[u8]) {
+        match self {
+            Self::Sha256(hasher) => hasher.update(data),
+            Self::Sha384(hasher) => hasher.update(data),
+        }
     }
 
-    fn algorithm(&self) -> HashAlgorithm {
-        self.algorithm
-    }
-}
-
-struct ShaContext<D>(D);
-
-impl<D> Context for ShaContext<D>
-where
-    D: Digest + Clone + Send + Sync + 'static,
-{
-    fn fork_finish(&self) -> Output {
-        Output::new(&self.0.clone().finalize())
-    }
-
-    fn fork(&self) -> Box<dyn Context> {
-        Box::new(Self(self.0.clone()))
-    }
-
-    fn finish(self: Box<Self>) -> Output {
-        Output::new(&self.0.finalize())
-    }
-
-    fn update(&mut self, data: &[u8]) {
-        self.0.update(data);
+    #[must_use]
+    pub fn current(&self) -> Vec<u8> {
+        match self {
+            Self::Sha256(hasher) => hasher.clone().finalize().to_vec(),
+            Self::Sha384(hasher) => hasher.clone().finalize().to_vec(),
+        }
     }
 }

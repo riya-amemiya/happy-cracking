@@ -2,9 +2,9 @@
 
 `hc-roots`, in `crates/tools/roots`, holds the root certificates that
 Mozilla trusts for TLS servers, as trust anchors. It has no dependencies and
-no `unsafe`. `httpload` of `hc-net` fills the `RootCertStore` of its rustls
-configuration with them when `--insecure` is not given, as
-[network.md](network.md) and [tls-provider.md](tls-provider.md) describe.
+no `unsafe`. `httpload` of `hc-net` passes them to `Config::new` of `hc-tls`
+when `--insecure` is not given, and `hc-x509` ends every chain it builds at
+one of them, as [tls.md](tls.md) and [x509.md](x509.md) describe.
 
 ```mermaid
 flowchart TD
@@ -16,6 +16,8 @@ flowchart TD
     constraints --> tables
     tables --> lib["lib: Anchor, TLS_SERVER_ROOTS"]
     net["hc-net httpload"] --> lib
+    tls["hc-tls Config"] --> lib
+    x509["hc-x509 chain building"] --> lib
 ```
 
 ## Anchor
@@ -28,9 +30,8 @@ An `Anchor` holds three slices of DER:
 | `subject_public_key_info` | The contents of the `SubjectPublicKeyInfo`, the algorithm and the key bits |
 | `name_constraints`        | The contents of a `NameConstraints`, or `None`                             |
 
-Each slice leaves out the tag and the length of the outer field, which is the
-form of `TrustAnchor` in `rustls-pki-types`, so `httpload` wraps each slice
-in a `Der` without copying it. The one root with name constraints is the
+Each slice leaves out the tag and the length of the outer field, so a
+verifier reads each one where it lies without copying it. The one root with name constraints is the
 TUBITAK Kamu SM SSL root, whose applied constraint `*.tr` becomes the
 permitted DNS subtree `.tr`.
 
@@ -38,10 +39,9 @@ permitted DNS subtree `.tr`.
 
 `tables.rs` holds `TLS_SERVER_ROOTS`, a static array of 112 `Anchor`s whose
 fields point into byte strings of the binary. An `Anchor` is 48 bytes, two
-slices and an optional slice whose `None` takes no extra space, against the
-72 bytes of a `TrustAnchor` of `rustls-pki-types`. `httpload` builds its
-`RootCertStore` from the array with one pass of `iter().map()`, which wraps
-each slice in a `Der` without copying the bytes.
+slices and an optional slice whose `None` takes no extra space. `hc-tls`
+keeps the array as a `&'static [Anchor]` in its `Config`, so a connection
+builds nothing from it before the handshake.
 
 ## Generation
 

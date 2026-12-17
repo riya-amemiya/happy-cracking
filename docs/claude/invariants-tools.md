@@ -52,7 +52,7 @@
   `MAX_SOLVE_TOP`, 32, and the iterations of the substitution solver before
   it starts.
 
-## hc-net and hc-tls-provider
+## hc-net, hc-tls, hc-x509, and hc-tls-provider
 
 - `portscan` validates the target and the `--args` of nmap before it starts
   nmap, and removes the environment variables that change the nmap it runs.
@@ -65,16 +65,32 @@
   information, and the URL of the report drops it. Its limits, such as
   `MAX_CONNECTIONS`, 4096, `MAX_REQUESTS`, 50,000,000, and `MAX_REDIRECTS`,
   20, sit at the top of `crates/tools/net/src/httpload/mod.rs`.
-- Every rustls config of `httpload` ends in `with_no_client_auth()`, and the
-  verifier of `--insecure` still checks the signature of the handshake with
-  `SUPPORTED_SIG_ALGS`.
-- `load_private_key` of `hc-tls-provider` refuses every key, and `provider()`
-  returns 9 cipher suites and the 3 groups X25519, secp256r1, and secp384r1,
-  as `crates/tools/tls-provider/tests/lib_test.rs` checks.
+- `httpload` checks the chain and the name of every server against
+  `hc_roots::TLS_SERVER_ROOTS` through `Config::new` of `hc-tls`, and
+  `Config::insecure()` of `--insecure` skips both but still checks the
+  signature of the handshake with the key of the first certificate.
+- `hc-tls` holds no private key and answers a `CertificateRequest` with an
+  empty `Certificate`, and `hc-tls-provider` verifies signatures and makes
+  none.
+- `hc-tls` offers 9 cipher suites, the 3 groups X25519, secp256r1, and
+  secp384r1, and the 9 signature schemes of `Scheme::ALL`, and refuses a
+  PKCS#1 v1.5 scheme in TLS 1.3. A record holds at most `MAX_PLAINTEXT`,
+  16384, bytes of plaintext, a TLS 1.3 record at most 16640 bytes of
+  ciphertext and 16385 bytes of inner plaintext, a handshake message at most
+  65535 bytes, and the server may send at most 2 `ChangeCipherSpec` records
+  in a TLS 1.3 handshake. Each `Error` except `AlertReceived` sends its fatal alert, and a
+  `Stream` that failed refuses every later read and write.
+- The session cache of a `Config` keeps at most 256 servers and 8 TLS 1.3
+  tickets for each, cuts a ticket lifetime to 604800 seconds, uses a ticket
+  once, and removes the TLS 1.2 session of a server after a TLS 1.3 handshake
+  with it and after a resumption whose `Finished` does not decrypt.
 - The AEADs of `hc-tls-provider` check the tag before they decrypt, so a
-  refused buffer keeps its ciphertext, and the key exchanges overwrite their
-  secret with zeros in `Drop`. A peer share of X25519 that gives an all-zero
-  secret and a P-256 or P-384 share off the curve are refused.
+  refused buffer keeps its ciphertext, and `KeyShare` overwrites its secret
+  with zeros in `Drop`. A peer share of X25519 that gives an all-zero secret
+  and a P-256 or P-384 share off the curve are refused.
 - An RSA key has 2048 to 8192 bits and an odd exponent of at least 3 and at
-  most 33 bits, and a TLS 1.2 record holds at most `MAX_FRAGMENT_LEN`, 16384,
-  bytes of plaintext.
+  most 33 bits.
+- `hc-x509` builds a path with at most 6 intermediates and stops after 100
+  signature checks, 200000 tries of an intermediate, or 250000 name
+  comparisons, and refuses the keys under `crates/tools/x509/src/distrusted`
+  wherever they sit on the path.

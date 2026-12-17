@@ -1,142 +1,115 @@
-use std::fmt;
-
 use hc_noise::x25519;
-use rustls::crypto::{ActiveKeyExchange, GetRandomFailed, SharedSecret, SupportedKxGroup};
-use rustls::{Error, NamedGroup, PeerMisbehaved};
 
 use crate::nist::{self, Curve};
-use crate::random;
+use crate::random::{self, RandomError};
 
-pub struct X25519Group;
-
-pub struct NistGroup<const N: usize> {
-    name: NamedGroup,
-    curve: fn() -> &'static Curve<N>,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    X25519,
+    Secp256r1,
+    Secp384r1,
 }
 
-pub static X25519: &dyn SupportedKxGroup = &X25519Group;
-pub static SECP256R1: &dyn SupportedKxGroup = &NistGroup {
-    name: NamedGroup::secp256r1,
-    curve: nist::p256,
-};
-pub static SECP384R1: &dyn SupportedKxGroup = &NistGroup {
-    name: NamedGroup::secp384r1,
-    curve: nist::p384,
-};
+impl Group {
+    pub const ALL: [Self; 3] = [Self::X25519, Self::Secp256r1, Self::Secp384r1];
 
-impl fmt::Debug for X25519Group {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        NamedGroup::X25519.fmt(f)
-    }
-}
-
-impl<const N: usize> fmt::Debug for NistGroup<N> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.name.fmt(f)
-    }
-}
-
-impl SupportedKxGroup for X25519Group {
-    fn start(&self) -> Result<Box<dyn ActiveKeyExchange>, Error> {
-        let mut secret = [0u8; 32];
-        random::fill(&mut secret).map_err(|GetRandomFailed| Error::FailedToGetRandomBytes)?;
-        Ok(Box::new(X25519Exchange {
-            public: x25519::public_key(&secret),
-            secret,
-        }))
-    }
-
-    fn name(&self) -> NamedGroup {
-        NamedGroup::X25519
-    }
-}
-
-struct X25519Exchange {
-    secret: [u8; 32],
-    public: [u8; 32],
-}
-
-impl Drop for X25519Exchange {
-    fn drop(&mut self) {
-        self.secret.fill(0);
-    }
-}
-
-impl ActiveKeyExchange for X25519Exchange {
-    fn complete(self: Box<Self>, peer: &[u8]) -> Result<SharedSecret, Error> {
-        let peer: [u8; 32] = peer
-            .try_into()
-            .map_err(|_| PeerMisbehaved::InvalidKeyShare)?;
-        x25519::shared_secret(&self.secret, &peer)
-            .map(|secret| SharedSecret::from(&secret[..]))
-            .ok_or_else(|| PeerMisbehaved::InvalidKeyShare.into())
-    }
-
-    fn pub_key(&self) -> &[u8] {
-        &self.public
-    }
-
-    fn group(&self) -> NamedGroup {
-        NamedGroup::X25519
-    }
-}
-
-impl<const N: usize> SupportedKxGroup for NistGroup<N> {
-    fn start(&self) -> Result<Box<dyn ActiveKeyExchange>, Error> {
-        let curve = (self.curve)();
-        let mut secret = vec![0u8; curve.scalar_len()];
-        loop {
-            random::fill(&mut secret).map_err(|GetRandomFailed| Error::FailedToGetRandomBytes)?;
-            if curve.is_valid_scalar(&secret) {
-                break;
-            }
+    #[must_use]
+    pub const fn id(self) -> u16 {
+        match self {
+            Self::X25519 => 0x001d,
+            Self::Secp256r1 => 0x0017,
+            Self::Secp384r1 => 0x0018,
         }
-        let public = curve
-            .encode_uncompressed(&curve.mul(&curve.generator(), &secret))
-            .ok_or_else(|| Error::General("generated an invalid key share".into()))?;
-        Ok(Box::new(NistExchange {
-            name: self.name,
-            curve,
-            secret,
-            public,
-        }))
     }
 
-    fn name(&self) -> NamedGroup {
-        self.name
+    #[must_use]
+    pub fn from_id(id: u16) -> Option<Self> {
+        Self::ALL.into_iter().find(|group| group.id() == id)
+    }
+
+    pub fn start(self) -> Result<KeyShare, RandomError> {
+        match self {
+            Self::X25519 => {
+                let mut secret = [0u8; 32];
+                random::fill(&mut secret)?;
+                Ok(KeyShare {
+                    group: self,
+                    public: x25519::public_key(&secret).to_vec(),
+                    secret: Secret::X25519(secret),
+                })
+            }
+            Self::Secp256r1 => nist_share(self, nist::p256()),
+            Self::Secp384r1 => nist_share(self, nist::p384()),
+        }
     }
 }
 
-struct NistExchange<const N: usize> {
-    name: NamedGroup,
+fn nist_share<const N: usize>(
+    group: Group,
     curve: &'static Curve<N>,
-    secret: Vec<u8>,
+) -> Result<KeyShare, RandomError> {
+    let mut secret = vec![0u8; curve.scalar_len()];
+    loop {
+        random::fill(&mut secret)?;
+        if curve.is_valid_scalar(&secret) {
+            break;
+        }
+    }
+    let public = curve
+        .encode_uncompressed(&curve.mul(&curve.generator(), &secret))
+        .ok_or(RandomError)?;
+    Ok(KeyShare {
+        group,
+        public,
+        secret: Secret::Nist(secret),
+    })
+}
+
+enum Secret {
+    X25519([u8; 32]),
+    Nist(Vec<u8>),
+}
+
+pub struct KeyShare {
+    group: Group,
     public: Vec<u8>,
+    secret: Secret,
 }
 
-impl<const N: usize> Drop for NistExchange<N> {
+impl Drop for KeyShare {
     fn drop(&mut self) {
-        self.secret.fill(0);
+        match &mut self.secret {
+            Secret::X25519(secret) => secret.fill(0),
+            Secret::Nist(secret) => secret.fill(0),
+        }
     }
 }
 
-impl<const N: usize> ActiveKeyExchange for NistExchange<N> {
-    fn complete(self: Box<Self>, peer: &[u8]) -> Result<SharedSecret, Error> {
-        let point = self
-            .curve
-            .decode_uncompressed(peer)
-            .ok_or(PeerMisbehaved::InvalidKeyShare)?;
-        self.curve
-            .affine_x(&self.curve.mul(&point, &self.secret))
-            .map(SharedSecret::from)
-            .ok_or_else(|| PeerMisbehaved::InvalidKeyShare.into())
+impl KeyShare {
+    #[must_use]
+    pub fn group(&self) -> Group {
+        self.group
     }
 
-    fn pub_key(&self) -> &[u8] {
+    #[must_use]
+    pub fn public(&self) -> &[u8] {
         &self.public
     }
 
-    fn group(&self) -> NamedGroup {
-        self.name
+    #[must_use]
+    pub fn complete(&self, peer: &[u8]) -> Option<Vec<u8>> {
+        match (&self.secret, self.group) {
+            (Secret::X25519(secret), _) => {
+                let peer: [u8; 32] = peer.try_into().ok()?;
+                x25519::shared_secret(secret, &peer).map(|shared| shared.to_vec())
+            }
+            (Secret::Nist(secret), Group::Secp256r1) => nist_complete(nist::p256(), secret, peer),
+            (Secret::Nist(secret), _) => nist_complete(nist::p384(), secret, peer),
+        }
     }
+}
+
+fn nist_complete<const N: usize>(curve: &Curve<N>, secret: &[u8], peer: &[u8]) -> Option<Vec<u8>> {
+    let point = curve.decode_uncompressed(peer)?;
+    curve.affine_x(&curve.mul(&point, secret))
 }

@@ -32,7 +32,9 @@ members = [
     "crates/tools/net",
     "crates/tools/roots",
     "crates/tools/solve",
+    "crates/tools/tls",
     "crates/tools/tls-provider",
+    "crates/tools/x509",
     "crates/tools/zip",
 ]
 resolver = "3"
@@ -70,10 +72,12 @@ hc-re = { path = "crates/search/re", version = "=1.8.0" }
 hc-roots = { path = "crates/tools/roots", version = "=1.8.0" }
 hc-solve = { path = "crates/tools/solve", version = "=1.8.0" }
 hc-symmetric = { path = "crates/crypto/symmetric", version = "=1.8.0" }
+hc-tls = { path = "crates/tools/tls", version = "=1.8.0" }
 hc-tls-provider = { path = "crates/tools/tls-provider", version = "=1.8.0" }
 hc-ucd = { path = "crates/search/ucd", version = "=1.8.0" }
 hc-url = { path = "crates/search/url", version = "=1.8.0" }
 hc-walker = { path = "crates/search/walker", version = "=1.8.0" }
+hc-x509 = { path = "crates/tools/x509", version = "=1.8.0" }
 hc-zip = { path = "crates/tools/zip", version = "=1.8.0" }
 aes = "0.9.4"
 memchr = "2.8.4"
@@ -81,7 +85,6 @@ memmap2 = "0.9.12"
 num-bigint = "0.5.1"
 regex = "1.13.2"
 rustix = { version = "1.1.6", features = ["fs"] }
-rustls = { version = "0.23.49", default-features = false, features = ["std", "tls12"] }
 sha2 = "0.11.3"
 
 [workspace.lints.clippy]

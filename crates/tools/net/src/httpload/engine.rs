@@ -1,12 +1,8 @@
 use super::histogram::Histogram;
 use super::{LoadReport, MAX_URL_LEN, Prepared, build_request, head, new_histogram};
 use hc_error::{Context, Result};
+use hc_tls::{Config, ServerName, Stream};
 use hc_url::Url;
-use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::pki_types::{CertificateDer, Der, ServerName, TrustAnchor, UnixTime};
-use rustls::{
-    ClientConfig, ClientConnection, DigitallySignedStruct, Error as TlsError, SignatureScheme,
-};
 use std::collections::BTreeMap;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
@@ -525,37 +521,21 @@ fn ip_host(url: &Url) -> Option<HostMatch> {
 
 #[derive(Clone)]
 struct TlsSetup {
-    config: Arc<ClientConfig>,
-    name: ServerName<'static>,
+    config: Arc<Config>,
+    name: ServerName,
 }
 
 fn tls_setup(prep: &Prepared) -> Result<TlsSetup> {
     let host = prep.url.host_str().context("URL is missing a host")?;
     let name = match prep.url.host() {
-        Some(hc_url::Host::Ipv4(ip)) => {
-            ServerName::IpAddress(rustls::pki_types::IpAddr::V4(ip.into()))
-        }
-        Some(hc_url::Host::Ipv6(ip)) => {
-            ServerName::IpAddress(rustls::pki_types::IpAddr::V6(ip.into()))
-        }
-        _ => ServerName::try_from(host.to_string()).context("invalid TLS server name")?,
+        Some(hc_url::Host::Ipv4(ip)) => ServerName::Ip(IpAddr::V4(ip)),
+        Some(hc_url::Host::Ipv6(ip)) => ServerName::Ip(IpAddr::V6(ip)),
+        _ => ServerName::parse(host).context("invalid TLS server name")?,
     };
-    let builder = ClientConfig::builder_with_provider(Arc::new(hc_tls_provider::provider()))
-        .with_safe_default_protocol_versions()
-        .context("failed to configure TLS protocol versions")?;
     let config = if prep.insecure {
-        builder
-            .dangerous()
-            .with_custom_certificate_verifier(Arc::new(NoVerify))
-            .with_no_client_auth()
+        Config::insecure()
     } else {
-        let mut roots = rustls::RootCertStore::empty();
-        roots.extend(hc_roots::TLS_SERVER_ROOTS.iter().map(|anchor| TrustAnchor {
-            subject: Der::from_slice(anchor.subject),
-            subject_public_key_info: Der::from_slice(anchor.subject_public_key_info),
-            name_constraints: anchor.name_constraints.map(Der::from_slice),
-        }));
-        builder.with_root_certificates(roots).with_no_client_auth()
+        Config::new(&hc_roots::TLS_SERVER_ROOTS)
     };
     Ok(TlsSetup {
         config: Arc::new(config),
@@ -564,8 +544,7 @@ fn tls_setup(prep: &Prepared) -> Result<TlsSetup> {
 }
 
 struct TlsConn {
-    tcp: TcpStream,
-    session: ClientConnection,
+    stream: Stream<TcpStream>,
 }
 
 impl TlsConn {
@@ -575,65 +554,13 @@ impl TlsConn {
         timeout: Duration,
     ) -> std::result::Result<Self, ErrKind> {
         let tcp = connect_plain(addr, timeout)?;
-        let session = ClientConnection::new(setup.config.clone(), setup.name.clone())
-            .map_err(|_| ErrKind::Tls)?;
-        Ok(Self { tcp, session })
+        Ok(Self {
+            stream: Stream::new(setup.config.clone(), setup.name.clone(), tcp),
+        })
     }
 
-    fn with_mut<R>(
-        &mut self,
-        f: impl FnOnce(&mut rustls::Stream<'_, ClientConnection, TcpStream>) -> R,
-    ) -> R {
-        let mut stream = rustls::Stream::new(&mut self.session, &mut self.tcp);
-        f(&mut stream)
-    }
-}
-
-#[derive(Debug)]
-struct NoVerify;
-
-impl ServerCertVerifier for NoVerify {
-    fn verify_server_cert(
-        &self,
-        _end_entity: &CertificateDer<'_>,
-        _intermediates: &[CertificateDer<'_>],
-        _server_name: &ServerName<'_>,
-        _ocsp_response: &[u8],
-        _now: UnixTime,
-    ) -> std::result::Result<ServerCertVerified, TlsError> {
-        Ok(ServerCertVerified::assertion())
-    }
-
-    fn verify_tls12_signature(
-        &self,
-        message: &[u8],
-        cert: &CertificateDer<'_>,
-        dss: &DigitallySignedStruct,
-    ) -> std::result::Result<HandshakeSignatureValid, TlsError> {
-        rustls::crypto::verify_tls12_signature(
-            message,
-            cert,
-            dss,
-            &hc_tls_provider::verify::SUPPORTED_SIG_ALGS,
-        )
-    }
-
-    fn verify_tls13_signature(
-        &self,
-        message: &[u8],
-        cert: &CertificateDer<'_>,
-        dss: &DigitallySignedStruct,
-    ) -> std::result::Result<HandshakeSignatureValid, TlsError> {
-        rustls::crypto::verify_tls13_signature(
-            message,
-            cert,
-            dss,
-            &hc_tls_provider::verify::SUPPORTED_SIG_ALGS,
-        )
-    }
-
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        hc_tls_provider::verify::SUPPORTED_SIG_ALGS.supported_schemes()
+    fn with_mut<R>(&mut self, f: impl FnOnce(&mut Stream<TcpStream>) -> R) -> R {
+        f(&mut self.stream)
     }
 }
 
