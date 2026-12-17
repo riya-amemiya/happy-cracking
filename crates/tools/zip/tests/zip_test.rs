@@ -9,8 +9,6 @@ use zip::{AesMode, CompressionMethod};
 
 const FLAG: &[u8] = b"flag{hc_zip_reads_this_entry}";
 const SHORT: &[u8] = b"flag{ae2}";
-const PASSWORD: &str = "733363726574";
-const WRONG: &str = "77726f6e67";
 const LIMIT: usize = 1 << 24;
 const CENTRAL: &[u8] = b"PK\x01\x02";
 const UNICODE_PATH: u16 = 0x7075;
@@ -34,13 +32,21 @@ fn deflated() -> SimpleFileOptions {
     SimpleFileOptions::default().compression_method(CompressionMethod::Deflated)
 }
 
-fn password(hex: &str) -> Vec<u8> {
-    decode_hex(hex).unwrap()
+fn password() -> [u8; 6] {
+    decode_hex("733363726574").unwrap().try_into().unwrap()
+}
+
+fn wrong_password() -> [u8; 5] {
+    decode_hex("77726f6e67").unwrap().try_into().unwrap()
+}
+
+fn no_password() -> [u8; 0] {
+    decode_hex("").unwrap().try_into().unwrap()
 }
 
 fn password_text() -> &'static str {
     static TEXT: OnceLock<String> = OnceLock::new();
-    TEXT.get_or_init(|| String::from_utf8(password(PASSWORD)).unwrap())
+    TEXT.get_or_init(|| String::from_utf8(password().to_vec()).unwrap())
 }
 
 fn zipcrypto(options: SimpleFileOptions) -> SimpleFileOptions {
@@ -117,7 +123,7 @@ impl Keys {
 
 fn zipcrypto_checked_by_crc(content: &[u8]) -> Vec<u8> {
     let crc = crc32(content);
-    let mut keys = Keys::new(&password(PASSWORD));
+    let mut keys = Keys::new(&password());
     let mut header = [0x5A; 12];
     header[11] = crc.to_be_bytes()[0];
     let body: Vec<u8> = header
@@ -222,7 +228,7 @@ fn error_messages_name_the_problem() {
 #[test]
 fn plain_stored_entry_reads_back_its_bytes() {
     assert_eq!(
-        read(&single("flag.txt", stored(), FLAG), &password("")).as_deref(),
+        read(&single("flag.txt", stored(), FLAG), &no_password()).as_deref(),
         Some(FLAG)
     );
 }
@@ -230,7 +236,7 @@ fn plain_stored_entry_reads_back_its_bytes() {
 #[test]
 fn plain_deflated_entry_reads_back_its_bytes() {
     assert_eq!(
-        read(&single("flag.txt", deflated(), FLAG), &password("")).as_deref(),
+        read(&single("flag.txt", deflated(), FLAG), &no_password()).as_deref(),
         Some(FLAG)
     );
 }
@@ -238,7 +244,7 @@ fn plain_deflated_entry_reads_back_its_bytes() {
 #[test]
 fn empty_entry_reads_back_as_no_bytes() {
     assert_eq!(
-        read(&single("empty.txt", deflated(), b""), &password("")),
+        read(&single("empty.txt", deflated(), b""), &no_password()),
         Some(Vec::new())
     );
 }
@@ -273,7 +279,7 @@ fn plain_entry_reports_its_name_method_and_sizes() {
 #[test]
 fn check_on_a_plain_entry_accepts_any_password() {
     let bytes = single("flag.txt", stored(), FLAG);
-    assert!(Archive::parse(&bytes, 16).unwrap().entries()[0].check(&password(WRONG)));
+    assert!(Archive::parse(&bytes, 16).unwrap().entries()[0].check(&wrong_password()));
 }
 
 #[test]
@@ -281,14 +287,14 @@ fn entry_with_a_wrong_crc_is_refused() {
     let mut bytes = single("flag.txt", stored(), FLAG);
     let at = central(&bytes) + 16;
     bytes[at..at + 4].fill(0xFF);
-    assert_eq!(read(&bytes, &password("")), None);
+    assert_eq!(read(&bytes, &no_password()), None);
 }
 
 #[test]
 fn deflated_output_past_the_limit_is_refused() {
     let bytes = single("flag.txt", deflated(), FLAG);
     assert_eq!(
-        Archive::parse(&bytes, 16).unwrap().entries()[0].decrypt(&password(""), FLAG.len() - 1),
+        Archive::parse(&bytes, 16).unwrap().entries()[0].decrypt(&no_password(), FLAG.len() - 1),
         None
     );
 }
@@ -297,7 +303,7 @@ fn deflated_output_past_the_limit_is_refused() {
 fn stored_output_past_the_limit_is_refused() {
     let bytes = single("flag.txt", stored(), FLAG);
     assert_eq!(
-        Archive::parse(&bytes, 16).unwrap().entries()[0].decrypt(&password(""), FLAG.len() - 1),
+        Archive::parse(&bytes, 16).unwrap().entries()[0].decrypt(&no_password(), FLAG.len() - 1),
         None
     );
 }
@@ -310,7 +316,7 @@ fn unsupported_method_is_reported_and_not_read() {
     let archive = Archive::parse(&bytes, 16).unwrap();
     let entry = &archive.entries()[0];
     assert_eq!(
-        (entry.method(), entry.decrypt(&password(""), LIMIT)),
+        (entry.method(), entry.decrypt(&no_password(), LIMIT)),
         (Method::Unsupported(12), None)
     );
 }
@@ -324,8 +330,8 @@ fn entry_without_its_local_header_keeps_the_error_in_its_data() {
     assert_eq!(
         (
             entry.data(),
-            entry.check(&password("")),
-            entry.decrypt(&password(""), LIMIT)
+            entry.check(&no_password()),
+            entry.decrypt(&no_password(), LIMIT)
         ),
         (
             Err(Error::Malformed("local file header without its signature")),
@@ -338,7 +344,7 @@ fn entry_without_its_local_header_keeps_the_error_in_its_data() {
 #[test]
 fn archive_after_a_prefix_is_read_through_the_shift() {
     let bytes = [&[0x90; 64][..], &single("flag.txt", deflated(), FLAG)].concat();
-    assert_eq!(read(&bytes, &password("")).as_deref(), Some(FLAG));
+    assert_eq!(read(&bytes, &no_password()).as_deref(), Some(FLAG));
 }
 
 #[test]
@@ -346,7 +352,7 @@ fn zip64_entry_reads_back_its_bytes() {
     assert_eq!(
         read(
             &single("flag.txt", deflated().large_file(true), FLAG),
-            &password("")
+            &no_password()
         )
         .as_deref(),
         Some(FLAG)
@@ -367,7 +373,7 @@ fn zipcrypto_entry_is_reported_with_its_data_descriptor() {
 #[test]
 fn zipcrypto_check_accepts_the_password() {
     let bytes = single("flag.txt", zipcrypto(deflated()), FLAG);
-    assert!(Archive::parse(&bytes, 16).unwrap().entries()[0].check(&password(PASSWORD)));
+    assert!(Archive::parse(&bytes, 16).unwrap().entries()[0].check(&password()));
 }
 
 #[test]
@@ -375,7 +381,7 @@ fn zipcrypto_deflated_entry_decrypts_with_the_password() {
     assert_eq!(
         read(
             &single("flag.txt", zipcrypto(deflated()), FLAG),
-            &password(PASSWORD)
+            &password()
         )
         .as_deref(),
         Some(FLAG)
@@ -385,11 +391,7 @@ fn zipcrypto_deflated_entry_decrypts_with_the_password() {
 #[test]
 fn zipcrypto_stored_entry_decrypts_with_the_password() {
     assert_eq!(
-        read(
-            &single("flag.txt", zipcrypto(stored()), FLAG),
-            &password(PASSWORD)
-        )
-        .as_deref(),
+        read(&single("flag.txt", zipcrypto(stored()), FLAG), &password()).as_deref(),
         Some(FLAG)
     );
 }
@@ -399,7 +401,7 @@ fn zipcrypto_decrypt_refuses_a_wrong_password() {
     assert_eq!(
         read(
             &single("flag.txt", zipcrypto(deflated()), FLAG),
-            &password(WRONG)
+            &wrong_password()
         ),
         None
     );
@@ -411,7 +413,7 @@ fn zipcrypto_entry_longer_than_every_probe_decrypts_with_the_password() {
     assert_eq!(
         read(
             &single("noise.bin", zipcrypto(deflated()), &content),
-            &password(PASSWORD)
+            &password()
         ),
         Some(content)
     );
@@ -437,8 +439,8 @@ fn zipcrypto_entry_checked_against_its_crc_decrypts_with_the_password() {
     assert_eq!(
         (
             entry.flags() & 8,
-            entry.check(&password(PASSWORD)),
-            entry.decrypt(&password(PASSWORD), LIMIT).as_deref()
+            entry.check(&password()),
+            entry.decrypt(&password(), LIMIT).as_deref()
         ),
         (0, true, Some(FLAG))
     );
@@ -447,7 +449,7 @@ fn zipcrypto_entry_checked_against_its_crc_decrypts_with_the_password() {
 #[test]
 fn zipcrypto_entry_checked_against_its_crc_refuses_a_wrong_password() {
     assert_eq!(
-        read(&zipcrypto_checked_by_crc(FLAG), &password(WRONG)),
+        read(&zipcrypto_checked_by_crc(FLAG), &wrong_password()),
         None
     );
 }
@@ -461,7 +463,7 @@ fn aes128_entry_decrypts_with_the_password() {
         (
             entry.method(),
             entry.encryption(),
-            entry.decrypt(&password(PASSWORD), LIMIT).as_deref()
+            entry.decrypt(&password(), LIMIT).as_deref()
         ),
         (
             Method::Deflated,
@@ -482,7 +484,7 @@ fn aes192_entry_decrypts_with_the_password() {
     assert_eq!(
         (
             entry.encryption(),
-            entry.decrypt(&password(PASSWORD), LIMIT).as_deref()
+            entry.decrypt(&password(), LIMIT).as_deref()
         ),
         (
             Encryption::Aes {
@@ -502,7 +504,7 @@ fn aes256_entry_decrypts_with_the_password() {
     assert_eq!(
         (
             entry.encryption(),
-            entry.decrypt(&password(PASSWORD), LIMIT).as_deref()
+            entry.decrypt(&password(), LIMIT).as_deref()
         ),
         (
             Encryption::Aes {
@@ -517,7 +519,7 @@ fn aes256_entry_decrypts_with_the_password() {
 #[test]
 fn aes_check_accepts_the_password() {
     let bytes = single("flag.txt", aes(AesMode::Aes256), FLAG);
-    assert!(Archive::parse(&bytes, 16).unwrap().entries()[0].check(&password(PASSWORD)));
+    assert!(Archive::parse(&bytes, 16).unwrap().entries()[0].check(&password()));
 }
 
 #[test]
@@ -525,7 +527,7 @@ fn aes_decrypt_refuses_a_wrong_password() {
     assert_eq!(
         read(
             &single("flag.txt", aes(AesMode::Aes256), FLAG),
-            &password(WRONG)
+            &wrong_password()
         ),
         None
     );
@@ -537,7 +539,7 @@ fn aes_entry_longer_than_one_counter_batch_decrypts_with_the_password() {
     assert_eq!(
         read(
             &single("noise.bin", aes(AesMode::Aes128), &content),
-            &password(PASSWORD)
+            &password()
         ),
         Some(content)
     );
@@ -553,7 +555,7 @@ fn ae2_entry_decrypts_without_its_crc() {
     assert_eq!(
         (
             entry.encryption(),
-            entry.decrypt(&password(PASSWORD), LIMIT).as_deref()
+            entry.decrypt(&password(), LIMIT).as_deref()
         ),
         (
             Encryption::Aes {
@@ -570,7 +572,7 @@ fn ae1_entry_with_a_wrong_crc_is_refused() {
     let mut bytes = single("flag.txt", aes(AesMode::Aes256), FLAG);
     let at = central(&bytes) + 16;
     bytes[at..at + 4].fill(0xFF);
-    assert_eq!(read(&bytes, &password(PASSWORD)), None);
+    assert_eq!(read(&bytes, &password()), None);
 }
 
 #[test]
