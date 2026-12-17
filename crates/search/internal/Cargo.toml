@@ -2,7 +2,7 @@
 edition.workspace = true
 name = "hc-internal"
 version.workspace = true
-description = "Shared command line parser, walker, search, printer, regex, encoding, and filesystem helpers for hrg and hfd, the find and fd command lines of hfd, the Noise XX handshake, and Unicode normalization data"
+description = "Shared command line parser, walker, search, printer, regex, encoding, and filesystem helpers for hrg and hfd, the find and fd command lines of hfd, the Noise XX handshake, Unicode normalization data, and a URL parser"
 license.workspace = true
 repository.workspace = true
 
@@ -17,6 +17,7 @@ hc-noise.workspace = true
 hc-pcre.workspace = true
 hc-re.workspace = true
 hc-ucd.workspace = true
+hc-url.workspace = true
 hc-walker.workspace = true
 
 [lints]

@@ -1,6 +1,7 @@
 use super::histogram::Histogram;
 use super::{LoadReport, MAX_URL_LEN, Prepared, build_request, head, new_histogram};
 use hc_error::{Context, Result};
+use hc_url::Url;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{
@@ -12,7 +13,6 @@ use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
-use url::Url;
 
 const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 const MAX_HEADER_BYTES: usize = 64 * 1024;
@@ -517,8 +517,8 @@ enum HostMatch {
 
 fn ip_host(url: &Url) -> Option<HostMatch> {
     match url.host() {
-        Some(url::Host::Ipv4(ip)) => Some(HostMatch::Ip(IpAddr::V4(ip))),
-        Some(url::Host::Ipv6(ip)) => Some(HostMatch::Ip(IpAddr::V6(ip))),
+        Some(hc_url::Host::Ipv4(ip)) => Some(HostMatch::Ip(IpAddr::V4(ip))),
+        Some(hc_url::Host::Ipv6(ip)) => Some(HostMatch::Ip(IpAddr::V6(ip))),
         _ => None,
     }
 }
@@ -532,10 +532,10 @@ struct TlsSetup {
 fn tls_setup(prep: &Prepared) -> Result<TlsSetup> {
     let host = prep.url.host_str().context("URL is missing a host")?;
     let name = match prep.url.host() {
-        Some(url::Host::Ipv4(ip)) => {
+        Some(hc_url::Host::Ipv4(ip)) => {
             ServerName::IpAddress(rustls::pki_types::IpAddr::V4(ip.into()))
         }
-        Some(url::Host::Ipv6(ip)) => {
+        Some(hc_url::Host::Ipv6(ip)) => {
             ServerName::IpAddress(rustls::pki_types::IpAddr::V6(ip.into()))
         }
         _ => ServerName::try_from(host.to_string()).context("invalid TLS server name")?,

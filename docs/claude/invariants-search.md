@@ -25,6 +25,14 @@
   hold Unicode 17.0.0 data, so a Unicode update changes both.
   `age_names_the_code_points_that_unicode_17_added` pins the 4803 code points
   of `age=17.0`.
+- `class`, `may_read_right_to_left`, and `mark` in
+  `crates/search/url/src/idna.rs` answer from ranges written in the source.
+  The three tests of `hc-url` that compare them with the tables of `hc-ucd`
+  on every code point keep them equal, so a Unicode update of `hc-ucd`
+  runs them and corrects the ranges of the code points they report.
+- `hc-url` depends on `hc-ucd` only and has no `unsafe`. Its `Url` keeps
+  the offsets of its components as `u32`, and `Draft::finish` and
+  `Url::splice` refuse a text longer than `u32::MAX` bytes.
 - The range tables of `hc-ucd`, its `PROPERTY_NAMES`, `DECOMPOSITION` by
   code point, and `COMPOSITION` by pair stay sorted, because they are
   searched with a binary search.

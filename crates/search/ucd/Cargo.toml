@@ -2,7 +2,7 @@
 edition.workspace = true
 name = "hc-ucd"
 version.workspace = true
-description = "Unicode character data and code point sets for the regex engines of happy-cracking, canonical decomposition and composition, and Normalization Form C"
+description = "Unicode character data and code point sets for the regex engines of happy-cracking, canonical decomposition and composition, Normalization Form C, and the IDNA mapping table"
 license.workspace = true
 repository.workspace = true
 

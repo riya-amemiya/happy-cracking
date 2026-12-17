@@ -23,6 +23,7 @@ flowchart LR
     internal --> noise["hc-noise as noise"]
     internal --> re["hc-re as re"]
     internal --> ucd["hc-ucd as ucd"]
+    internal --> url["hc-url as url"]
     internal --> walker["hc-walker as walker"]
     find --> args
     find --> fs
@@ -37,6 +38,7 @@ flowchart LR
     pcre --> re
     pcre --> ucd
     re --> ucd
+    url --> ucd
 ```
 
 Each arrow is a dependency in a `Cargo.toml`. `hc-args`, `hc-charset`,
@@ -60,8 +62,9 @@ also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
 | `noise` | `hc-noise`, `crates/crypto/noise` | ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points, and the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake | [Noise](noise.md) |
 | `pcre` | `hc-pcre`, `crates/search/pcre` | `Regex`, `Config`, `MatchOptions`, `CaptureLocations`, `escape`, `Error`, `ucd`, and `charset` | [PCRE](pcre.md) |
 | `re` | `hc-re`, `crates/search/re` | `Regex`, `RegexBuilder`, `RegexSet`, `RegexSetBuilder`, `SetMatches`, `Match`, `Matches`, `CaptureLocations`, `escape`, and `Error` | [Regex engine](regex-engine.md) |
-| `ucd` | `hc-ucd`, `crates/search/ucd` | `general_category`, `grapheme_break`, the `GB_*` values, `decompose`, `Decomposition`, `compose`, and `nfc` | [Unicode data](unicode-data.md) |
+| `ucd` | `hc-ucd`, `crates/search/ucd` | `general_category`, `grapheme_break`, the `GB_*` values, `decompose`, `Decomposition`, `compose`, `nfc`, `is_nfc`, `bidi_class`, `joining_type`, `idna`, and `Idna` | [Unicode data](unicode-data.md) |
 | `unixhome` | `hc-fs`, `crates/search/fs/src/unixhome.rs`, Unix only | `home_of`, `home_from_passwd_bytes`, `read_passwd_with_limit`, `read_passwd_file_with_limit`, and `MAX_PASSWD_FILE_BYTES` (16 MiB) | [Filesystem helpers](filesystem-helpers.md) |
+| `url` | `hc-url`, `crates/search/url` | `Url`, `Host`, and `ParseError` | [URL parser](url.md) |
 | `walker` | `hc-walker`, `crates/search/walker` | `WalkBuilder`, `DirEntry`, `WalkState`, `ParallelVisitor`, `ParallelVisitorBuilder`, `tree_threads`, `FileType`, `Error`, `Match`, and the `gitignore`, `glob`, `overrides`, and `types` modules | [Walker](walker.md) |
 
 `unixhome` sits behind `#[cfg(unix)]`, so `hc_internal::unixhome` does not
@@ -73,7 +76,8 @@ exist on other targets. `hc-fs` declares it the same way, and its
 `hrg` and `hfd` are the only workspace packages whose `Cargo.toml` lists
 `hc-internal`. `happy-cracking` and the crates under `crates/crypto/` and
 `crates/tools/` do not depend on it, and neither does the nested workspace
-in `fuzz/`, which depends on `crates/app/happy-cracking`.
+in `fuzz/`, which depends on `crates/app/happy-cracking`. `hc-net` under
+`crates/tools/` takes `hc-url` as a direct dependency for `httpload`.
 
 | Package | Modules it imports | Files |
 | --- | --- | --- |
@@ -92,7 +96,7 @@ Every package of the workspace takes its version from `[workspace.package]`
 in the root `Cargo.toml`, which is `1.8.0`. `[workspace.dependencies]` lists
 every `hc-*` crate with its path and an `=` requirement on that version, for
 example `hc-internal = { path = "crates/search/internal", version =
-"=1.8.0" }`. `hc-internal` names its eleven crates with
+"=1.8.0" }`. `hc-internal` names its twelve crates with
 `workspace = true`, so a release of `hc-internal` depends on the crates of
 the same release. A version change edits `[workspace.package]` and every `=`
 requirement together, and the README of `hc-internal` shows the version in
