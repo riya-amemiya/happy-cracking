@@ -1,8 +1,8 @@
 use std::hint::black_box;
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use hc_noise::noise::{Handshake, Keypair, Role};
-use hc_noise::{aead, blake2s, chacha20, poly1305, random, x25519};
+use hc_noise::{aead, blake2s, chacha20, poly1305, x25519};
 
 const VOLUME: u32 = 64 << 20;
 
@@ -60,16 +60,19 @@ fn handshake(secrets: &[[u8; 32]; 4]) {
     ));
 }
 
-fn random<const N: usize>() -> [u8; N] {
-    let mut bytes = [0; N];
-    random::fill(&mut bytes).unwrap();
-    bytes
+fn seed<const N: usize>(shift: usize) -> [u8; N] {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+        .to_le_bytes();
+    std::array::from_fn(|at| nanos[(at + shift) % nanos.len()])
 }
 
 fn main() {
-    let key = random();
-    let nonce = random();
-    let secrets = std::array::from_fn(|_| random());
+    let key = seed(0);
+    let nonce = seed(1);
+    let secrets = std::array::from_fn(|index| seed(index + 2));
     for size in [64, 1000, 4096, 65519] {
         let plain = vec![0x5a; size];
         let mut sealed = vec![0; size + aead::TAG];
