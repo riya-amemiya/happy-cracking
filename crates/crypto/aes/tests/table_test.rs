@@ -1,3 +1,5 @@
+use std::array::from_fn;
+
 use hc_aes::{Aes, HybridAes, TableAes};
 use hc_encoding::hex::decode_hex;
 
@@ -65,12 +67,16 @@ fn aes_rejects_keys_of_other_lengths() {
 struct XorShift(u64);
 
 impl XorShift {
+    fn byte(&mut self) -> u8 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 as u8
+    }
+
     fn fill(&mut self, bytes: &mut [u8]) {
         for byte in bytes {
-            self.0 ^= self.0 << 13;
-            self.0 ^= self.0 >> 7;
-            self.0 ^= self.0 << 17;
-            *byte = self.0 as u8;
+            *byte = self.byte();
         }
     }
 }
@@ -115,8 +121,7 @@ fn table_aes_chains_cbc_blocks_and_returns_the_last_ciphertext_as_the_next_iv() 
         let mut key = vec![0; key_len];
         random.fill(&mut key);
         let cipher = TableAes::new(&key).unwrap();
-        let mut iv = [0; 16];
-        random.fill(&mut iv);
+        let mut iv: [u8; 16] = from_fn(|_| random.byte());
         let mut blocks = vec![[0; 16]; 5];
         random.fill(blocks.as_flattened_mut());
         let mut expected = blocks.clone();
