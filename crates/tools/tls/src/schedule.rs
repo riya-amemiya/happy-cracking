@@ -51,7 +51,9 @@ pub struct TrafficKeys {
 
 pub fn traffic_keys(alg: HashAlg, secret: &[u8], key_len: usize) -> TrafficKeys {
     let key = expand_label(alg, secret, b"key", &[], key_len);
-    let mut iv = [0u8; 12];
-    iv.copy_from_slice(&expand_label(alg, secret, b"iv", &[], 12));
-    TrafficKeys { key, iv }
+    let iv = expand_label(alg, secret, b"iv", &[], 12);
+    TrafficKeys {
+        key,
+        iv: std::array::from_fn(|i| iv[i]),
+    }
 }

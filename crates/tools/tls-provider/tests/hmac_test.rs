@@ -132,7 +132,7 @@ fn hkdf_expand_over_info_parts_matches_their_concatenation() {
 
 #[test]
 fn hkdf_expand_returns_exactly_the_requested_length() {
-    let prk = hkdf_extract(HashAlg::Sha256, b"salt", b"ikm");
+    let prk = hkdf_extract(HashAlg::Sha256, &unhex("73616c74"), b"ikm");
     for len in [0, 1, 31, 32, 33, 100] {
         assert_eq!(
             hkdf_expand(HashAlg::Sha256, &prk, &[b"info"], len).len(),

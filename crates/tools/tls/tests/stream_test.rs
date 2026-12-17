@@ -582,7 +582,7 @@ fn update_secret(alg: HashAlg, secret: &[u8]) -> Vec<u8> {
 }
 
 fn binder(alg: HashAlg, psk: &[u8], truncated: &[u8]) -> Vec<u8> {
-    let early = extract(alg, &zeros(alg), psk);
+    let early = extract(alg, &[], psk);
     let key = derive_secret(alg, &early, b"res binder", &empty_hash(alg));
     finished(alg, &key, &alg.digest(&[truncated]))
 }
@@ -748,7 +748,7 @@ fn server_hello13(
     ));
     let alg = suite.alg;
     let zero = zeros(alg);
-    let early = extract(alg, &zero, psk.unwrap_or(&zero));
+    let early = extract(alg, &[], psk.unwrap_or(&zero));
     let derived = derive_secret(alg, &early, b"derived", &empty_hash(alg));
     let secret = extract(alg, &derived, &shared);
     let hash = peer.transcript_hash(alg);

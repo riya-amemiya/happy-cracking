@@ -68,12 +68,12 @@ impl Sealer {
     }
 
     pub fn tls12(cipher: Cipher, key: &[u8], iv: &[u8], extra: &[u8]) -> Result<Self, Error> {
-        let mut full = [0u8; 12];
-        full[..iv.len()].copy_from_slice(iv);
-        full[iv.len()..iv.len() + extra.len()].copy_from_slice(extra);
         Ok(Self::Tls12 {
             aead: cipher.aead(key).ok_or(Error::Internal)?,
-            iv: full,
+            iv: [iv, extra]
+                .concat()
+                .try_into()
+                .map_err(|_| Error::Internal)?,
             explicit: !extra.is_empty(),
             seq: 0,
         })
@@ -148,17 +148,17 @@ impl Opener {
     pub fn tls12(cipher: Cipher, key: &[u8], iv: &[u8]) -> Result<Self, Error> {
         let aead = cipher.aead(key).ok_or(Error::Internal)?;
         if cipher.tls12_explicit_len() == 0 {
-            let mut full = [0u8; 12];
-            full.copy_from_slice(iv);
             Ok(Self::Tls12ChaCha {
                 aead,
-                iv: full,
+                iv: iv.try_into().map_err(|_| Error::Internal)?,
                 seq: 0,
             })
         } else {
-            let mut salt = [0u8; 4];
-            salt.copy_from_slice(iv);
-            Ok(Self::Tls12Gcm { aead, salt, seq: 0 })
+            Ok(Self::Tls12Gcm {
+                aead,
+                salt: iv.try_into().map_err(|_| Error::Internal)?,
+                seq: 0,
+            })
         }
     }
 
@@ -197,9 +197,8 @@ impl Opener {
             }
             Self::Tls12Gcm { aead, salt, seq } => {
                 let plain_len = len.checked_sub(8 + TAG_LEN).ok_or(Error::BadRecordMac)?;
-                let mut nonce = [0u8; 12];
-                nonce[..4].copy_from_slice(salt);
-                nonce[4..].copy_from_slice(&payload[..8]);
+                let nonce: [u8; 12] =
+                    std::array::from_fn(|i| if i < 4 { salt[i] } else { payload[i - 4] });
                 aead.open_appended(&nonce, &tls12_aad(*seq, typ, plain_len), &mut payload[8..])
                     .map_err(|_| Error::BadRecordMac)?;
                 *seq = seq.checked_add(1).ok_or(Error::Internal)?;
