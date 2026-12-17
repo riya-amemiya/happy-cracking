@@ -354,3 +354,26 @@ fn hrg_search_zip_reads_dash_prefixed_gz() {
     );
     fs::remove_dir_all(&dir).unwrap();
 }
+
+#[cfg(unix)]
+#[test]
+fn hrg_leaves_out_the_file_that_its_output_goes_to() {
+    let dir = scratch("skip_stdout");
+    put(&dir, "a.txt", b"needle\n");
+    put(&dir, "out.txt", b"needle of an earlier run\n");
+    let out = fs::OpenOptions::new()
+        .append(true)
+        .open(dir.join("out.txt"))
+        .unwrap();
+    let status = hrg()
+        .current_dir(&dir)
+        .args(["-j1", "needle", "."])
+        .stdin(Stdio::null())
+        .stdout(out)
+        .status()
+        .unwrap();
+    let written = fs::read_to_string(dir.join("out.txt")).unwrap();
+    fs::remove_dir_all(&dir).unwrap();
+    assert!(status.success());
+    assert_eq!(written, "needle of an earlier run\n./a.txt:needle\n");
+}
