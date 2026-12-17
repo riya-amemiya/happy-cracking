@@ -148,10 +148,7 @@ struct Parser<'a> {
     pending: Option<(usize, Vec<OsString>)>,
 }
 
-pub(super) fn parse(
-    name: &str,
-    args: Vec<OsString>,
-) -> Result<(Opts, Completions), Stop> {
+pub(super) fn parse(name: &str, args: Vec<OsString>) -> Result<(Opts, Completions), Stop> {
     let mut parser = Parser {
         name,
         entries: Vec::new(),
