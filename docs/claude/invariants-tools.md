@@ -87,10 +87,20 @@
   tickets for each, cuts a ticket lifetime to 604800 seconds, uses a ticket
   once, and removes the TLS 1.2 session of a server after a TLS 1.3 handshake
   with it and after a resumption whose `Finished` does not decrypt.
-- The AEADs of `hc-tls-provider` check the tag before they decrypt, so a
-  refused buffer keeps its ciphertext, and `KeyShare` overwrites its secret
-  with zeros in `Drop`. A peer share of X25519 that gives an all-zero secret
-  and a P-256 or P-384 share off the curve are refused.
+- A refused buffer of the AEADs of `hc-tls-provider` keeps its ciphertext:
+  ChaCha20-Poly1305 and AES-GCM records of at most 96 bytes check the tag
+  before they decrypt, and a longer AES-GCM record decrypts while it hashes
+  and runs its keystream over the buffer again when the tag does not match.
+  `tampered_ciphertext_is_rejected_and_left_encrypted` of `aead_test.rs` and
+  `open_rejects_bad_tag_on_long_text_and_keeps_ciphertext` of `gcm_test.rs`
+  pin both paths. `KeyShare` overwrites its secret with zeros in `Drop`. A
+  peer share of X25519 that gives an all-zero secret and a P-256 or P-384
+  share off the curve are refused.
+- AES-GCM runs AES on the constant-time `Aes` and `Keystream` of `hc-aes`
+  and multiplies by powers of `H` with masked integer multiplications. Its
+  GHASH tables, built after a key has hashed 32 KiB, are indexed by the bytes
+  of the ciphertext, the additional data, and the lengths alone, never by
+  the key, `H`, or the plaintext.
 - An RSA key has 2048 to 8192 bits and an odd exponent of at least 3 and at
   most 33 bits.
 - `hc-x509` builds a path with at most 6 intermediates and stops after 100

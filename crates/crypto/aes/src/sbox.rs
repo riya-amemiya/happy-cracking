@@ -1,6 +1,21 @@
 use core::array::from_fn;
+use core::ops::{BitAnd, BitOr, BitXor, Not};
 
-pub(crate) fn forward<const LANES: usize>(planes: &mut [[u8; LANES]; 8]) {
+pub(crate) const INPUT_MASK: u8 = 0x9c;
+
+pub(crate) const OUTPUT_MASK: u8 = 0xbd;
+
+pub(crate) trait Bits:
+    Copy + BitAnd<Output = Self> + BitOr<Output = Self> + BitXor<Output = Self> + Not<Output = Self>
+{
+}
+
+impl<T> Bits for T where
+    T: Copy + BitAnd<Output = T> + BitOr<Output = T> + BitXor<Output = T> + Not<Output = T>
+{
+}
+
+pub(crate) fn forward<T: Bits, const LANES: usize>(planes: &mut [[T; LANES]; 8]) {
     for lane in 0..LANES {
         let [u7, u6, u5, u4, u3, u2, u1, u0] = from_fn(|bit| planes[bit][lane]);
 
@@ -28,20 +43,20 @@ pub(crate) fn forward<const LANES: usize>(planes: &mut [[u8; LANES]; 8]) {
         let y21 = y13 ^ y16;
         let y18 = u0 ^ y16;
 
-        let t2 = y12 & y15;
-        let t3 = y3 & y6;
+        let t2 = y12 | y15;
+        let t3 = y3 & !y6;
         let t4 = t3 ^ t2;
-        let t5 = y4 & u7;
+        let t5 = u7 & !y4;
         let t6 = t5 ^ t2;
-        let t7 = y13 & y16;
+        let t7 = y16 & !y13;
         let t8 = y5 & y1;
         let t9 = t8 ^ t7;
-        let t10 = y2 & y7;
+        let t10 = y7 & !y2;
         let t11 = t10 ^ t7;
         let t12 = y9 & y11;
-        let t13 = y14 & y17;
+        let t13 = y14 & !y17;
         let t14 = t13 ^ t12;
-        let t15 = y8 & y10;
+        let t15 = y8 & !y10;
         let t16 = t15 ^ t12;
         let t17 = t4 ^ t14;
         let t18 = t6 ^ t16;
@@ -52,20 +67,20 @@ pub(crate) fn forward<const LANES: usize>(planes: &mut [[u8; LANES]; 8]) {
         let t23 = t19 ^ y21;
         let t24 = t20 ^ y18;
         let t25 = t21 ^ t22;
-        let t26 = t21 & t23;
+        let t26 = t21 | t23;
         let t27 = t24 ^ t26;
-        let t28 = t25 & t27;
+        let t28 = t27 & !t25;
         let t29 = t28 ^ t22;
         let t30 = t23 ^ t24;
         let t31 = t22 ^ t26;
-        let t32 = t31 & t30;
+        let t32 = t30 & !t31;
         let t33 = t32 ^ t24;
         let t34 = t23 ^ t33;
         let t35 = t27 ^ t33;
-        let t36 = t24 & t35;
+        let t36 = t24 | t35;
         let t37 = t36 ^ t34;
         let t38 = t27 ^ t36;
-        let t39 = t29 & t38;
+        let t39 = t29 & !t38;
         let t40 = t25 ^ t39;
         let t41 = t40 ^ t37;
         let t42 = t29 ^ t33;
@@ -73,23 +88,23 @@ pub(crate) fn forward<const LANES: usize>(planes: &mut [[u8; LANES]; 8]) {
         let t44 = t33 ^ t37;
         let t45 = t42 ^ t41;
 
-        let z0 = t44 & y15;
-        let z1 = t37 & y6;
-        let z2 = t33 & u7;
-        let z3 = t43 & y16;
-        let z4 = t40 & y1;
+        let z0 = t44 & !y15;
+        let z1 = t37 | y6;
+        let z2 = u7 & !t33;
+        let z3 = y16 & !t43;
+        let z4 = y1 & !t40;
         let z5 = t29 & y7;
-        let z6 = t42 & y11;
-        let z7 = t45 & y17;
-        let z8 = t41 & y10;
-        let z9 = t44 & y12;
-        let z10 = t37 & y3;
-        let z11 = t33 & y4;
-        let z12 = t43 & y13;
-        let z13 = t40 & y5;
-        let z14 = t29 & y2;
-        let z15 = t42 & y9;
-        let z16 = t45 & y14;
+        let z6 = y11 & !t42;
+        let z7 = t45 | y17;
+        let z8 = t41 & !y10;
+        let z9 = t44 & !y12;
+        let z10 = y3 & !t37;
+        let z11 = t33 | y4;
+        let z12 = t43 | y13;
+        let z13 = y5 & !t40;
+        let z14 = t29 & !y2;
+        let z15 = y9 & !t42;
+        let z16 = y14 & !t45;
         let z17 = t41 & y8;
 
         let w1 = z15 ^ z16;
@@ -269,13 +284,11 @@ pub(crate) fn inverse<const LANES: usize>(planes: &mut [[u8; LANES]; 8]) {
 }
 
 pub(crate) fn sub_word(word: u32) -> u32 {
-    let mut planes: [[u8; 1]; 8] =
-        from_fn(|bit| [((word >> bit & 0x0101_0101).wrapping_mul(0x0102_0408) >> 24) as u8]);
+    let word = word ^ u32::from_ne_bytes([INPUT_MASK; 4]);
+    let mut planes: [[u32; 1]; 8] = from_fn(|bit| [word >> bit]);
     forward(&mut planes);
-    planes
-        .iter()
-        .enumerate()
-        .fold(0x6363_6363, |out, (bit, [plane])| {
-            out ^ (u32::from(*plane).wrapping_mul(0x0020_4081) & 0x0101_0101) << bit
-        })
+    planes.iter().enumerate().fold(
+        u32::from_ne_bytes([0x63 ^ OUTPUT_MASK; 4]),
+        |out, (bit, [plane])| out ^ (plane & 0x0101_0101) << bit,
+    )
 }

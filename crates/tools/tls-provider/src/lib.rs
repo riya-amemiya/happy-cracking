@@ -5,6 +5,7 @@ pub mod digest;
 pub mod ecdsa;
 pub mod ed25519;
 pub mod gcm;
+mod ghash;
 pub mod hash;
 pub mod hmac;
 pub mod kx;

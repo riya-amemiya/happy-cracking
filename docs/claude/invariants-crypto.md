@@ -130,20 +130,32 @@
 
 ## AES
 
-- `hc-aes` has no `unsafe` and no dependency. `Aes` reads no memory at an
-  address that depends on the key or the data and takes no branch on them.
-  `TableAes` and the table blocks of `HybridAes` index their tables with
-  bytes of the state, so their timing depends on the cache, and only the
-  WinZip AES entries of `hc-zip`, which `zipcrack` decrypts with passwords
-  that it tries itself, run on `HybridAes`.
+- `hc-aes` has no `unsafe` and no dependency. `Aes` and its `Keystream`,
+  in every pass of 8 to 128 blocks, read no memory at an address that depends
+  on the key or the data and take no branch on them, and the AES-GCM of
+  `hc-tls-provider` runs on them. `TableAes` and the table blocks of
+  `HybridAes` index their tables with bytes of the state, so their timing
+  depends on the cache, and only the WinZip AES entries of `hc-zip`, which
+  `zipcrack` decrypts with passwords that it tries itself, run on
+  `HybridAes`.
+- The encryption round keys of `fixslice`, `wide`, and `sliced` carry
+  `INPUT_MASK` and `OUTPUT_MASK` of `sbox`, which `sbox::forward` expects on
+  its inputs and leaves on its outputs, so a change to the masks or to the
+  gates of `forward` changes the round keys with them. A state that enters the
+  bitsliced rounds from elsewhere, as the second-round states of the table
+  rounds do in `RoundKeys::encrypt_counters_with`, gets `INPUT_MASK` before
+  the first `forward`. `sbox::inverse` and the decryption keys carry no masks.
 - `Aes::new`, `TableAes::new`, and `HybridAes::new` return `None` for a key of
   any length other than 16, 24, or 32 bytes.
 - `table_test.rs` pins the examples of appendix C of FIPS-197 for the three
   key lengths, and `aes_test.rs` pins the ECB vectors of NIST. `aes_test.rs`
-  compares `Aes` with `TableAes` on runs of 1 to 20 blocks and
-  `table_test.rs` compares `HybridAes` with `TableAes` on runs of 0 to 60
-  blocks, so a change to a round, the key schedule, a table, or the split of
-  `HybridAes` keeps all three types equal. `table_test.rs` also compares
+  compares `Aes` with `TableAes` on runs of 1 to 20 blocks and of 24 to 130
+  blocks, which reach the 16, 32, and 64-block passes, `keystream_test.rs`
+  compares `Keystream::fill` with `TableAes` on each counter block from starts
+  inside and at the edge of a run of 128 and across the wrap of the counter,
+  and `table_test.rs` compares `HybridAes` with `TableAes` on runs of 0 to 60
+  blocks, so a change to a round, the key schedule, a table, a pass, or the
+  split of `HybridAes` keeps all three types equal. `table_test.rs` also compares
   `apply_ctr_le` with `TableAes` on each counter, including counters that
   change more than their low byte and that wrap, so a change to the
   precomputed first two rounds or to the bitsliced placement of the second

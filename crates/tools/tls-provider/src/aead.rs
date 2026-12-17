@@ -8,14 +8,14 @@ pub const TAG_LEN: usize = 16;
 pub struct AeadError;
 
 pub enum Aead {
-    AesGcm(AesGcm),
+    AesGcm(Box<AesGcm>),
     ChaCha20Poly1305([u8; 32]),
 }
 
 impl Aead {
     #[must_use]
     pub fn aes_gcm(key: &[u8]) -> Option<Self> {
-        AesGcm::new(key).map(Self::AesGcm)
+        AesGcm::new(key).map(|gcm| Self::AesGcm(Box::new(gcm)))
     }
 
     #[must_use]

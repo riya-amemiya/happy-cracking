@@ -117,6 +117,7 @@ flowchart TD
     x509 --> provider
     provider --> noise
     provider --> bigint
+    provider --> aes
     crack --> digest
     crack --> noise
     crack --> par
@@ -185,7 +186,7 @@ flowchart TD
 | Crate | Modules | Responsibility |
 | --- | --- | --- |
 | `happy-cracking` | `main`, `lib`, `crypto` | The `happy-cracking` command line with its subcommands in categories, and the library that re-exports the modules of the `hc-*` crates |
-| `hc-aes` | `fixslice`, `hybrid`, `lib`, `sbox`, `table` | AES-128, AES-192, and AES-256 in safe Rust with no dependencies, as the constant-time bitsliced `Aes`, the lookup-table `TableAes`, and `HybridAes`, which runs both side by side over many blocks, behind the WinZip AES entries of `hc-zip` |
+| `hc-aes` | `fixslice`, `hybrid`, `lib`, `sbox`, `sliced`, `table`, `wide` | AES-128, AES-192, and AES-256 in safe Rust with no dependencies, as the constant-time bitsliced `Aes`, which runs passes of 8, 16, 32, or 64 blocks, with its counter-mode `Keystream`, which adds passes of 128 counter blocks, the lookup-table `TableAes`, and `HybridAes`, which runs both side by side over many blocks, behind the WinZip AES entries of `hc-zip` and the AES-GCM of `hc-tls-provider` |
 | `hc-encoding` | `a1z26`, `base32`, `base45`, `base58`, `base62`, `base64`, `base85`, `base91`, `baudot`, `binary`, `braille`, `hex`, `morse`, `nato`, `phone`, `quotedprintable`, `semaphore`, `tapcode`, `url`, `uuencode` | Encoders and decoders of the base-N encodings, the byte encodings, and the text codes |
 | `hc-cipher` | `adfgvx`, `affine`, `atbash`, `baconian`, `beaufort`, `bifid`, `caesar`, `columnar`, `enigma`, `foursquare`, `gronsfeld`, `hill`, `playfair`, `polybius`, `polybius_utils`, `railfence`, `rot`, `shared`, `substitution`, `vigenere` | Classic ciphers with their brute force, key length estimation, cracking, solving, and Enigma crib recovery |
 | `hc-digest` | `buffer`, `lanes`, `md4`, `md5`, `sha1`, `sha256`, `sha512` | MD4 and MD5 written in the crate, and SHA-1, SHA-256, SHA-384, and SHA-512 with their padding in the crate around the compression functions of the `sha1` and `sha2` crates, behind one `Digest` trait with streaming, one-shot, and eight-lane hashing and the public SHA-1 and SHA-256 compression functions |
@@ -202,7 +203,7 @@ flowchart TD
 | `hc-roots` | `tables` | The 112 root certificates that Mozilla trusts for TLS servers, as the subject, the subject public key info, and the name constraints of each, with no dependencies |
 | `hc-tls` | `cache`, `codec`, `record`, `schedule`, `stream`, `suites` | TLS 1.3 and TLS 1.2 client over any `Read + Write` stream with 9 cipher suites, the groups X25519, secp256r1, and secp384r1, `HelloRetryRequest`, resumption by TLS 1.3 tickets and TLS 1.2 tickets and session ids from a cache shared through `Config`, key updates, and certificate checks through `hc-x509`, behind `httpload` |
 | `hc-x509` | `cert`, `constraints`, `der`, `dns`, `error`, `name`, `path`, `signature`, `time` | X.509 server certificate verification, which parses certificates, builds a path from the leaf through the intermediates to a trust anchor of `hc-roots`, checks validity, extended key usage, basic and name constraints, and signatures with `hc-tls-provider`, and matches DNS names and IP addresses |
-| `hc-tls-provider` | `aead`, `ct`, `der`, `digest`, `ecdsa`, `ed25519`, `gcm`, `hash`, `hmac`, `kx`, `nist`, `random`, `rsa`, `verify` | The cryptography of `hc-tls` and `hc-x509` with AES-GCM, ChaCha20-Poly1305, transcript hashes, HMAC and HKDF, X25519, P-256, and P-384 key shares, and the ECDSA, Ed25519, and RSA checks of signatures, which signs nothing and takes ChaCha20-Poly1305, X25519, the Edwards25519 points, and random bytes from `hc-noise` and its big integers from `hc-bigint` |
+| `hc-tls-provider` | `aead`, `ct`, `der`, `digest`, `ecdsa`, `ed25519`, `gcm`, `ghash`, `hash`, `hmac`, `kx`, `nist`, `random`, `rsa`, `verify` | The cryptography of `hc-tls` and `hc-x509` with AES-GCM, ChaCha20-Poly1305, transcript hashes, HMAC and HKDF, X25519, P-256, and P-384 key shares, and the ECDSA, Ed25519, and RSA checks of signatures, which signs nothing and takes the AES of AES-GCM from `hc-aes`, ChaCha20-Poly1305, X25519, the Edwards25519 points, and random bytes from `hc-noise`, and its big integers from `hc-bigint` |
 | `hc-re` | `columns`, `dfa`, `hir`, `nfa`, `parse`, `pike`, `prefilter`, `set`, `sparse`, `split`, `tables`, `unicode`, `utf8` | Regular expression engine with the syntax and the leftmost-first matches of the regex crate, with a Thompson NFA, lazy DFAs, a PikeVM, literal prefilters, and `RegexSet` |
 | `hc-pcre` | `ast`, `check`, `compile`, `error`, `lits`, `parse`, `possess`, `prefilter`, `prog`, `start`, `utf8check`, `vm` | PCRE2 compatible backtracking engine behind `--pcre2` of `hrg`, with the PCRE2 options, verbs, and error codes, and a literal prefilter that searches with `hc-re` |
 | `hc-ucd` | `charset`, `tables` | Unicode 17.0.0 tables of general categories, scripts, binary properties, grapheme breaks, bidi classes, case folding, PCRE2 property names, canonical decomposition and composition, joining types, and the IDNA mapping of UTS #46, with the `CharSet` range type and `nfc`, Normalization Form C of a string |
@@ -230,7 +231,7 @@ Each topic has its own file in `docs/architecture/`.
 - [Command line](architecture/command-line.md) covers how `main.rs` parses a command, groups the commands into categories, and reaches the `run()` of a module, and what `cli_help_test.rs` pins.
 - [Encodings](architecture/encodings.md) covers the base-N encodings, the byte encodings, and the text codes of `hc-encoding`.
 - [Classic ciphers](architecture/classic-ciphers.md) covers the ciphers of `hc-cipher`, their shared helpers, and their brute force, cracking, solving, and crib recovery.
-- [AES](architecture/aes.md) covers the constant-time `Aes`, the lookup-table `TableAes`, and `HybridAes` of `hc-aes`, their key schedule, and how their rounds are laid out for speed.
+- [AES](architecture/aes.md) covers the constant-time `Aes` and its `Keystream`, the lookup-table `TableAes`, and `HybridAes` of `hc-aes`, their key schedule, and how their rounds are laid out for speed.
 - [Symmetric ciphers](architecture/symmetric-ciphers.md) covers AES, DES, RC4, the one-time pad, XOR and its cracking, bit rotation, and padding.
 - [Message digests](architecture/digests.md) covers the `Digest` trait of `hc-digest`, its buffering and padding, its eight-lane batches, and how the MD4 and MD5 rounds are laid out.
 - [Hashes and JWT](architecture/hashes-and-jwt.md) covers hashing, hash identification, HMAC, CRC32 and its forgery, length extension, and the JWT attacks.

@@ -1,160 +1,227 @@
-use aes::cipher::{Array, BlockCipherEncrypt, KeyInit};
-use aes::{Aes128, Aes256};
+use core::array::from_fn;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-enum BlockCipher {
-    Aes128(Box<Aes128>),
-    Aes256(Box<Aes256>),
+use hc_aes::{Aes, SLICED};
+
+use crate::ghash::{Acc, Key, Power, ROWS, Sums, Tables, finish, total};
+
+const CHUNK_BYTES: usize = 16 * SLICED;
+const FIRST_BYTES: usize = CHUNK_BYTES - 32;
+const SHORT: usize = 8;
+const SHORT_BYTES: usize = 16 * (SHORT - 2);
+const TABLE_BYTES: usize = 1 << 15;
+
+fn lengths(aad_len: usize, text_len: usize) -> [u8; 16] {
+    (u128::from((aad_len as u64) * 8) << 64 | u128::from((text_len as u64) * 8)).to_be_bytes()
 }
 
-impl BlockCipher {
-    fn encrypt(&self, block: [u8; 16]) -> [u8; 16] {
-        let mut array = Array::from(block);
-        match self {
-            Self::Aes128(cipher) => cipher.encrypt_block(&mut array),
-            Self::Aes256(cipher) => cipher.encrypt_block(&mut array),
+fn xor(data: &mut [u8], stream: &[[u8; 16]]) {
+    for (byte, k) in data.iter_mut().zip(stream.as_flattened()) {
+        *byte ^= k;
+    }
+}
+
+struct Ghash<'a> {
+    powers: &'a [Power],
+    tables: Option<&'a Tables>,
+    y: u128,
+    sums: Sums,
+    acc: Acc,
+    slot: usize,
+    carried: bool,
+}
+
+impl<'a> Ghash<'a> {
+    fn new(key: &'a Key, tables: Option<&'a Tables>, aad: &[u8], text_len: usize) -> Self {
+        let blocks = aad.len().div_ceil(16) + text_len.div_ceil(16) + 1;
+        let powers = key.powers(if tables.is_some() { 0 } else { blocks });
+        let group = if tables.is_some() { ROWS } else { powers.len() };
+        let mut ghash = Self {
+            powers,
+            tables,
+            y: 0,
+            sums: Sums::default(),
+            acc: Acc::default(),
+            slot: (group - blocks % group) % group,
+            carried: false,
+        };
+        ghash.absorb_padded(aad);
+        ghash
+    }
+
+    fn absorb(&mut self, block: &[u8; 16]) {
+        if let Some(tables) = self.tables {
+            self.look_up(tables, core::slice::from_ref(block));
+            return;
         }
-        array.into()
+        self.multiply(block);
     }
-}
 
-fn bmul64(x: u64, y: u64) -> u64 {
-    const M0: u64 = 0x1111_1111_1111_1111;
-    const M1: u64 = 0x2222_2222_2222_2222;
-    const M2: u64 = 0x4444_4444_4444_4444;
-    const M3: u64 = 0x8888_8888_8888_8888;
-    let (x0, x1, x2, x3) = (x & M0, x & M1, x & M2, x & M3);
-    let (y0, y1, y2, y3) = (y & M0, y & M1, y & M2, y & M3);
-    let z0 = x0.wrapping_mul(y0) ^ x1.wrapping_mul(y3) ^ x2.wrapping_mul(y2) ^ x3.wrapping_mul(y1);
-    let z1 = x0.wrapping_mul(y1) ^ x1.wrapping_mul(y0) ^ x2.wrapping_mul(y3) ^ x3.wrapping_mul(y2);
-    let z2 = x0.wrapping_mul(y2) ^ x1.wrapping_mul(y1) ^ x2.wrapping_mul(y0) ^ x3.wrapping_mul(y3);
-    let z3 = x0.wrapping_mul(y3) ^ x1.wrapping_mul(y2) ^ x2.wrapping_mul(y1) ^ x3.wrapping_mul(y0);
-    (z0 & M0) | (z1 & M1) | (z2 & M2) | (z3 & M3)
-}
-
-struct Ghash {
-    h0: u64,
-    h1: u64,
-    y0: u64,
-    y1: u64,
-}
-
-impl Ghash {
-    fn new(h: [u8; 16]) -> Self {
-        let (hi, lo) = h.split_at(8);
-        Self {
-            h1: u64::from_be_bytes(hi.try_into().unwrap_or([0; 8])),
-            h0: u64::from_be_bytes(lo.try_into().unwrap_or([0; 8])),
-            y0: 0,
-            y1: 0,
+    #[inline(never)]
+    fn multiply(&mut self, block: &[u8; 16]) {
+        self.powers[self.slot].absorb(&mut self.sums, u128::from_be_bytes(*block) ^ self.y);
+        self.y = 0;
+        self.slot += 1;
+        if self.slot == self.powers.len() {
+            self.y = finish(&self.sums);
+            self.sums = Sums::default();
+            self.slot = 0;
         }
     }
 
-    fn block(&mut self, block: &[u8; 16]) {
-        let (hi, lo) = block.split_at(8);
-        let y1 = self.y1 ^ u64::from_be_bytes(hi.try_into().unwrap_or([0; 8]));
-        let y0 = self.y0 ^ u64::from_be_bytes(lo.try_into().unwrap_or([0; 8]));
-        let (h0, h1) = (self.h0, self.h1);
-        let (h0r, h1r) = (h0.reverse_bits(), h1.reverse_bits());
-        let (y0r, y1r) = (y0.reverse_bits(), y1.reverse_bits());
-        let z0 = bmul64(y0, h0);
-        let z1 = bmul64(y1, h1);
-        let mut z2 = bmul64(y0 ^ y1, h0 ^ h1);
-        let mut z0h = bmul64(y0r, h0r);
-        let mut z1h = bmul64(y1r, h1r);
-        let mut z2h = bmul64(y0r ^ y1r, h0r ^ h1r);
-        z2 ^= z0 ^ z1;
-        z2h ^= z0h ^ z1h;
-        z0h = z0h.reverse_bits() >> 1;
-        z1h = z1h.reverse_bits() >> 1;
-        z2h = z2h.reverse_bits() >> 1;
-        let mut v0 = z0;
-        let mut v1 = z0h ^ z2;
-        let mut v2 = z1 ^ z2h;
-        let mut v3 = z1h;
-        v3 = (v3 << 1) | (v2 >> 63);
-        v2 = (v2 << 1) | (v1 >> 63);
-        v1 = (v1 << 1) | (v0 >> 63);
-        v0 <<= 1;
-        v2 ^= v0 ^ (v0 >> 1) ^ (v0 >> 2) ^ (v0 >> 7);
-        v1 ^= (v0 << 63) ^ (v0 << 62) ^ (v0 << 57);
-        v3 ^= v1 ^ (v1 >> 1) ^ (v1 >> 2) ^ (v1 >> 7);
-        v2 ^= (v1 << 63) ^ (v1 << 62) ^ (v1 << 57);
-        self.y0 = v2;
-        self.y1 = v3;
+    fn absorb_blocks(&mut self, blocks: &[[u8; 16]]) {
+        if let Some(tables) = self.tables {
+            self.look_up(tables, blocks);
+            return;
+        }
+        for block in blocks {
+            self.absorb(block);
+        }
     }
 
-    fn update_padded(&mut self, data: &[u8]) {
-        for chunk in data.chunks(16) {
+    fn look_up(&mut self, tables: &Tables, mut blocks: &[[u8; 16]]) {
+        while !blocks.is_empty() {
+            let (now, rest) = blocks.split_at(blocks.len().min(ROWS - self.slot));
+            tables.lookups(self.slot, now, &mut self.acc);
+            self.slot += now.len();
+            if self.slot == ROWS {
+                self.carry(tables);
+            }
+            blocks = rest;
+        }
+    }
+
+    #[inline(never)]
+    fn carry(&mut self, tables: &Tables) {
+        let sum = total(&self.acc);
+        self.y = if self.carried {
+            tables.jump(self.y) ^ sum
+        } else {
+            sum
+        };
+        self.carried = true;
+        self.acc = Acc::default();
+        self.slot = 0;
+    }
+
+    fn absorb_padded(&mut self, data: &[u8]) {
+        let (blocks, rest) = data.as_chunks::<16>();
+        self.absorb_blocks(blocks);
+        if !rest.is_empty() {
             let mut block = [0u8; 16];
-            block[..chunk.len()].copy_from_slice(chunk);
-            self.block(&block);
+            block[..rest.len()].copy_from_slice(rest);
+            self.absorb(&block);
         }
     }
 
-    fn finalize(mut self, aad_len: usize, text_len: usize) -> [u8; 16] {
-        let mut lengths = [0u8; 16];
-        lengths[..8].copy_from_slice(&((aad_len as u64) * 8).to_be_bytes());
-        lengths[8..].copy_from_slice(&((text_len as u64) * 8).to_be_bytes());
-        self.block(&lengths);
-        let mut out = [0u8; 16];
-        out[..8].copy_from_slice(&self.y1.to_be_bytes());
-        out[8..].copy_from_slice(&self.y0.to_be_bytes());
-        out
+    fn tag(mut self, mask: &[u8; 16], aad_len: usize, text_len: usize) -> [u8; 16] {
+        self.absorb(&lengths(aad_len, text_len));
+        (self.y ^ u128::from_be_bytes(*mask)).to_be_bytes()
     }
 }
 
 pub struct AesGcm {
-    cipher: BlockCipher,
-    h: [u8; 16],
+    cipher: Aes,
+    key: OnceLock<Key>,
+    tables: OnceLock<Tables>,
+    hashed: AtomicUsize,
 }
 
 impl AesGcm {
     #[must_use]
     pub fn new(key: &[u8]) -> Option<Self> {
-        let cipher = match key.len() {
-            16 => BlockCipher::Aes128(Box::new(Aes128::new_from_slice(key).ok()?)),
-            32 => BlockCipher::Aes256(Box::new(Aes256::new_from_slice(key).ok()?)),
-            _ => return None,
-        };
-        let h = cipher.encrypt([0u8; 16]);
-        Some(Self { cipher, h })
-    }
-
-    fn counter_block(nonce: &[u8; 12], counter: u32) -> [u8; 16] {
-        let mut block = [0u8; 16];
-        block[..12].copy_from_slice(nonce);
-        block[12..].copy_from_slice(&counter.to_be_bytes());
-        block
-    }
-
-    fn ctr(&self, nonce: &[u8; 12], data: &mut [u8]) {
-        for (i, chunk) in data.chunks_mut(16).enumerate() {
-            let stream = self
-                .cipher
-                .encrypt(Self::counter_block(nonce, 2u32.wrapping_add(i as u32)));
-            for (byte, k) in chunk.iter_mut().zip(stream) {
-                *byte ^= k;
-            }
+        if key.len() != 16 && key.len() != 32 {
+            return None;
         }
+        Some(Self {
+            cipher: Aes::new(key)?,
+            key: OnceLock::new(),
+            tables: OnceLock::new(),
+            hashed: AtomicUsize::new(0),
+        })
     }
 
-    fn tag(&self, nonce: &[u8; 12], aad: &[u8], ciphertext: &[u8]) -> [u8; 16] {
-        let mut ghash = Ghash::new(self.h);
-        ghash.update_padded(aad);
-        ghash.update_padded(ciphertext);
-        let s = ghash.finalize(aad.len(), ciphertext.len());
-        let mask = self.cipher.encrypt(Self::counter_block(nonce, 1));
-        let mut tag = [0u8; 16];
-        for ((t, a), b) in tag.iter_mut().zip(s).zip(mask) {
-            *t = a ^ b;
+    fn key(&self) -> &Key {
+        self.key.get_or_init(|| {
+            let mut h = [0u8; 16];
+            self.cipher.encrypt_block(&mut h);
+            Key::new(u128::from_be_bytes(h))
+        })
+    }
+
+    fn tables(&self, len: usize) -> Option<&Tables> {
+        if let Some(tables) = self.tables.get() {
+            return Some(tables);
         }
-        tag
+        if self.hashed.fetch_add(len, Ordering::Relaxed) + len < TABLE_BYTES {
+            return None;
+        }
+        Some(self.tables.get_or_init(|| Tables::new(self.key())))
+    }
+
+    fn ctr(
+        &self,
+        nonce: &[u8; 12],
+        data: &mut [u8],
+        mut piece: impl FnMut(&mut [u8], &[[u8; 16]]),
+    ) -> [u8; 16] {
+        let mut keystream = self.cipher.keystream(nonce);
+        let mut stream = [[0u8; 16]; SLICED];
+        let (first, rest) = data.split_at_mut(data.len().min(FIRST_BYTES));
+        let blocks = &mut stream[..=first.len().div_ceil(16)];
+        keystream.fill(1, blocks);
+        let mask = blocks[0];
+        piece(first, &blocks[1..]);
+        let mut counter = SLICED as u32;
+        for chunk in rest.chunks_mut(CHUNK_BYTES) {
+            let blocks = &mut stream[..chunk.len().div_ceil(16)];
+            keystream.fill(counter, blocks);
+            piece(chunk, blocks);
+            counter = counter.wrapping_add(SLICED as u32);
+        }
+        mask
+    }
+
+    fn short_stream(&self, nonce: &[u8; 12]) -> [[u8; 16]; SHORT] {
+        let mut stream: [[u8; 16]; SHORT] = from_fn(|index| {
+            let mut block = [0u8; 16];
+            block[..12].copy_from_slice(nonce);
+            block[12..].copy_from_slice(&(index as u32 + 1).to_be_bytes());
+            block
+        });
+        stream[SHORT - 1] = [0; 16];
+        self.cipher.encrypt_blocks(&mut stream);
+        self.key
+            .get_or_init(|| Key::new(u128::from_be_bytes(stream[SHORT - 1])));
+        stream
+    }
+
+    fn short_tag(&self, mask: &[u8; 16], aad: &[u8], ciphertext: &[u8]) -> [u8; 16] {
+        let tables = self.tables(ciphertext.len());
+        let mut ghash = Ghash::new(self.key(), tables, aad, ciphertext.len());
+        ghash.absorb_padded(ciphertext);
+        ghash.tag(mask, aad.len(), ciphertext.len())
+    }
+
+    fn short(aad: &[u8], in_out: &[u8]) -> bool {
+        aad.len() <= 16 && in_out.len() <= SHORT_BYTES
     }
 
     #[must_use]
     pub fn seal(&self, nonce: &[u8; 12], aad: &[u8], in_out: &mut [u8]) -> [u8; 16] {
-        self.ctr(nonce, in_out);
-        self.tag(nonce, aad, in_out)
+        if Self::short(aad, in_out) {
+            let stream = self.short_stream(nonce);
+            xor(in_out, &stream[1..]);
+            return self.short_tag(&stream[0], aad, in_out);
+        }
+        let len = in_out.len();
+        let mut ghash = Ghash::new(self.key(), self.tables(len), aad, len);
+        let mask = self.ctr(nonce, in_out, |chunk, stream| {
+            xor(chunk, stream);
+            ghash.absorb_padded(chunk);
+        });
+        ghash.tag(&mask, aad.len(), len)
     }
 
     pub fn open(
@@ -164,11 +231,24 @@ impl AesGcm {
         in_out: &mut [u8],
         tag: &[u8],
     ) -> Result<(), crate::aead::AeadError> {
-        let expected = self.tag(nonce, aad, in_out);
-        if !crate::ct::eq(&expected, tag) {
+        if Self::short(aad, in_out) {
+            let stream = self.short_stream(nonce);
+            if !crate::ct::eq(&self.short_tag(&stream[0], aad, in_out), tag) {
+                return Err(crate::aead::AeadError);
+            }
+            xor(in_out, &stream[1..]);
+            return Ok(());
+        }
+        let len = in_out.len();
+        let mut ghash = Ghash::new(self.key(), self.tables(len), aad, len);
+        let mask = self.ctr(nonce, in_out, |chunk, stream| {
+            ghash.absorb_padded(chunk);
+            xor(chunk, stream);
+        });
+        if !crate::ct::eq(&ghash.tag(&mask, aad.len(), len), tag) {
+            self.ctr(nonce, in_out, xor);
             return Err(crate::aead::AeadError);
         }
-        self.ctr(nonce, in_out);
         Ok(())
     }
 }

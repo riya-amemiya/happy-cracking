@@ -7,7 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-aes.workspace = true
+hc-aes.workspace = true
 hc-bigint.workspace = true
 hc-noise.workspace = true
 sha2.workspace = true
