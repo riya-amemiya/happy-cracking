@@ -361,7 +361,7 @@ fn about(spec: &Spec, name: &str, long: bool) -> String {
     } else {
         spec.help.or(spec.long_help)
     };
-    text.map(|text| rename(text, name)).unwrap_or_default()
+    text.map_or_else(String::new, |text| rename(text, name))
 }
 
 struct Rows<'a> {
