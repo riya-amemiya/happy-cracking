@@ -1,6 +1,6 @@
 # Architecture
 
-happy-cracking is a workspace of twenty-nine crates, which sit in four groups
+happy-cracking is a workspace of thirty-one crates, which sit in four groups
 under `crates/`. `app` holds the three packages that install binaries:
 `happy-cracking`, the CTF command line and the library that re-exports the
 modules of the `hc-*` crates as `happy_cracking::crypto::<module>`, `hrg`,
@@ -9,8 +9,8 @@ which installs `hrg`, `hgrep`, and `hg`, and `hfd`, which installs `hfd` and
 digests, the hashes and JWT, the number theory and public key tools, the
 symmetric ciphers, and the Noise handshake with the primitives under it.
 `tools` holds the analysis tools, the crackers and the wordlist generator,
-the automatic decoders and solvers, the network tools, and the pure Rust TLS
-provider that `httpload` runs on. `search` holds the regular expression
+the automatic decoders and solvers, the network tools, the pure Rust TLS
+provider that `httpload` runs on, and the root certificates that it trusts. `search` holds the regular expression
 engines, their Unicode data, the directory walker, the filesystem helpers,
 the encoding decoders, the line searcher and printer, the GNU grep
 compatibility layer, the find and fd command lines behind `hfd`, and
@@ -48,6 +48,7 @@ flowchart TD
         crack["hc-crack"]
         solve["hc-solve"]
         net["hc-net"]
+        roots["hc-roots"]
         tls["hc-tls-provider"]
     end
     subgraph search["crates/search"]
@@ -90,6 +91,7 @@ flowchart TD
     solve --> cipher
     solve --> encoding
     net --> encoding
+    net --> roots
     net --> tls
     net --> url
     net --> json
@@ -161,6 +163,7 @@ flowchart TD
 | `hc-crack` | `hashcrack`, `wordgen`, `zipcrack` | Hash cracking, ZIP password cracking, and wordlist generation |
 | `hc-solve` | `autodecode`, `chain`, `solve` | Automatic decoding, operation chaining, and aggressive solving across encodings and classic ciphers |
 | `hc-net` | `httpload`, `portscan` | Concurrent HTTP load generation, and nmap output parsing and port scanning |
+| `hc-roots` | `tables` | The 112 root certificates that Mozilla trusts for TLS servers, as the subject, the subject public key info, and the name constraints of each, with no dependencies |
 | `hc-tls-provider` | `aead`, `ct`, `der`, `digest`, `ecdsa`, `ed25519`, `gcm`, `hash`, `hmac`, `kx`, `nist`, `random`, `rsa`, `tls12`, `tls13`, `verify` | Pure Rust rustls `CryptoProvider` for `httpload` with AES-GCM, ChaCha20-Poly1305, X25519, P-256, P-384, and the ECDSA, Ed25519, and RSA checks of server signatures, which refuses private keys and takes ChaCha20-Poly1305, X25519, and the Edwards25519 points from `hc-noise` |
 | `hc-re` | `columns`, `dfa`, `hir`, `nfa`, `parse`, `pike`, `prefilter`, `set`, `sparse`, `split`, `tables`, `unicode`, `utf8` | Regular expression engine with the syntax and the leftmost-first matches of the regex crate, with a Thompson NFA, lazy DFAs, a PikeVM, literal prefilters, and `RegexSet` |
 | `hc-pcre` | `ast`, `check`, `compile`, `error`, `lits`, `parse`, `possess`, `prefilter`, `prog`, `start`, `utf8check`, `vm` | PCRE2 compatible backtracking engine behind `--pcre2` of `hrg`, with the PCRE2 options, verbs, and error codes, and a literal prefilter that searches with `hc-re` |
@@ -198,6 +201,7 @@ Each topic has its own file in `docs/architecture/`.
 - [Network](architecture/network.md) covers `portscan` and `httpload`.
   - [URL parser](architecture/url.md) covers how `hc-url` parses and resolves URLs, reads hosts, converts international domain names, and percent-encodes each component.
 - [TLS provider](architecture/tls-provider.md) covers the rustls `CryptoProvider` of `hc-tls-provider`.
+  - [Root certificates](architecture/roots.md) covers the trust anchors of `hc-roots`, how they are laid out, and how they are generated from the CCADB report.
 - [Regex engine](architecture/regex-engine.md) covers `hc-re` from parsing to its matching engines, and its benchmark.
   - [PCRE](architecture/pcre.md) covers the PCRE2 compatible engine of `hc-pcre`.
   - [Unicode data](architecture/unicode-data.md) covers the tables of `hc-ucd` that both engines read, its canonical decomposition and composition, its Normalization Form C, and the IDNA mapping, bidi classes, and joining types that `hc-url` reads.
