@@ -1,7 +1,7 @@
 # Number theory
 
 `hc-math` in `crates/crypto/math` holds six modules. Each one defines a
-`clap::Subcommand` enum and a `run` function, and the private module
+`hc_args::Subcommand` enum and a `run` function, and the private module
 `euclid` holds the GCD and the extended GCD of big integers that they share.
 `crates/app/happy-cracking/src/main.rs` wires `math`, `primes`, and
 `numconv` in `UtilitiesCommands`, `rsa` in `HashCryptoCommands`, and `ec`

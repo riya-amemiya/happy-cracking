@@ -11,8 +11,9 @@ and `main.rs` only parses the command line and picks the `run()` to call.
 
 ```mermaid
 flowchart LR
-    argv["argv"] --> parse["Cli::parse"]
-    parse --> commands["Commands"]
+    argv["argv"] --> parse["hc_args::parse with CLI"]
+    parse --> commands["Commands::from_matches"]
+    parse --> stop["Stop: help, missing subcommand, refusal"]
     commands --> groups["one of the six category enums"]
     groups --> grouprun["run of the category enum"]
     grouprun --> modrun["crypto::module::run(action)"]
@@ -24,8 +25,11 @@ flowchart LR
 
 ## Parsing
 
-`Cli` derives `clap::Parser` and holds one field, `command: Commands`, marked
-`#[command(subcommand)]`. `Commands` has six variants, one for each category,
+`CLI` is a static `hc_args::Command` with the name, the about text, the
+`--help` option, and the subcommands of `Commands`.
+[Command line parser](args.md) describes the table and the derive macros
+that write it. `Commands` derives `hc_args::Subcommand` and has six variants,
+one for each category,
 and each is marked `#[command(flatten)]`. Flattening puts the variants of the
 six category enums straight into the top level, so no category name appears
 on the command line and `--help` lists all 74 commands in one list under
@@ -34,17 +38,27 @@ on the command line and `--help` lists all 74 commands in one list under
 A variant of a category enum holds an `action` field marked
 `#[command(subcommand)]` whose type is the action enum of its module, such as
 `crypto::hashcrack::HashcrackAction`. The action enums derive
-`clap::Subcommand` in their own crates, so the subcommands, positional
+`hc_args::Subcommand` in their own crates, so the subcommands, positional
 arguments, options, and defaults of a command are declared next to the code
 that runs them. `Rot13` and `Rot47` are the two exceptions. They take one
 positional `input` and have no action enum.
 
-clap derives each command name from its variant in kebab case, so `HashExt`
+The derive names each command after its variant in kebab case, so `HashExt`
 becomes `hash-ext` and `Crc32Forge` becomes `crc32-forge`. `HttpLoad` sets
 `name = "httpload"` to keep the name in one word. The `about` text of each
-variant is its line in `--help`. The `after_help` text of `Cli` names the
+variant is its line in `--help`. The `after_help` text of `CLI` names the
 companion binaries `hgrep`, `hfind`, `hg`, `hrg`, and `hfd`, which the
 `happy-cracking` package does not install.
+
+`main` passes the arguments after the program name to `hc_args::parse`, with
+the file name of `argv[0]` as the name in the usage lines. A `Stop` ends the
+process in `stop`. `Stop::Help`, the answer to `--help`, `-h`, and the `help`
+subcommand, prints the help to standard output and exits with 0.
+`Stop::Missing`, the answer to a command line without arguments and to a
+command such as `base64` without its subcommand, prints the same help to
+standard error and exits with 2. `Stop::Error` prints the refusal to
+standard error and exits with 2. `show` renders the help at a width of 100
+columns and does not wrap it, and colors it when the stream is a terminal.
 
 ## Categories
 
@@ -86,9 +100,9 @@ Each category enum has `fn run(self) -> Result<()>` with one match arm for
 each variant. An arm passes the action to the `run()` of the module, such as
 `Self::Hashcrack { action } => crypto::hashcrack::run(action)`. The arms of
 `Rot13` and `Rot47` print `crypto::rot::rot13(&input)` and
-`crypto::rot::rot47(&input)` themselves. `main` calls `Cli::parse()`, matches
-the six variants of `Commands`, and returns the result of the category's
-`run`.
+`crypto::rot::rot47(&input)` themselves. `main` reads `Commands` from the
+`Matches` with `Commands::from_matches`, matches its six variants, and
+returns the result of the category's `run`.
 
 The `run()` of a module matches its action enum, calls the functions of the
 module, and prints the result with `println!` or `print!`. `wordgen` is the
@@ -180,7 +194,7 @@ function. `run_rule` caps the rule count at `MAX_RULES`, while
 `Commands:` and reads the README with
 `include_str!("../../../../README.md")`, so a new variant in any category
 enum fails the test until the README names the command in backticks. The
-companion checks hold because of the `after_help` text of `Cli`, and they fail
+companion checks hold because of the `after_help` text of `CLI`, and they fail
 if that text loses a name.
 
 A new command therefore touches four places: its module and action enum in

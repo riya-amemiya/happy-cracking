@@ -1,5 +1,5 @@
 use crate::wordgen;
-use clap::Subcommand;
+use hc_args::Subcommand;
 use hc_error::{Context, Result};
 use rayon::prelude::*;
 use std::fmt::Write as _;

@@ -2,9 +2,15 @@
 edition.workspace = true
 name = "hc-args"
 version.workspace = true
-description = "Command line parser driven by a static option table, with clap compatible errors, help, and shell completions, behind hfd"
+description = "Command line parser driven by a static option table, with clap compatible errors, help, and shell completions, and derive macros for subcommand enums, behind hfd and happy-cracking"
 license.workspace = true
 repository.workspace = true
+
+[features]
+derive = ["dep:hc-args-derive"]
+
+[dependencies]
+hc-args-derive = { workspace = true, optional = true }
 
 [lints]
 workspace = true

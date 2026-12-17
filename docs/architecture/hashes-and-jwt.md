@@ -1,7 +1,7 @@
 # Hashes and JWT
 
 `hc-hash` in `crates/crypto/hash` holds seven modules. Each one defines a
-`clap::Subcommand` enum and a `run` function, and `HashCryptoCommands` in
+`hc_args::Subcommand` enum and a `run` function, and `HashCryptoCommands` in
 `crates/app/happy-cracking/src/main.rs` turns them into the commands below.
 The same enum also holds `hashcrack` and `zipcrack`, which belong to
 `hc-crack`. The crate depends on `hc-digest` and `hc-encoding` of the

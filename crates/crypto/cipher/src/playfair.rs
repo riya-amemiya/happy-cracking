@@ -1,4 +1,4 @@
-use clap::Subcommand;
+use hc_args::Subcommand;
 use hc_error::Result;
 
 use crate::polybius_utils::{build_polybius_square, build_reverse_lookup, find_in_square_fast};

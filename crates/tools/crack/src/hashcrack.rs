@@ -1,5 +1,5 @@
 use crate::wordgen;
-use clap::{Subcommand, ValueEnum};
+use hc_args::{Subcommand, ValueEnum};
 use hc_digest::{Digest, LANES, Md4, Md5, Sha1, Sha256, Sha512};
 use hc_encoding::hex::encode_bytes;
 use hc_error::{Context, Result};

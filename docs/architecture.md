@@ -1,6 +1,6 @@
 # Architecture
 
-happy-cracking is a workspace of twenty-six crates, which sit in four groups
+happy-cracking is a workspace of twenty-nine crates, which sit in four groups
 under `crates/`. `app` holds the three packages that install binaries:
 `happy-cracking`, the CTF command line and the library that re-exports the
 modules of the `hc-*` crates as `happy_cracking::crypto::<module>`, `hrg`,
@@ -17,7 +17,9 @@ compatibility layer, the find and fd command lines behind `hfd`, and
 `hc-internal`, the public library that re-exports them for `hrg`, `hfd`,
 and other crates.
 `search` also holds `hc-error`, the error type that the commands of
-`happy-cracking` return.
+`happy-cracking` return, and `hc-args` with `hc-args-derive`, the command
+line parser of `happy-cracking` and `hfd` and the derive macros that write
+its tables from the action enums.
 The directory of a crate carries its package name without the `hc-` prefix,
 so `hc-cipher` is `crates/crypto/cipher` and `hc-tls-provider` is
 `crates/tools/tls-provider`. The fuzz targets under `fuzz/` form a nested
@@ -51,6 +53,7 @@ flowchart TD
     subgraph search["crates/search"]
         internal["hc-internal"]
         args["hc-args"]
+        derive["hc-args-derive"]
         err["hc-error"]
         find["hc-find"]
         walker["hc-walker"]
@@ -99,6 +102,17 @@ flowchart TD
     net --> err
     solve --> err
     symmetric --> err
+    happy --> args
+    analysis --> args
+    cipher --> args
+    crack --> args
+    encoding --> args
+    hash --> args
+    math --> args
+    net --> args
+    solve --> args
+    symmetric --> args
+    args --> derive
     internal --> args
     internal --> charset
     internal --> find
@@ -129,7 +143,7 @@ flowchart TD
 
 | Crate | Modules | Responsibility |
 | --- | --- | --- |
-| `happy-cracking` | `main`, `lib`, `crypto` | The `happy-cracking` command line with its clap subcommands in categories, and the library that re-exports the modules of the `hc-*` crates |
+| `happy-cracking` | `main`, `lib`, `crypto` | The `happy-cracking` command line with its subcommands in categories, and the library that re-exports the modules of the `hc-*` crates |
 | `hc-encoding` | `a1z26`, `base32`, `base45`, `base58`, `base62`, `base64`, `base85`, `base91`, `baudot`, `binary`, `braille`, `hex`, `morse`, `nato`, `phone`, `quotedprintable`, `semaphore`, `tapcode`, `url`, `uuencode` | Encoders and decoders of the base-N encodings, the byte encodings, and the text codes |
 | `hc-cipher` | `adfgvx`, `affine`, `atbash`, `baconian`, `beaufort`, `bifid`, `caesar`, `columnar`, `enigma`, `foursquare`, `gronsfeld`, `hill`, `playfair`, `polybius`, `polybius_utils`, `railfence`, `rot`, `shared`, `substitution`, `vigenere` | Classic ciphers with their brute force, key length estimation, cracking, solving, and Enigma crib recovery |
 | `hc-digest` | `buffer`, `lanes`, `md4`, `md5`, `sha1`, `sha256`, `sha512` | MD4 and MD5 written in the crate, and SHA-1, SHA-256, SHA-384, and SHA-512 with their padding in the crate around the compression functions of the `sha1` and `sha2` crates, behind one `Digest` trait with streaming, one-shot, and eight-lane hashing and the public SHA-256 compression function |
@@ -151,7 +165,8 @@ flowchart TD
 | `hc-charset` | `cjk`, `data`, `machine`, `single_byte`, `unicode` | The choice of an encoding from a byte order mark or a label, and the streaming decoding of 40 encodings to UTF-8 |
 | `hc-grep` | `bytes`, `matcher`, `printer`, `regex`, `searcher` | Line searcher, regex matcher, and grep output printer |
 | `hc-gnu` | `colors`, `exclude`, `locale`, `output`, `regex`, `tables` | GNU grep compatible regular expressions, locale classes, colors, exclude patterns, and output |
-| `hc-args` | `complete`, `help`, `parse`, `spec` | A command line parser driven by a static table of options, groups, and subcommands, with the errors, the help, and the shell completions of clap 4, behind the fd command line of `hc-find` |
+| `hc-args` | `complete`, `derive`, `help`, `parse`, `spec` | A command line parser driven by a static table of options, groups, and subcommands, with the errors, the help, and the shell completions of clap 4, behind the fd command line of `hc-find` and the commands of `happy-cracking`, with the `Subcommand` and `Field` traits that the derive macros implement behind its `derive` feature |
+| `hc-args-derive` | `case`, `item`, `table` | The `Subcommand` and `ValueEnum` derive macros, which read an enum with its `command` and `arg` attributes from the token stream and write the static table of `hc-args` and the code that fills the enum from the `Matches`, with no dependencies |
 | `hc-error` | `lib` | The error type that `main` and every `run()` of `happy-cracking` return, one pointer wide, which holds a message or a converted error under context messages, with the `Context` trait and the `err!` and `bail!` macros, in safe Rust with no dependencies |
 | `hc-find` | `args`, `expr`, `walk`, `fd` | The command lines of `hfd` and `hfind`, read as a find expression evaluated on its own preorder walk, or as an fd command line run on `hc-walker`, with `run`, which takes the arguments, the program name, and the reading of bare positional arguments, and `main`, which takes them from the process |
 | `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{args, encoding, find, gitconfig, gnu, grep, ignore, nfc, pcre, re, ucd, unixhome, url, walker}`, and of `hc-noise` as `hc_internal::noise` |
@@ -186,7 +201,7 @@ Each topic has its own file in `docs/architecture/`.
 - [GNU grep compatibility](architecture/gnu-grep-compatibility.md) covers `hc-gnu`.
 - [hc-internal](architecture/hc-internal.md) covers the public library that re-exports the search crates.
 - [hgrep](architecture/hgrep.md) covers the binaries of `hrg`, their argument parsing, and their search drivers.
-- [Command line parser](architecture/args.md) covers the option table, the parsing, the help, and the shell completions of `hc-args`.
+- [Command line parser](architecture/args.md) covers the option table, the parsing, the help, and the shell completions of `hc-args`, and the derive macros of `hc-args-derive`.
 - [Error type](architecture/error.md) covers the `Error` of `hc-error`, its conversions, its context messages, and the forms it is shown in.
 - [hfind](architecture/hfind.md) covers the binaries of `hfd`, their find and fd command lines, and their walk.
 - [Why hgrep and hfind outrun ripgrep and fd](hgrep-hfind-performance.md) compares the walker, the literal fast path, and the output of `hg` and `hfd` with ripgrep and fd.

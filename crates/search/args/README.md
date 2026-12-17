@@ -1,6 +1,6 @@
 # hc-args
 
-A command line parser driven by a static table of options, groups, and subcommands, from the [happy-cracking](https://github.com/riya-amemiya/happy-cracking) project. It refuses a command line with the error texts, usage lines, and tips of clap 4, and writes the help and the shell completions of the same table. It reads the fd command line of [`hfd`](https://crates.io/crates/hfd). `hc-internal` re-exports it as `hc_internal::args`. It has no dependencies.
+A command line parser driven by a static table of options, groups, and subcommands, from the [happy-cracking](https://github.com/riya-amemiya/happy-cracking) project. It refuses a command line with the error texts, usage lines, and tips of clap 4, and writes the help and the shell completions of the same table. It reads the fd command line of [`hfd`](https://crates.io/crates/hfd) and the command line of [`happy-cracking`](https://crates.io/crates/happy-cracking). `hc-internal` re-exports it as `hc_internal::args`. It has no dependencies. Its `derive` feature adds [`hc-args-derive`](https://crates.io/crates/hc-args-derive), which has none either, and exports the `Subcommand` and `ValueEnum` derive macros that write the table of an enum.
 
 ## Installation
 
@@ -8,18 +8,26 @@ A command line parser driven by a static table of options, groups, and subcomman
 cargo add hc-args
 ```
 
+With the derive macros:
+
+```bash
+cargo add hc-args --features derive
+```
+
 ## Items
 
 | Item | Contents |
 | --- | --- |
-| `Command` | A command: its name, about text, option table, groups, subcommands, the word of its help texts that is replaced with the program name, whether a subcommand is required, the command is hidden, or its arguments stay unparsed, and the help heading it is listed under |
-| `Spec`, `flag`, `opt`, `positional` | One option or positional argument, built with `const` methods: short name, aliases, value count, `Action`, `Kind`, whether it is required, conflicts, overrides, requirements, default and missing values, terminator, and help texts |
+| `Command` | A command: its name, about text, option table, groups, subcommands, the word of its help texts that is replaced with the program name, whether a subcommand is required, the command is hidden, or its arguments stay unparsed, the help heading it is listed under, the text after its help (`after_help`), and whether it offers the `help` subcommand (`help_command`), answers a command line without arguments with its help (`help_when_empty`), and refuses a repeated option (`unique`) |
+| `Spec`, `flag`, `opt`, `positional` | One option or positional argument, built with `const` methods: short name, aliases, value count, `Action`, `Kind`, whether it is required, the arguments whose presence lifts that requirement (`unless`), conflicts, overrides, requirements, default and missing values, terminator, and help texts |
 | `Kind`, `Choice`, `choice`, `described` | The value kind of an argument: a flag, text, a path, text checked by a function, or one of a list of choices |
 | `Group` | Arguments that conflict with the same arguments and appear together in the usage line |
-| `parse` | Parses the arguments after the program name into `Matches`, or returns `Stop` for help, version, or a refused command line |
+| `parse` | Parses the arguments after the program name into `Matches`, or returns `Stop` for help (`Help`), a command line without arguments for a command that then shows its help (`Missing`), version (`Version`), or a refused command line (`Error`) |
 | `Matches` | The values of each argument (`has`, `take`, `texts`, `paths`, `parsed`, `occurrences`), the chosen subcommand (`subcommand`), and the unparsed arguments of a subcommand that keeps them (`raw`) |
 | `help` | `render`, `print`, and `Paint`, the help text with the layout and colors of clap 4 |
 | `complete` | `generate` and `Shell`, the completion scripts for bash, elvish, fish, PowerShell, and zsh |
+| `Subcommand`, `ValueEnum` | With the `derive` feature: the derive macros for an enum of subcommands and for an enum of choices, and the `Subcommand` trait with `COMMANDS`, the table of the enum, and `from_matches`, which reads the enum from the `Matches` of its parent |
+| `Field`, `HELP` | With the `derive` feature: the trait that decides how the type of a field is read, and the `-h, --help` option of every derived command |
 
 ## Example
 
@@ -51,6 +59,10 @@ fn main() -> ExitCode {
             help::print(&help::render(cmd, &name, long, 80, Paint::new(false)), 80);
             ExitCode::SUCCESS
         }
+        Err(Stop::Missing { cmd, name }) => {
+            eprint!("{}", help::render(cmd, &name, false, 80, Paint::new(false)));
+            ExitCode::from(2)
+        }
         Err(Stop::Version) => ExitCode::SUCCESS,
         Err(Stop::Error(text)) => {
             eprint!("{text}");
@@ -62,6 +74,7 @@ fn main() -> ExitCode {
 
 ## Related crates
 
+- [`hc-args-derive`](https://crates.io/crates/hc-args-derive): the derive macros behind the `derive` feature
 - [`hc-find`](https://crates.io/crates/hc-find): the fd command line of `hfd` and `hfind`, read with this crate
 - [`hc-internal`](https://crates.io/crates/hc-internal): shared search helpers that re-export this crate as `args`
 

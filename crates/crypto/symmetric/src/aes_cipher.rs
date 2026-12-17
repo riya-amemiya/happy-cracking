@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use clap::Subcommand;
+use hc_args::Subcommand;
 use hc_error::Result;
 
 use aes::Aes128;

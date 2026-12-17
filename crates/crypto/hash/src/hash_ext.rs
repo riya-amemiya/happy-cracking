@@ -1,4 +1,4 @@
-use clap::Subcommand;
+use hc_args::Subcommand;
 use hc_digest::sha256::compress256;
 use hc_error::{Context, Result};
 

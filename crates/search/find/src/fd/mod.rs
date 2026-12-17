@@ -178,6 +178,13 @@ pub(crate) fn run(args: Vec<OsString>) -> ExitCode {
             let _ = writeln!(io::stdout(), "{name} {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
         }
+        Err(Stop::Missing { cmd, name }) => {
+            let width = help_width();
+            let paint = help::Paint::new(help::use_color(&io::stderr()));
+            let text = help::layout(&help::render(cmd, &name, false, width, paint), width);
+            let _ = io::stderr().write_all(text.as_bytes());
+            return ExitCode::from(2);
+        }
         Err(Stop::Error(text)) => {
             let _ = io::stderr().write_all(text.as_bytes());
             return ExitCode::from(2);

@@ -7,7 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-clap.workspace = true
+hc-args = { workspace = true, features = ["derive"] }
 hc-digest.workspace = true
 hc-encoding.workspace = true
 hc-error.workspace = true

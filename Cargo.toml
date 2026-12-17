@@ -11,6 +11,7 @@ members = [
     "crates/crypto/noise",
     "crates/crypto/symmetric",
     "crates/search/args",
+    "crates/search/args-derive",
     "crates/search/charset",
     "crates/search/error",
     "crates/search/find",
@@ -40,6 +41,7 @@ repository = "https://github.com/riya-amemiya/happy-cracking"
 [workspace.dependencies]
 hc-analysis = { path = "crates/tools/analysis", version = "=1.8.0" }
 hc-args = { path = "crates/search/args", version = "=1.8.0" }
+hc-args-derive = { path = "crates/search/args-derive", version = "=1.8.0" }
 hc-charset = { path = "crates/search/charset", version = "=1.8.0" }
 hc-cipher = { path = "crates/crypto/cipher", version = "=1.8.0" }
 hc-crack = { path = "crates/tools/crack", version = "=1.8.0" }
@@ -64,7 +66,6 @@ hc-ucd = { path = "crates/search/ucd", version = "=1.8.0" }
 hc-url = { path = "crates/search/url", version = "=1.8.0" }
 hc-walker = { path = "crates/search/walker", version = "=1.8.0" }
 aes = "0.9.4"
-clap = { version = "4.6.10", features = ["derive"] }
 memchr = "2.8.4"
 memmap2 = "0.9.12"
 num-bigint = "0.5.1"

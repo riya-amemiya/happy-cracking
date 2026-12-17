@@ -8,7 +8,7 @@ repository.workspace = true
 
 [dependencies]
 aes.workspace = true
-clap.workspace = true
+hc-args = { workspace = true, features = ["derive"] }
 hc-encoding.workspace = true
 hc-error.workspace = true
 

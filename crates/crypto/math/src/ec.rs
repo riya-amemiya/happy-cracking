@@ -1,4 +1,4 @@
-use clap::Subcommand;
+use hc_args::Subcommand;
 use hc_error::{Context, Result};
 use num_bigint::{BigInt, BigUint, ToBigInt};
 use std::collections::HashMap;

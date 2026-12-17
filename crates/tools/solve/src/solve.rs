@@ -1,4 +1,4 @@
-use clap::Subcommand;
+use hc_args::Subcommand;
 use hc_error::Result;
 use std::collections::HashSet;
 use std::fmt::Write as _;
