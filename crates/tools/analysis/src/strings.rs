@@ -212,24 +212,31 @@ fn skip_printable(data: &[u8], mut i: usize) -> usize {
 
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "sse2")]
-fn printable_mask16(ptr: *const u8) -> u16 {
+fn printable_mask16(bytes: &[u8; 16]) -> u16 {
     use std::arch::x86_64::{
-        _mm_cmpeq_epi8, _mm_loadu_si128, _mm_min_epu8, _mm_movemask_epi8, _mm_set1_epi8,
-        _mm_sub_epi8,
+        _mm_cmpeq_epi8, _mm_min_epu8, _mm_movemask_epi8, _mm_set1_epi8, _mm_sub_epi8,
     };
-    unsafe {
-        let v = _mm_loadu_si128(ptr.cast());
-        let t = _mm_sub_epi8(v, _mm_set1_epi8(0x20));
-        let printable = _mm_cmpeq_epi8(_mm_min_epu8(t, _mm_set1_epi8(0x5E)), t);
-        _mm_movemask_epi8(printable) as u16
-    }
+    let v = load16(bytes);
+    let t = _mm_sub_epi8(v, _mm_set1_epi8(0x20));
+    let printable = _mm_cmpeq_epi8(_mm_min_epu8(t, _mm_set1_epi8(0x5E)), t);
+    _mm_movemask_epi8(printable) as u16
+}
+
+// unsafe なポインタ読み出しの代わりに、整数経由で 16 バイトをレジスタへ移す。
+// LLVM はこれを movdqu 1 命令にまとめる
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "sse2")]
+#[inline]
+fn load16(bytes: &[u8; 16]) -> std::arch::x86_64::__m128i {
+    let x = u128::from_le_bytes(*bytes);
+    std::arch::x86_64::_mm_set_epi64x((x >> 64) as i64, x as i64)
 }
 
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "sse2")]
 fn skip_non_printable_sse2(data: &[u8], mut i: usize) -> usize {
-    while i + 16 <= data.len() {
-        let mask = unsafe { printable_mask16(data.as_ptr().add(i)) };
+    while let Some(chunk) = data[i..].first_chunk() {
+        let mask = printable_mask16(chunk);
         if mask != 0 {
             return i + mask.trailing_zeros() as usize;
         }
@@ -244,8 +251,8 @@ fn skip_non_printable_sse2(data: &[u8], mut i: usize) -> usize {
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "sse2")]
 fn skip_printable_sse2(data: &[u8], mut i: usize) -> usize {
-    while i + 16 <= data.len() {
-        let mask = unsafe { printable_mask16(data.as_ptr().add(i)) };
+    while let Some(chunk) = data[i..].first_chunk() {
+        let mask = printable_mask16(chunk);
         if mask != 0xFFFF {
             return i + mask.trailing_ones() as usize;
         }
@@ -328,14 +335,9 @@ fn skip_utf16le_units(data: &[u8], mut i: usize) -> usize {
 
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "sse2")]
-fn zero_mask16(ptr: *const u8) -> u16 {
-    use std::arch::x86_64::{
-        _mm_cmpeq_epi8, _mm_loadu_si128, _mm_movemask_epi8, _mm_setzero_si128,
-    };
-    unsafe {
-        let v = _mm_loadu_si128(ptr.cast());
-        _mm_movemask_epi8(_mm_cmpeq_epi8(v, _mm_setzero_si128())) as u16
-    }
+fn zero_mask16(bytes: &[u8; 16]) -> u16 {
+    use std::arch::x86_64::{_mm_cmpeq_epi8, _mm_movemask_epi8, _mm_setzero_si128};
+    _mm_movemask_epi8(_mm_cmpeq_epi8(load16(bytes), _mm_setzero_si128())) as u16
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -351,9 +353,11 @@ fn pack_even_bits16(even: u16) -> u8 {
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "sse2")]
 fn skip_non_utf16le_unit_sse2(data: &[u8], mut i: usize) -> usize {
-    while i + 17 <= data.len() {
-        let lo = unsafe { printable_mask16(data.as_ptr().add(i)) };
-        let hi = unsafe { zero_mask16(data.as_ptr().add(i + 1)) };
+    while let Some(window) = data[i..].first_chunk::<17>() {
+        let (lo_bytes, _) = window.split_first_chunk().expect("17 bytes hold 16");
+        let (_, hi_bytes) = window.split_last_chunk().expect("17 bytes hold 16");
+        let lo = printable_mask16(lo_bytes);
+        let hi = zero_mask16(hi_bytes);
         let valid = lo & hi;
         if valid != 0 {
             return i + valid.trailing_zeros() as usize;
@@ -369,9 +373,9 @@ fn skip_non_utf16le_unit_sse2(data: &[u8], mut i: usize) -> usize {
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "sse2")]
 fn skip_utf16le_units_sse2(data: &[u8], mut i: usize) -> usize {
-    while i + 16 <= data.len() {
-        let printable = unsafe { printable_mask16(data.as_ptr().add(i)) };
-        let zeros = unsafe { zero_mask16(data.as_ptr().add(i)) };
+    while let Some(chunk) = data[i..].first_chunk() {
+        let printable = printable_mask16(chunk);
+        let zeros = zero_mask16(chunk);
         let units = pack_even_bits16((printable & 0x5555) & (zeros >> 1));
         if units == 0 {
             break;
@@ -410,15 +414,12 @@ fn pack_utf16le_lo_scalar(run: &[u8], out: &mut [u8]) {
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "sse2")]
 fn pack_utf16le_lo_sse2(run: &[u8], out: &mut [u8]) {
-    use std::arch::x86_64::{__m128i, _mm_loadu_si128, _mm_packus_epi16};
+    use std::arch::x86_64::{_mm_cvtsi128_si64, _mm_packus_epi16};
     let mut i = 0;
     let mut j = 0;
-    while i + 16 <= run.len() {
-        unsafe {
-            let v = _mm_loadu_si128(run.as_ptr().add(i).cast());
-            let packed = std::mem::transmute::<__m128i, [u8; 16]>(_mm_packus_epi16(v, v));
-            out[j..j + 8].copy_from_slice(&packed[..8]);
-        }
+    while let Some(chunk) = run[i..].first_chunk() {
+        let v = load16(chunk);
+        out[j..j + 8].copy_from_slice(&_mm_cvtsi128_si64(_mm_packus_epi16(v, v)).to_le_bytes());
         i += 16;
         j += 8;
     }

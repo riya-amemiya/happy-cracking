@@ -271,7 +271,10 @@ zero bytes, and the UTF-16LE scan combines the printable mask of the low
 bytes with the zero mask of the high bytes and packs the even bits with
 `pack_even_bits16`. `pack_utf16le_lo_sse2` collects the low bytes with
 `_mm_packus_epi16`. Other targets, aarch64 among them, use the scalar loops.
-These are the only `unsafe` blocks of the crate.
+The helpers read and write their 16 bytes through `u128` and
+`_mm_set_epi64x` or `_mm_cvtsi128_si64`, without pointers. The only `unsafe`
+blocks of the crate are the calls into these `#[target_feature]` functions
+after the run-time check.
 `extract_ascii_matches_scalar_for_simd_tails_and_alignments` and
 `extract_utf16le_matches_scalar_for_simd_tails_and_alignments` compare both
 paths with a scalar copy in the test file for every length from 0 to 40.

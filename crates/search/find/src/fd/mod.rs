@@ -124,32 +124,14 @@ impl Config {
 
 #[cfg(unix)]
 fn terminal_width() -> Option<usize> {
-    use std::ffi::{c_int, c_ulong};
-    #[repr(C)]
-    struct WinSize {
-        row: u16,
-        col: u16,
-        x: u16,
-        y: u16,
-    }
-    unsafe extern "C" {
-        fn ioctl(fd: c_int, request: c_ulong, ...) -> c_int;
-    }
-    let request: c_ulong = if cfg!(any(target_os = "linux", target_os = "android")) {
-        0x5413
-    } else {
-        0x4008_7468
-    };
-    [1, 2, 0].into_iter().find_map(|fd| {
-        let mut ws = WinSize {
-            row: 0,
-            col: 0,
-            x: 0,
-            y: 0,
-        };
-        let ok = unsafe { ioctl(fd, request, &raw mut ws) } == 0;
-        (ok && ws.col > 0 && ws.row > 0).then_some(usize::from(ws.col))
-    })
+    use rustix::termios::{Winsize, tcgetwinsize};
+    // ioctl(TIOCGWINSZ) は rustix の tcgetwinsize で安全に呼べる。標準出力、標準エラー、標準入力の順に問い合わせる
+    let width = |ws: Winsize| (ws.ws_col > 0 && ws.ws_row > 0).then_some(usize::from(ws.ws_col));
+    tcgetwinsize(std::io::stdout())
+        .ok()
+        .and_then(width)
+        .or_else(|| tcgetwinsize(std::io::stderr()).ok().and_then(width))
+        .or_else(|| tcgetwinsize(std::io::stdin()).ok().and_then(width))
 }
 
 #[cfg(not(unix))]

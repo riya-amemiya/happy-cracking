@@ -397,17 +397,12 @@ fn host() -> &'static str {
     use std::sync::OnceLock;
     static HOSTNAME: OnceLock<String> = OnceLock::new();
     HOSTNAME.get_or_init(|| {
-        unsafe extern "C" {
-            fn gethostname(name: *mut std::ffi::c_char, len: usize) -> std::ffi::c_int;
-        }
-        let mut buf = vec![0u8; 256];
-        let ok = unsafe { gethostname(buf.as_mut_ptr().cast(), buf.len()) } == 0;
-        if !ok {
-            return String::new();
-        }
-        let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
-        buf.truncate(end);
-        String::from_utf8(buf).unwrap_or_default()
+        // gethostname の代わりに rustix の uname を使う。nodename は gethostname と同じ名前を返す
+        rustix::system::uname()
+            .nodename()
+            .to_str()
+            .map(str::to_owned)
+            .unwrap_or_default()
     })
 }
 
