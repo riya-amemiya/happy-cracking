@@ -76,7 +76,8 @@
   with zeros in `Drop`.
 - The messages, the handshake hash, and the transport messages that
   `noise_test.rs` pins come from snow 0.10.3 with the same keys, so a change
-  that alters them breaks the wire format that Dartel speaks.
+  that alters them breaks interoperation with snow and with every other
+  implementation of the same handshake.
 - The hot loops keep the shapes that LLVM vectorizes: the lane loop of
   `chacha20` in its own `#[inline(never)]` function, bounded by
   `count.min(LANES)`, the rounds written as macros because the workspace

@@ -40,7 +40,7 @@ flowchart LR
 
 Each arrow is a dependency in a `Cargo.toml`. `hc-args`, `hc-charset`,
 `hc-noise`, and `hc-ucd` depend on no other crate of the workspace. `hc-internal` re-exports
-`hc-ucd` as `hc_internal::ucd` for the font shaping of Dartel, and `hc-pcre`
+`hc-ucd` as `hc_internal::ucd`, and `hc-pcre`
 also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
 `hc_internal::pcre::charset`.
 
@@ -50,13 +50,13 @@ also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
 | --- | --- | --- | --- |
 | `args` | `hc-args`, `crates/search/args` | `Command`, `Spec`, `Group`, `Choice`, `Kind`, `Action`, `parse`, `Matches`, `Value`, `Stop`, and the `help` and `complete` modules, the table driven command line parser of `hc_internal::find` | [Command line parser](args.md) |
 | `encoding` | `hc-charset`, `crates/search/charset` | `Encoding`, `Decoder`, `DecodeOptions`, `DecodeReader`, `decode_all`, and `CoderResult` | [Charset](charset.md) |
-| `find` | `hc-find`, `crates/search/find` | `run`, `main`, and `Positionals`, the find and fd command lines of `hfd`, `hfind`, and `dartel find` | [hfind](hfind.md) |
+| `find` | `hc-find`, `crates/search/find` | `run`, `main`, and `Positionals`, the find and fd command lines of `hfd` and `hfind` | [hfind](hfind.md) |
 | `gitconfig` | `hc-fs`, `crates/search/fs/src/gitconfig.rs` | `RepoOpts`, `repo_sources`, `read_config_file_with_limit`, and `MAX_GITCONFIG_FILE_BYTES` (16 MiB) | [Filesystem helpers](filesystem-helpers.md) |
 | `gnu` | `hc-gnu`, `crates/search/gnu` | The `colors`, `exclude`, `locale`, `output`, and `regex` modules | [GNU grep compatibility](gnu-grep-compatibility.md) |
 | `grep` | `hc-grep`, `crates/search/grep` | The `bytes`, `matcher`, `regex`, `searcher`, and `printer` modules, and `Flags` | [Searcher and printer](searcher-and-printer.md) |
 | `ignore` | `hc-fs`, `crates/search/fs/src/ignore.rs` | `Ignore`, `load_ignore`, `glob_to_regex`, `read_ignore_file_with_limit`, and `MAX_IGNORE_FILE_BYTES` (16 MiB) | [Filesystem helpers](filesystem-helpers.md) |
 | `nfc` | `hc-fs`, `crates/search/fs/src/nfc.rs` | `precomposed` | [Filesystem helpers](filesystem-helpers.md) |
-| `noise` | `hc-noise`, `crates/crypto/noise` | ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points, and the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake for the remote sessions of Dartel | [Noise](noise.md) |
+| `noise` | `hc-noise`, `crates/crypto/noise` | ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points, and the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake | [Noise](noise.md) |
 | `pcre` | `hc-pcre`, `crates/search/pcre` | `Regex`, `Config`, `MatchOptions`, `CaptureLocations`, `escape`, `Error`, `ucd`, and `charset` | [PCRE](pcre.md) |
 | `re` | `hc-re`, `crates/search/re` | `Regex`, `RegexBuilder`, `RegexSet`, `RegexSetBuilder`, `SetMatches`, `Match`, `Matches`, `CaptureLocations`, `escape`, and `Error` | [Regex engine](regex-engine.md) |
 | `ucd` | `hc-ucd`, `crates/search/ucd` | `general_category`, `grapheme_break`, the `GB_*` values, `decompose`, `Decomposition`, and `compose` | [Unicode data](unicode-data.md) |
@@ -82,8 +82,7 @@ in `fuzz/`, which depends on `crates/app/happy-cracking`.
 Neither package imports `hc_internal::unixhome`. `hrg` searches with `grep`,
 `gnu`, and `pcre`, and `hfd` runs `find`, which takes `hc-fs`, `hc-gnu` for
 `output::strerror`, `hc-re`, and `hc-walker` as direct dependencies, because
-`hc-find` sits under `hc-internal` and cannot import it. Dartel calls
-`hc_internal::find::run` for `dartel find`. [hgrep](hgrep.md) and
+`hc-find` sits under `hc-internal` and cannot import it. [hgrep](hgrep.md) and
 [hfind](hfind.md) explain how each tool uses the modules.
 
 ## Versions and releases
