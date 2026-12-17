@@ -48,7 +48,7 @@ also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
 
 | Module | Crate and path | Main items | Topic |
 | --- | --- | --- | --- |
-| `args` | `hc-args`, `crates/search/args` | `Command`, `Spec`, `Group`, `Choice`, `Kind`, `Action`, `parse`, `Matches`, `Value`, `Stop`, and the `help` and `complete` modules, the table driven command line parser of `hc_internal::find` and of the subcommands of Dartel | [Command line parser](args.md) |
+| `args` | `hc-args`, `crates/search/args` | `Command`, `Spec`, `Group`, `Choice`, `Kind`, `Action`, `parse`, `Matches`, `Value`, `Stop`, and the `help` and `complete` modules, the table driven command line parser of `hc_internal::find` | [Command line parser](args.md) |
 | `encoding` | `hc-charset`, `crates/search/charset` | `Encoding`, `Decoder`, `DecodeOptions`, `DecodeReader`, `decode_all`, and `CoderResult` | [Charset](charset.md) |
 | `find` | `hc-find`, `crates/search/find` | `run`, `main`, and `Positionals`, the find and fd command lines of `hfd`, `hfind`, and `dartel find` | [hfind](hfind.md) |
 | `gitconfig` | `hc-fs`, `crates/search/fs/src/gitconfig.rs` | `RepoOpts`, `repo_sources`, `read_config_file_with_limit`, and `MAX_GITCONFIG_FILE_BYTES` (16 MiB) | [Filesystem helpers](filesystem-helpers.md) |

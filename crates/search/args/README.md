@@ -1,6 +1,6 @@
 # hc-args
 
-A command line parser driven by a static table of options, groups, and subcommands, from the [happy-cracking](https://github.com/riya-amemiya/happy-cracking) project. It refuses a command line with the error texts, usage lines, and tips of clap 4, and writes the help and the shell completions of the same table. It reads the fd command lines of [`hfd`](https://crates.io/crates/hfd) and `dartel find`, and the subcommands of Dartel. `hc-internal` re-exports it as `hc_internal::args`. It has no dependencies.
+A command line parser driven by a static table of options, groups, and subcommands, from the [happy-cracking](https://github.com/riya-amemiya/happy-cracking) project. It refuses a command line with the error texts, usage lines, and tips of clap 4, and writes the help and the shell completions of the same table. It reads the fd command line of [`hfd`](https://crates.io/crates/hfd). `hc-internal` re-exports it as `hc_internal::args`. It has no dependencies.
 
 ## Installation
 
@@ -12,8 +12,8 @@ cargo add hc-args
 
 | Item | Contents |
 | --- | --- |
-| `Command` | A command: its name, about text, option table, groups, subcommands, and the word of its help texts that is replaced with the program name |
-| `Spec`, `flag`, `opt`, `positional` | One option or positional argument, built with `const` methods: short name, aliases, value count, `Action`, `Kind`, conflicts, overrides, requirements, default and missing values, terminator, and help texts |
+| `Command` | A command: its name, about text, option table, groups, subcommands, the word of its help texts that is replaced with the program name, whether a subcommand is required or the command is hidden, and the help heading it is listed under |
+| `Spec`, `flag`, `opt`, `positional` | One option or positional argument, built with `const` methods: short name, aliases, value count, `Action`, `Kind`, whether it is required, conflicts, overrides, requirements, default and missing values, terminator, and help texts |
 | `Kind`, `Choice`, `choice`, `described` | The value kind of an argument: a flag, text, a path, text checked by a function, or one of a list of choices |
 | `Group` | Arguments that conflict with the same arguments and appear together in the usage line |
 | `parse` | Parses the arguments after the program name into `Matches`, or returns `Stop` for help, version, or a refused command line |
@@ -27,10 +27,10 @@ cargo add hc-args
 use std::process::ExitCode;
 
 use hc_args::help::{self, Paint};
-use hc_args::{Action, Command, Spec, Stop, flag, opt, positional};
+use hc_args::{Action, Command, REQUIRED, Spec, Stop, flag, opt, positional};
 
 static SPECS: &[Spec] = &[
-    positional("input", 1).help("The file to read"),
+    positional("input", 1).bits(REQUIRED).help("The file to read"),
     opt("output", "output", "FILE").short('o').help("Where to write"),
     flag("verbose", "verbose").short('v').help("Print more"),
     flag("help", "help").short('h').act(Action::Help).help("Print help"),
