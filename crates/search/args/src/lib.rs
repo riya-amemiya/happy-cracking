@@ -6,6 +6,7 @@ pub mod complete;
 mod derive;
 pub mod help;
 mod parse;
+mod reader;
 mod spec;
 #[cfg(test)]
 mod tests;
@@ -17,6 +18,7 @@ pub use derive::{
 #[cfg(feature = "derive")]
 pub use hc_args_derive::{Subcommand, ValueEnum};
 pub use parse::{Matches, Stop, Value, parse};
+pub use reader::{Reader, Token};
 pub use spec::{
     Action, Choice, Command, EXCLUSIVE, Group, HIDE, HIDE_DEFAULT, HIDE_PV, HIDE_SHORT, HYPHEN,
     Kind, REQUIRE_EQUALS, REQUIRED, Spec, choice, described, flag, opt, positional, rename,
