@@ -47,7 +47,8 @@ reports that name.
 3. The tokens of `FIND_GLOBALS` (`-H`, `-L`, `-P`, `--gitignore`,
    `--no-ignore`), `NEUTRAL` (`--help`, `-h`, `--version`, `-V`), and
    `AMBIGUOUS` (`-a`, `-o`) decide nothing.
-4. `fd_token` recognizes an fd option. A long name of `FD_LONG_VALUE` takes
+4. `fd_token` reads the argument with the `Reader` of `hc-args` and
+   recognizes an fd option. A long name of `FD_LONG_VALUE` takes
    the next argument unless it carries `=value`, a long name of
    `FD_LONG_FLAG` takes none, and `--exec` or `--exec-batch` takes every
    argument up to `;`. A short cluster counts when every letter is in
