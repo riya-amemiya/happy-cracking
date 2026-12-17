@@ -19,6 +19,7 @@ flowchart LR
     internal --> fs["hc-fs as gitconfig, ignore, nfc, unixhome"]
     internal --> gnu["hc-gnu as gnu"]
     internal --> grep["hc-grep as grep"]
+    internal --> inflate["hc-inflate as inflate"]
     internal --> json["hc-json as json"]
     internal --> par["hc-par as par"]
     internal --> pcre["hc-pcre as pcre"]
@@ -46,7 +47,7 @@ flowchart LR
 ```
 
 Each arrow is a dependency in a `Cargo.toml`. `hc-args`, `hc-charset`,
-`hc-json`, `hc-noise`, `hc-par`, and `hc-ucd` depend on no other crate of the workspace. `hc-internal` re-exports
+`hc-inflate`, `hc-json`, `hc-noise`, `hc-par`, and `hc-ucd` depend on no other crate of the workspace. `hc-internal` re-exports
 `hc-ucd` as `hc_internal::ucd`, and `hc-pcre`
 also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
 `hc_internal::pcre::charset`.
@@ -62,6 +63,7 @@ also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
 | `gnu` | `hc-gnu`, `crates/search/gnu` | The `colors`, `exclude`, `locale`, `output`, and `regex` modules | [GNU grep compatibility](gnu-grep-compatibility.md) |
 | `grep` | `hc-grep`, `crates/search/grep` | The `bytes`, `matcher`, `regex`, `searcher`, and `printer` modules, and `Flags` | [Searcher and printer](searcher-and-printer.md) |
 | `ignore` | `hc-fs`, `crates/search/fs/src/ignore.rs` | `Ignore`, `load_ignore`, `glob_to_regex`, `read_ignore_file_with_limit`, and `MAX_IGNORE_FILE_BYTES` (16 MiB) | [Filesystem helpers](filesystem-helpers.md) |
+| `inflate` | `hc-inflate`, `crates/search/inflate` | `inflate`, `zlib`, `inflate_prefix`, and `Prefix` | [ZIP reader](zip.md) |
 | `json` | `hc-json`, `crates/search/json` | `ToJson`, `Key`, `Out`, `Object`, `Array`, `append`, `append_pretty`, `to_string`, `to_string_pretty`, `parse`, `to_value`, `Value`, `Number`, and `Error` | [JSON](json.md) |
 | `nfc` | `hc-fs`, `crates/search/fs/src/nfc.rs` | `precomposed` | [Filesystem helpers](filesystem-helpers.md) |
 | `noise` | `hc-noise`, `crates/crypto/noise` | ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points, and the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake | [Noise](noise.md) |
@@ -84,7 +86,9 @@ exist on other targets. `hc-fs` declares it the same way, and its
 `crates/tools/` do not depend on it, and neither does the nested workspace
 in `fuzz/`, which depends on `crates/app/happy-cracking`. `hc-net` under
 `crates/tools/` takes `hc-url` and `hc-json` as direct dependencies for
-`httpload`, and `hc-hash` under `crates/crypto/` takes `hc-json` for `jwt`.
+`httpload`, `hc-zip` under `crates/tools/` takes `hc-inflate` for the
+Deflate entries of `zipcrack`, and `hc-hash` under `crates/crypto/` takes
+`hc-json` for `jwt`.
 `hc-hash` and `hc-cipher` under `crates/crypto/` and `hc-crack` under
 `crates/tools/` take `hc-par` as a direct dependency for their parallel
 searches.

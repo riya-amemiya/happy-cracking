@@ -1,0 +1,12 @@
+[package]
+edition.workspace = true
+name = "hc-inflate"
+version.workspace = true
+description = "Decoder of raw DEFLATE and zlib streams with an output limit, without dependencies, written for happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

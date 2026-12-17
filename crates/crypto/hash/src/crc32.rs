@@ -1,6 +1,5 @@
 use hc_args::Subcommand;
 use hc_error::Result;
-use std::sync::LazyLock;
 
 #[derive(Subcommand)]
 pub enum Crc32Action {
@@ -61,29 +60,93 @@ pub fn normalize_crc32_checksum(checksum: &str) -> Result<String> {
     Ok(checksum.to_ascii_lowercase())
 }
 
-static CRC32_SLICE8: LazyLock<[[u32; 256]; 8]> = LazyLock::new(|| {
-    let mut tables = [[0u32; 256]; 8];
-    for (i, slot) in tables[0].iter_mut().enumerate() {
-        let mut crc = i as u32;
-        for _ in 0..8 {
-            if crc & 1 != 0 {
-                crc = (crc >> 1) ^ 0xEDB8_8320;
+const POLY: u32 = 0xEDB8_8320;
+const LANE: usize = 4096;
+const LANES: usize = 4;
+
+static CRC32_SLICE8: [[u32; 256]; 8] = slice8();
+
+static SHIFTS: [u32; LANES] = shifts();
+
+const fn slice8() -> [[u32; 256]; 8] {
+    let mut tables = [[0; 256]; 8];
+    let mut index = 0;
+    while index < 256 {
+        let mut crc = index as u32;
+        let mut bit = 0;
+        while bit < 8 {
+            crc = if crc & 1 == 0 {
+                crc >> 1
             } else {
-                crc >>= 1;
-            }
+                (crc >> 1) ^ POLY
+            };
+            bit += 1;
         }
-        *slot = crc;
+        tables[0][index] = crc;
+        index += 1;
     }
-    let t0 = tables[0];
-    for i in 0..256 {
-        let mut crc = t0[i];
-        for table in tables.iter_mut().skip(1) {
-            crc = (crc >> 8) ^ t0[(crc & 0xFF) as usize];
-            table[i] = crc;
+    let mut index = 0;
+    while index < 256 {
+        let mut crc = tables[0][index];
+        let mut table = 1;
+        while table < 8 {
+            crc = (crc >> 8) ^ tables[0][(crc & 0xFF) as usize];
+            tables[table][index] = crc;
+            table += 1;
         }
+        index += 1;
     }
     tables
-});
+}
+
+const fn multiply(a: u32, mut b: u32) -> u32 {
+    let mut product = 0;
+    let mut bit = 1 << 31;
+    while bit != 0 {
+        if a & bit != 0 {
+            product ^= b;
+        }
+        b = if b & 1 == 0 { b >> 1 } else { (b >> 1) ^ POLY };
+        bit >>= 1;
+    }
+    product
+}
+
+const fn shifts() -> [u32; LANES] {
+    let mut shifts = [0; LANES];
+    let mut lane = 0;
+    while lane < LANES {
+        let mut power = 1 << 31;
+        let mut square = 1 << 23;
+        let mut left = (LANES - 1 - lane) * LANE;
+        while left > 0 {
+            if left & 1 != 0 {
+                power = multiply(power, square);
+            }
+            square = multiply(square, square);
+            left >>= 1;
+        }
+        shifts[lane] = power;
+        lane += 1;
+    }
+    shifts
+}
+
+fn fold_lanes(crc: u32, block: &[u8; LANE * LANES]) -> u32 {
+    let tables = &CRC32_SLICE8;
+    let lanes = block.as_chunks::<LANE>().0;
+    let mut states = [0; LANES];
+    states[0] = crc;
+    for index in 0..LANE / 8 {
+        for (state, lane) in states.iter_mut().zip(lanes) {
+            *state = fold8(*state, lane.as_chunks::<8>().0[index], tables);
+        }
+    }
+    states
+        .iter()
+        .zip(&SHIFTS)
+        .fold(0, |sum, (&state, &shift)| sum ^ multiply(state, shift))
+}
 
 #[inline]
 fn fold8(crc: u32, chunk: [u8; 8], tables: &[[u32; 256]; 8]) -> u32 {
@@ -111,15 +174,17 @@ pub(crate) fn fold_chunk8(crc: u32, chunk: [u8; 8]) -> u32 {
 }
 
 #[inline]
-pub(crate) fn fold_byte(crc: u32, byte: u8) -> u32 {
+#[must_use]
+pub fn fold_byte(crc: u32, byte: u8) -> u32 {
     fold1(crc, byte, &CRC32_SLICE8)
 }
 
 #[must_use]
 pub fn compute_bytes(data: &[u8]) -> u32 {
-    let tables = &*CRC32_SLICE8;
-    let mut crc = 0xFFFF_FFFFu32;
-    let (chunks, rest) = data.as_chunks::<8>();
+    let tables = &CRC32_SLICE8;
+    let (blocks, rest) = data.as_chunks::<{ LANE * LANES }>();
+    let mut crc = blocks.iter().fold(0xFFFF_FFFFu32, fold_lanes);
+    let (chunks, rest) = rest.as_chunks::<8>();
     for chunk in chunks {
         crc = fold8(crc, *chunk, tables);
     }

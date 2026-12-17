@@ -120,7 +120,8 @@ fn print_verify(is_match: bool) {
     }
 }
 
-fn hmac<D: Digest>(key: &[u8], message: &[u8], block_size: usize) -> Vec<u8> {
+#[must_use]
+pub fn hmac<D: Digest>(key: &[u8], message: &[u8], block_size: usize) -> Vec<u8> {
     let actual_key = if key.len() > block_size {
         D::digest(key).as_ref().to_vec()
     } else {

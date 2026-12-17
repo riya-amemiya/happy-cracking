@@ -1,0 +1,23 @@
+[package]
+edition.workspace = true
+name = "hc-zip"
+version.workspace = true
+description = "Reader of ZIP archives with ZIP64, ZipCrypto, and WinZip AES, which checks a password without decrypting the data, written for happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+aes.workspace = true
+hc-digest.workspace = true
+hc-hash.workspace = true
+hc-inflate.workspace = true
+
+[dev-dependencies]
+hc-encoding.workspace = true
+zip = { version = "9.9.0", default-features = false, features = [
+    "aes-crypto",
+    "deflate",
+] }
+
+[lints]
+workspace = true

@@ -13,6 +13,9 @@ hc-encoding.workspace = true
 hc-error.workspace = true
 hc-noise.workspace = true
 hc-par.workspace = true
+hc-zip.workspace = true
+
+[dev-dependencies]
 zip = { version = "9.9.0", default-features = false, features = [
     "aes-crypto",
     "deflate",
