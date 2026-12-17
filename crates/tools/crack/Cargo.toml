@@ -11,7 +11,7 @@ hc-args = { workspace = true, features = ["derive"] }
 hc-digest.workspace = true
 hc-encoding.workspace = true
 hc-error.workspace = true
-rand.workspace = true
+hc-noise.workspace = true
 rayon.workspace = true
 zip = { version = "9.9.0", default-features = false, features = [
     "aes-crypto",
