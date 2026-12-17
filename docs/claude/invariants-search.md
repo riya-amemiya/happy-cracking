@@ -119,8 +119,8 @@
   `crates/app/hrg/tests/hgrep_test.rs` and
   `find_mode_prints_readdir_preorder` check.
 - `hfind` exits with 2 for an expression it cannot parse and with 1 for an
-  error during the walk, and the fd syntax exits with 2 for a clap error and
-  with 1 for an error of the search.
+  error during the walk, and the fd syntax exits with 2 for a command line
+  that `fd/parse.rs` refuses and with 1 for an error of the search.
 - The pattern files, the config file, the `--exclude-from` files, and the
   standard error of a preprocessor command that `hrg` reads are bounded to
   16 MiB, through `MAX_PATTERN_FILE_BYTES` and `MAX_COMMAND_STDERR_BYTES`

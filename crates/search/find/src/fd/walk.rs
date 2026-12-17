@@ -7,7 +7,6 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-use anyhow::{Result, anyhow};
 use hc_re::Regex;
 
 use super::{Config, Exit, Set, fsx, merge_exits, output, print_error};
@@ -548,17 +547,17 @@ impl<'s> ParallelVisitorBuilder<'s> for Builder<'s, '_> {
     }
 }
 
-fn build_walker(paths: &[PathBuf], config: &Config) -> Result<WalkBuilder> {
+fn build_walker(paths: &[PathBuf], config: &Config) -> Result<WalkBuilder, String> {
     let first_path = &paths[0];
     let mut overrides = OverrideBuilder::new(first_path);
     for pattern in &config.exclude_patterns {
         overrides
             .add(pattern)
-            .map_err(|e| anyhow!("Malformed exclude pattern: {e}"))?;
+            .map_err(|e| format!("Malformed exclude pattern: {e}"))?;
     }
     let overrides = overrides
         .build()
-        .map_err(|_| anyhow!("Mismatch in exclude patterns"))?;
+        .map_err(|_| "Mismatch in exclude patterns".to_owned())?;
     let mut builder = WalkBuilder::new(first_path);
     builder
         .hidden(config.is(Set::IgnoreHidden))
@@ -608,10 +607,10 @@ fn build_walker(paths: &[PathBuf], config: &Config) -> Result<WalkBuilder> {
     Ok(builder)
 }
 
-pub(super) fn scan(paths: &[PathBuf], patterns: &[Regex], config: &Config) -> Result<Exit> {
+pub(super) fn scan(paths: &[PathBuf], patterns: &[Regex], config: &Config) -> Result<Exit, String> {
     let builder = build_walker(paths, config)?;
     let cwd = if config.is(Set::FullPath) {
-        Some(std::env::current_dir()?)
+        Some(std::env::current_dir().map_err(|e| e.to_string())?)
     } else {
         None
     };

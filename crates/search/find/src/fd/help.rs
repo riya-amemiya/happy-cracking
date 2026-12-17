@@ -1,5 +1,45 @@
 use std::env;
+use std::fmt::Write as _;
 use std::io::{IsTerminal, Write};
+
+use super::cli::{
+    Action, HIDE, HIDE_DEFAULT, HIDE_PV, HIDE_SHORT, REQUIRE_EQUALS, SPECS, Spec, rename,
+};
+use super::parse::usage_line;
+
+#[derive(Clone, Copy)]
+pub(super) struct Paint {
+    pub(super) error: &'static str,
+    pub(super) invalid: &'static str,
+    pub(super) valid: &'static str,
+    pub(super) literal: &'static str,
+    pub(super) header: &'static str,
+    pub(super) reset: &'static str,
+}
+
+impl Paint {
+    const PLAIN: Paint = Paint {
+        error: "",
+        invalid: "",
+        valid: "",
+        literal: "",
+        header: "",
+        reset: "",
+    };
+
+    const ANSI: Paint = Paint {
+        error: "\x1b[1m\x1b[31m",
+        invalid: "\x1b[33m",
+        valid: "\x1b[32m",
+        literal: "\x1b[1m",
+        header: "\x1b[1m\x1b[4m",
+        reset: "\x1b[0m",
+    };
+
+    pub(super) fn new(color: bool) -> Paint {
+        if color { Paint::ANSI } else { Paint::PLAIN }
+    }
+}
 
 fn display_width(text: &str) -> usize {
     let mut width = 0;
@@ -199,7 +239,7 @@ pub(super) fn layout(text: &str, width: usize) -> String {
     out.join("\n")
 }
 
-fn use_color() -> bool {
+pub(super) fn use_color(stream: &impl IsTerminal) -> bool {
     let var = |k: &str| env::var_os(k);
     if var("NO_COLOR").is_some_and(|v| !v.is_empty()) {
         return false;
@@ -216,19 +256,275 @@ fn use_color() -> bool {
     } else {
         var("TERM").is_some_and(|t| t != "dumb")
     };
-    std::io::stdout().is_terminal() && (term || clicolor == Some(true) || var("CI").is_some())
+    stream.is_terminal() && (term || clicolor == Some(true) || var("CI").is_some())
 }
 
-pub(super) fn print(err: &clap::Error, width: usize) {
-    let rendered = err.render();
-    let text = if use_color() {
-        rendered.ansi().to_string()
-    } else {
-        rendered.to_string()
-    };
+pub(super) fn print(text: &str, width: usize) {
     let mut stdout = std::io::stdout().lock();
-    let _ = stdout.write_all(layout(&text, width).as_bytes());
+    let _ = stdout.write_all(layout(text, width).as_bytes());
     let _ = stdout.flush();
+}
+
+fn arg_value(spec: &Spec, required: bool) -> String {
+    let count = spec.min.max(1);
+    let names: Vec<String> = (0..count)
+        .map(|n| {
+            let optional = if spec.is_positional() {
+                !required || spec.min <= n
+            } else {
+                spec.min != 0 && spec.min <= n
+            };
+            if optional {
+                format!("[{}]", spec.value)
+            } else {
+                format!("<{}>", spec.value)
+            }
+        })
+        .collect();
+    let mut out = names.join(" ");
+    if count < spec.max || (spec.is_positional() && spec.action == Action::Append) {
+        out.push_str("...");
+    }
+    out
+}
+
+fn suffix(spec: &Spec, required: bool, paint: Paint) -> String {
+    let mut out = String::new();
+    let mut closing = false;
+    if spec.takes_value() && !spec.is_positional() {
+        if spec.has(REQUIRE_EQUALS) {
+            if spec.min == 0 {
+                closing = true;
+                out.push_str("[=");
+            } else {
+                let _ = write!(out, "{}={}", paint.literal, paint.reset);
+            }
+        } else if spec.min == 0 {
+            closing = true;
+            out.push_str(" [");
+        } else {
+            out.push(' ');
+        }
+    }
+    if spec.takes_value() || spec.is_positional() {
+        out.push_str(&arg_value(spec, required));
+    } else if spec.action == Action::Count {
+        out.push_str("...");
+    }
+    if closing {
+        out.push(']');
+    }
+    out
+}
+
+pub(super) fn stylized(spec: &Spec, required: bool, paint: Paint) -> String {
+    let mut out = match (spec.long, spec.short) {
+        (Some(long), _) => format!("{}--{long}{}", paint.literal, paint.reset),
+        (None, Some(short)) => format!("{}-{short}{}", paint.literal, paint.reset),
+        (None, None) => String::new(),
+    };
+    out.push_str(&suffix(spec, required, paint));
+    out
+}
+
+pub(super) fn display(spec: &Spec) -> String {
+    stylized(spec, false, Paint::PLAIN)
+}
+
+pub(super) fn display_required(spec: &Spec) -> String {
+    stylized(spec, true, Paint::PLAIN)
+}
+
+fn long_values(spec: &Spec, long: bool) -> bool {
+    long && spec.choices().iter().any(|choice| choice.help.is_some())
+}
+
+fn spec_vals(spec: &Spec, long: bool) -> String {
+    let mut vals = Vec::new();
+    if spec.takes_value()
+        && !spec.has(HIDE_DEFAULT)
+        && let Some(default) = spec.default
+    {
+        vals.push(format!("[default: {default}]"));
+    }
+    let choices = spec.choices();
+    if !spec.has(HIDE_PV) && !long_values(spec, long) && !choices.is_empty() {
+        let names: Vec<&str> = choices.iter().map(|choice| choice.name).collect();
+        vals.push(format!("[possible values: {}]", names.join(", ")));
+    }
+    vals.join(if long { "\n" } else { " " })
+}
+
+fn about(spec: &Spec, name: &str, long: bool) -> String {
+    let text = if long {
+        spec.long_help.or(spec.help)
+    } else {
+        spec.help.or(spec.long_help)
+    };
+    text.map_or_else(String::new, |text| rename(text, name))
+}
+
+struct Rows<'a> {
+    name: &'a str,
+    long: bool,
+    next_line: bool,
+    longest: usize,
+    paint: Paint,
+}
+
+impl Rows<'_> {
+    fn row(&self, out: &mut String, spec: &Spec) {
+        let paint = self.paint;
+        out.push_str("  ");
+        if let Some(short) = spec.short {
+            let _ = write!(out, "{}-{short}{}", paint.literal, paint.reset);
+        } else if spec.long.is_some() {
+            out.push_str("    ");
+        }
+        if let Some(long) = spec.long {
+            if spec.short.is_some() {
+                out.push_str(", ");
+            }
+            let _ = write!(out, "{}--{long}{}", paint.literal, paint.reset);
+        }
+        out.push_str(&suffix(spec, false, paint));
+        let own = display_width(&display(spec));
+        let padding = if self.long || self.next_line {
+            0
+        } else if spec.is_positional() {
+            self.longest + 2 - own
+        } else {
+            self.longest + if spec.long.is_some() { 2 } else { 6 } - (own + 4)
+        };
+        out.push_str(&" ".repeat(padding));
+        if self.next_line {
+            out.push('\n');
+            out.push_str(&" ".repeat(10));
+        }
+        let spaces = if self.next_line { 10 } else { self.longest + 4 };
+        let indent = format!("\n{}", " ".repeat(spaces));
+        let raw = about(spec, self.name, self.long);
+        let mut empty = raw.is_empty();
+        let mut help = raw.replace("{n}", "\n");
+        let vals = spec_vals(spec, self.long);
+        if !vals.is_empty() && !self.long {
+            if !empty {
+                help.push(' ');
+            }
+            help.push_str(&vals);
+            empty = help.is_empty();
+        }
+        out.push_str(&help.replace('\n', &indent));
+        let mut listed = false;
+        if !spec.has(HIDE_PV) && long_values(spec, self.long) {
+            listed = true;
+            let choices = spec.choices();
+            let widest = choices
+                .iter()
+                .map(|choice| display_width(choice.name))
+                .max()
+                .unwrap_or(0);
+            let trailing = format!("\n{}", " ".repeat(spaces + 2));
+            if !empty {
+                out.push('\n');
+                out.push_str(&indent);
+            }
+            out.push_str("Possible values:");
+            for choice in choices {
+                let mut line = format!("{}{}{}", paint.literal, choice.name, paint.reset);
+                if let Some(text) = choice.help {
+                    let _ = write!(
+                        line,
+                        ": {}{text}",
+                        " ".repeat(widest - display_width(choice.name))
+                    );
+                }
+                out.push_str(&indent);
+                out.push_str("- ");
+                out.push_str(&line.replace('\n', &trailing));
+            }
+        }
+        if !vals.is_empty() && self.long {
+            let mut tail = String::new();
+            if !empty || listed {
+                tail.push_str("\n\n");
+            }
+            tail.push_str(&vals);
+            out.push_str(&tail.replace('\n', &indent));
+        }
+    }
+}
+
+fn section(out: &mut String, specs: &[&Spec], name: &str, long: bool, term: usize, paint: Paint) {
+    let longest = specs
+        .iter()
+        .map(|spec| display_width(&display(spec)) + if spec.long.is_some() { 4 } else { 0 })
+        .fold(2, usize::max);
+    let taken = longest + 4;
+    let next_line = long
+        || specs.iter().any(|spec| {
+            let width =
+                display_width(&about(spec, name, false)) + display_width(&spec_vals(spec, false));
+            term >= taken && (taken as f32 / term as f32) > 0.40 && width > term - taken
+        });
+    let rows = Rows {
+        name,
+        long,
+        next_line,
+        longest,
+        paint,
+    };
+    for (i, spec) in specs.iter().enumerate() {
+        if i != 0 {
+            out.push('\n');
+            if next_line && long {
+                out.push('\n');
+            }
+        }
+        rows.row(out, spec);
+    }
+}
+
+pub(super) fn render(name: &str, long: bool, width: usize, paint: Paint) -> String {
+    let term = if width == 0 { usize::MAX } else { width };
+    let shown: Vec<&Spec> = SPECS
+        .iter()
+        .filter(|spec| !spec.has(HIDE) && (long || !spec.has(HIDE_SHORT)))
+        .collect();
+    let positionals: Vec<&Spec> = shown
+        .iter()
+        .copied()
+        .filter(|s| s.is_positional())
+        .collect();
+    let options: Vec<&Spec> = shown
+        .iter()
+        .copied()
+        .filter(|s| !s.is_positional())
+        .collect();
+    let mut out = format!(
+        "A program to find entries in your filesystem\n\n{}Usage:{} {}\n\n",
+        paint.header,
+        paint.reset,
+        usage_line(name, &[], &[], paint)
+    );
+    let mut first = true;
+    for (title, specs) in [("Arguments", positionals), ("Options", options)] {
+        if specs.is_empty() {
+            continue;
+        }
+        if !first {
+            out.push_str("\n\n");
+        }
+        first = false;
+        let _ = writeln!(out, "{}{title}:{}", paint.header, paint.reset);
+        section(&mut out, &specs, name, long, term, paint);
+    }
+    if long {
+        out.push_str("\n\nBugs can be reported on GitHub: https://github.com/sharkdp/fd/issues");
+    }
+    out.truncate(out.trim_end().len());
+    out.push('\n');
+    out
 }
 
 #[cfg(test)]
