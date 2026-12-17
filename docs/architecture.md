@@ -1,6 +1,6 @@
 # Architecture
 
-happy-cracking is a workspace of thirty-four crates, which sit in four groups
+happy-cracking is a workspace of thirty-six crates, which sit in four groups
 under `crates/`. `app` holds the three packages that install binaries:
 `happy-cracking`, the CTF command line and the library that re-exports the
 modules of the `hc-*` crates as `happy_cracking::crypto::<module>`, `hrg`,
@@ -10,8 +10,9 @@ digests, the hashes and JWT, the number theory and public key tools, the
 symmetric ciphers, and the Noise handshake with the primitives under it.
 `tools` holds the analysis tools, the crackers and the wordlist generator,
 the ZIP reader that `zipcrack` runs on, the automatic decoders and solvers,
-the network tools, the pure Rust TLS provider that `httpload` runs on, and
-the root certificates that it trusts. `search` holds the regular expression
+the network tools, the pure Rust TLS client that `httpload` runs on with
+its certificate checks and its cryptography, and the root certificates that
+it trusts. `search` holds the regular expression
 engines, their Unicode data, the directory walker, the filesystem helpers,
 the encoding decoders, the JSON writer and reader, the DEFLATE decoder, the
 line searcher and printer, the GNU grep
@@ -53,7 +54,9 @@ flowchart TD
         solve["hc-solve"]
         net["hc-net"]
         roots["hc-roots"]
-        tls["hc-tls-provider"]
+        tls["hc-tls"]
+        x509["hc-x509"]
+        provider["hc-tls-provider"]
         zip["hc-zip"]
     end
     subgraph search["crates/search"]
@@ -102,7 +105,12 @@ flowchart TD
     net --> tls
     net --> url
     net --> json
-    tls --> noise
+    tls --> roots
+    tls --> x509
+    tls --> provider
+    x509 --> roots
+    x509 --> provider
+    provider --> noise
     crack --> digest
     crack --> noise
     crack --> par
@@ -182,7 +190,9 @@ flowchart TD
 | `hc-solve` | `autodecode`, `chain`, `solve` | Automatic decoding, operation chaining, and aggressive solving across encodings and classic ciphers |
 | `hc-net` | `httpload`, `portscan` | Concurrent HTTP load generation, and nmap output parsing and port scanning |
 | `hc-roots` | `tables` | The 112 root certificates that Mozilla trusts for TLS servers, as the subject, the subject public key info, and the name constraints of each, with no dependencies |
-| `hc-tls-provider` | `aead`, `ct`, `der`, `digest`, `ecdsa`, `ed25519`, `gcm`, `hash`, `hmac`, `kx`, `nist`, `random`, `rsa`, `tls12`, `tls13`, `verify` | Pure Rust rustls `CryptoProvider` for `httpload` with AES-GCM, ChaCha20-Poly1305, X25519, P-256, P-384, and the ECDSA, Ed25519, and RSA checks of server signatures, which refuses private keys and takes ChaCha20-Poly1305, X25519, and the Edwards25519 points from `hc-noise` |
+| `hc-tls` | `cache`, `codec`, `record`, `schedule`, `stream`, `suites` | TLS 1.3 and TLS 1.2 client over any `Read + Write` stream with 9 cipher suites, the groups X25519, secp256r1, and secp384r1, `HelloRetryRequest`, resumption by TLS 1.3 tickets and TLS 1.2 tickets and session ids from a cache shared through `Config`, key updates, and certificate checks through `hc-x509`, behind `httpload` |
+| `hc-x509` | `cert`, `constraints`, `der`, `dns`, `error`, `name`, `path`, `signature`, `time` | X.509 server certificate verification, which parses certificates, builds a path from the leaf through the intermediates to a trust anchor of `hc-roots`, checks validity, extended key usage, basic and name constraints, and signatures with `hc-tls-provider`, and matches DNS names and IP addresses |
+| `hc-tls-provider` | `aead`, `ct`, `der`, `digest`, `ecdsa`, `ed25519`, `gcm`, `hash`, `hmac`, `kx`, `nist`, `random`, `rsa`, `verify` | The cryptography of `hc-tls` and `hc-x509` with AES-GCM, ChaCha20-Poly1305, transcript hashes, HMAC and HKDF, X25519, P-256, and P-384 key shares, and the ECDSA, Ed25519, and RSA checks of signatures, which signs nothing and takes ChaCha20-Poly1305, X25519, the Edwards25519 points, and random bytes from `hc-noise` |
 | `hc-re` | `columns`, `dfa`, `hir`, `nfa`, `parse`, `pike`, `prefilter`, `set`, `sparse`, `split`, `tables`, `unicode`, `utf8` | Regular expression engine with the syntax and the leftmost-first matches of the regex crate, with a Thompson NFA, lazy DFAs, a PikeVM, literal prefilters, and `RegexSet` |
 | `hc-pcre` | `ast`, `check`, `compile`, `error`, `lits`, `parse`, `possess`, `prefilter`, `prog`, `start`, `utf8check`, `vm` | PCRE2 compatible backtracking engine behind `--pcre2` of `hrg`, with the PCRE2 options, verbs, and error codes, and a literal prefilter that searches with `hc-re` |
 | `hc-ucd` | `charset`, `tables` | Unicode 17.0.0 tables of general categories, scripts, binary properties, grapheme breaks, bidi classes, case folding, PCRE2 property names, canonical decomposition and composition, joining types, and the IDNA mapping of UTS #46, with the `CharSet` range type and `nfc`, Normalization Form C of a string |
@@ -221,7 +231,9 @@ Each topic has its own file in `docs/architecture/`.
 - [Solving](architecture/solving.md) covers `auto`, `chain`, and `solve`.
 - [Network](architecture/network.md) covers `portscan` and `httpload`.
   - [URL parser](architecture/url.md) covers how `hc-url` parses and resolves URLs, reads hosts, converts international domain names, and percent-encodes each component.
-- [TLS provider](architecture/tls-provider.md) covers the rustls `CryptoProvider` of `hc-tls-provider`.
+- [TLS client](architecture/tls.md) covers the records, the handshakes, the session cache, and the alerts of `hc-tls`, and how `httpload` uses it.
+  - [X.509](architecture/x509.md) covers how `hc-x509` parses certificates, builds and checks a path to a trust anchor, and matches the server name.
+  - [TLS provider](architecture/tls-provider.md) covers the ciphers, hashes, key shares, and signature checks of `hc-tls-provider`.
   - [Root certificates](architecture/roots.md) covers the trust anchors of `hc-roots`, how they are laid out, and how they are generated from the CCADB report.
 - [Regex engine](architecture/regex-engine.md) covers `hc-re` from parsing to its matching engines, and its benchmark.
   - [PCRE](architecture/pcre.md) covers the PCRE2 compatible engine of `hc-pcre`.

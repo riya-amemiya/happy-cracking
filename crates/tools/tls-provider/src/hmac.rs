@@ -1,67 +1,57 @@
-use std::marker::PhantomData;
-
-use rustls::crypto::hmac::{Hmac, Key, Tag};
 use sha2::{Digest, Sha256, Sha384, Sha512};
 
-pub struct HmacSha<D, const BLOCK: usize>(PhantomData<fn() -> D>);
+use crate::digest::HashAlg;
 
-pub static HMAC_SHA256: HmacSha<Sha256, 64> = HmacSha(PhantomData);
-pub static HMAC_SHA384: HmacSha<Sha384, 128> = HmacSha(PhantomData);
-pub static HMAC_SHA512: HmacSha<Sha512, 128> = HmacSha(PhantomData);
-
-impl<D, const BLOCK: usize> Hmac for HmacSha<D, BLOCK>
-where
-    D: Digest + Clone + Send + Sync + 'static,
-{
-    fn with_key(&self, key: &[u8]) -> Box<dyn Key> {
-        Box::new(HmacKey::<D>::new::<BLOCK>(key))
+fn run<D: Digest, const BLOCK: usize>(key: &[u8], parts: &[&[u8]]) -> Vec<u8> {
+    let mut block = [0u8; BLOCK];
+    if key.len() > BLOCK {
+        let digest = D::digest(key);
+        block[..digest.len()].copy_from_slice(&digest);
+    } else {
+        block[..key.len()].copy_from_slice(key);
     }
+    let mut inner = D::new();
+    inner.update(block.map(|b| b ^ 0x36));
+    for part in parts {
+        inner.update(part);
+    }
+    let mut outer = D::new();
+    outer.update(block.map(|b| b ^ 0x5c));
+    block.fill(0);
+    outer.update(inner.finalize());
+    outer.finalize().to_vec()
+}
 
-    fn hash_output_len(&self) -> usize {
-        <D as Digest>::output_size()
+#[must_use]
+pub fn sign(alg: HashAlg, key: &[u8], parts: &[&[u8]]) -> Vec<u8> {
+    match alg {
+        HashAlg::Sha256 => run::<Sha256, 64>(key, parts),
+        HashAlg::Sha384 => run::<Sha384, 128>(key, parts),
+        HashAlg::Sha512 => run::<Sha512, 128>(key, parts),
     }
 }
 
-struct HmacKey<D> {
-    inner: D,
-    outer: D,
+#[must_use]
+pub fn hkdf_extract(alg: HashAlg, salt: &[u8], ikm: &[u8]) -> Vec<u8> {
+    sign(alg, salt, &[ikm])
 }
 
-impl<D: Digest> HmacKey<D> {
-    fn new<const BLOCK: usize>(key: &[u8]) -> Self {
-        let mut block = [0u8; BLOCK];
-        if key.len() > BLOCK {
-            let digest = D::digest(key);
-            block[..digest.len()].copy_from_slice(&digest);
-        } else {
-            block[..key.len()].copy_from_slice(key);
-        }
-        let mut inner = D::new();
-        inner.update(block.map(|b| b ^ 0x36));
-        let mut outer = D::new();
-        outer.update(block.map(|b| b ^ 0x5c));
-        block.fill(0);
-        Self { inner, outer }
+#[must_use]
+pub fn hkdf_expand(alg: HashAlg, prk: &[u8], info: &[&[u8]], len: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(len + alg.output_len());
+    let mut previous = Vec::new();
+    let mut counter = 1u8;
+    while out.len() < len {
+        let mut parts = Vec::with_capacity(info.len() + 2);
+        parts.push(previous.as_slice());
+        parts.extend_from_slice(info);
+        let count = [counter];
+        parts.push(&count);
+        let block = sign(alg, prk, &parts);
+        out.extend_from_slice(&block);
+        previous = block;
+        counter = counter.wrapping_add(1);
     }
-}
-
-impl<D> Key for HmacKey<D>
-where
-    D: Digest + Clone + Send + Sync + 'static,
-{
-    fn sign_concat(&self, first: &[u8], middle: &[&[u8]], last: &[u8]) -> Tag {
-        let mut inner = self.inner.clone();
-        inner.update(first);
-        for part in middle {
-            inner.update(part);
-        }
-        inner.update(last);
-        let mut outer = self.outer.clone();
-        outer.update(inner.finalize());
-        Tag::new(&outer.finalize())
-    }
-
-    fn tag_len(&self) -> usize {
-        <D as Digest>::output_size()
-    }
+    out.truncate(len);
+    out
 }

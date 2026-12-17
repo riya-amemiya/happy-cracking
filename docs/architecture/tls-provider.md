@@ -1,123 +1,45 @@
 # TLS provider
 
-`hc-tls-provider`, in `crates/tools/tls-provider`, is a rustls
-`CryptoProvider` written in Rust. It replaces the `ring` provider that rustls
-deprecated, and `hc-net` is the only workspace crate that depends on it, for
-`httpload`. `provider()` in `src/lib.rs` returns a provider with 9 cipher
-suites, 3 key exchange groups, 14 signature verification algorithms, random
-bytes from a ChaCha20 generator, and a key provider that refuses every
-private key. The crate implements AES-GCM, the P-256 and P-384 curves, DER
-parsing, and the ECDSA, Ed25519, and RSA checks itself. It takes
-ChaCha20-Poly1305, X25519, the Edwards25519 points, and random bytes from
-`hc-noise` of the workspace, which [noise.md](noise.md) describes, the AES
-block function from `aes`, SHA-2 from `sha2`, and big integers from
-`num-bigint`.
+`hc-tls-provider`, in `crates/tools/tls-provider`, holds the cryptography of
+the TLS client of `hc-tls` and the certificate checks of `hc-x509`, written
+in Rust. It offers AES-GCM and ChaCha20-Poly1305, SHA-256 and SHA-384 states
+for the transcript of a handshake, HMAC and HKDF, key shares of X25519,
+secp256r1, and secp384r1, 14 signature verification algorithms with the 9 TLS
+signature schemes that map to them, and random bytes. The crate implements
+AES-GCM, the P-256 and P-384 curves, DER parsing, HMAC, HKDF, and the ECDSA,
+Ed25519, and RSA checks itself. It takes ChaCha20-Poly1305, X25519, the
+Edwards25519 points, and random bytes from `hc-noise` of the workspace, which
+[noise.md](noise.md) describes, the AES block function from `aes`, SHA-2 from
+`sha2`, and big integers from `num-bigint`. [tls.md](tls.md) describes how
+`hc-tls` and `hc-x509` use it.
 
 ```mermaid
 flowchart TD
-    provider["provider()"] --> suites["ALL_CIPHER_SUITES"]
-    provider --> groups["ALL_KX_GROUPS"]
-    provider --> sigs["verify::SUPPORTED_SIG_ALGS"]
-    provider --> rng["Provider as SecureRandom"]
-    provider --> keys["Provider as KeyProvider"]
-    suites --> tls13["tls13, 3 suites"]
-    suites --> tls12["tls12, 6 suites"]
-    tls13 --> aead["aead::Aead"]
-    tls12 --> aead
-    tls13 --> hmac["hmac and hash"]
-    tls12 --> hmac
+    tls["hc-tls"] --> aead["aead::Aead"]
+    tls --> hash["hash::Hash"]
+    tls --> hmac["hmac::sign, hkdf_extract, hkdf_expand"]
+    tls --> kx["kx::Group and KeyShare"]
+    tls --> scheme["verify::Scheme"]
+    tls --> random["random::fill"]
+    x509["hc-x509"] --> alg["verify::Algorithm"]
+    scheme --> alg
     aead --> gcm["gcm::AesGcm"]
     aead --> chacha["hc_noise::aead"]
     gcm --> aescrate["aes"]
-    hmac --> sha2["sha2"]
-    groups --> x25519["hc_noise::x25519"]
-    groups --> nist["nist, P-256 and P-384"]
-    sigs --> ecdsa["ecdsa"]
-    sigs --> ed["ed25519"]
-    sigs --> rsa["rsa"]
+    hash --> sha2["sha2"]
+    hmac --> sha2
+    kx --> x25519["hc_noise::x25519"]
+    kx --> nist["nist, P-256 and P-384"]
+    kx --> random
+    alg --> ecdsa["ecdsa"]
+    alg --> ed["ed25519"]
+    alg --> rsa["rsa"]
     ecdsa --> nist
     ed --> edwards["hc_noise::edwards"]
-    ecdsa --> der["der"]
+    ecdsa --> der["der::Reader"]
     rsa --> der
-    groups --> random["random::fill"]
-    rng --> random
     random --> secret["hc_noise::random::secret"]
-    keys --> refuse["load_private_key returns Error::General"]
 ```
-
-## Cipher suites
-
-`ALL_CIPHER_SUITES` lists the 3 TLS 1.3 suites of `tls13` and then the 6
-TLS 1.2 suites of `tls12`, and `provider()` copies it into `cipher_suites`.
-Within each protocol the AES-256-GCM suite comes first, then AES-128-GCM,
-then ChaCha20-Poly1305, and the TLS 1.2 ECDSA suites come before the RSA
-suites. `ALL_KX_GROUPS` lists `kx::X25519`, `kx::SECP256R1`, and
-`kx::SECP384R1` in that order.
-
-| Static in `tls13` | AEAD | Key bytes | Hash | HKDF | `confidentiality_limit` |
-| --- | --- | --- | --- | --- | --- |
-| `TLS13_AES_256_GCM_SHA384` | AES-256-GCM | 32 | `hash::SHA384` | `HkdfUsingHmac(&HMAC_SHA384)` | `1 << 24` |
-| `TLS13_AES_128_GCM_SHA256` | AES-128-GCM | 16 | `hash::SHA256` | `HkdfUsingHmac(&HMAC_SHA256)` | `1 << 24` |
-| `TLS13_CHACHA20_POLY1305_SHA256` | ChaCha20-Poly1305 | 32 | `hash::SHA256` | `HkdfUsingHmac(&HMAC_SHA256)` | `u64::MAX` |
-
-The three TLS 1.3 suites set `quic` to `None`.
-
-| Static in `tls12` | AEAD | Hash | PRF | `sign` | `confidentiality_limit` |
-| --- | --- | --- | --- | --- | --- |
-| `TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384` | `AES256_GCM` | `SHA384` | `PrfUsingHmac(&HMAC_SHA384)` | `TLS12_ECDSA_SCHEMES` | `1 << 24` |
-| `TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256` | `AES128_GCM` | `SHA256` | `PrfUsingHmac(&HMAC_SHA256)` | `TLS12_ECDSA_SCHEMES` | `1 << 24` |
-| `TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256` | `ChaCha20Poly1305` | `SHA256` | `PrfUsingHmac(&HMAC_SHA256)` | `TLS12_ECDSA_SCHEMES` | `u64::MAX` |
-| `TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384` | `AES256_GCM` | `SHA384` | `PrfUsingHmac(&HMAC_SHA384)` | `TLS12_RSA_SCHEMES` | `1 << 24` |
-| `TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256` | `AES128_GCM` | `SHA256` | `PrfUsingHmac(&HMAC_SHA256)` | `TLS12_RSA_SCHEMES` | `1 << 24` |
-| `TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256` | `ChaCha20Poly1305` | `SHA256` | `PrfUsingHmac(&HMAC_SHA256)` | `TLS12_RSA_SCHEMES` | `u64::MAX` |
-
-The `suite!` macro builds every TLS 1.2 suite with
-`KeyExchangeAlgorithm::ECDHE`. `TLS12_ECDSA_SCHEMES` lists `ED25519`,
-`ECDSA_NISTP384_SHA384`, and `ECDSA_NISTP256_SHA256`, and
-`TLS12_RSA_SCHEMES` lists `RSA_PSS_SHA512`, `RSA_PSS_SHA384`,
-`RSA_PSS_SHA256`, `RSA_PKCS1_SHA512`, `RSA_PKCS1_SHA384`, and
-`RSA_PKCS1_SHA256`.
-
-## Records
-
-```mermaid
-flowchart LR
-    subgraph v13["TLS 1.3 payload"]
-        a13["sealed plaintext and content type byte"] --> b13["tag, 16 bytes"]
-    end
-    subgraph g12["TLS 1.2 AES-GCM payload"]
-        a12["explicit nonce, 8 bytes"] --> b12["ciphertext"] --> c12["tag, 16 bytes"]
-    end
-    subgraph c12x["TLS 1.2 ChaCha20-Poly1305 payload"]
-        a12x["ciphertext"] --> b12x["tag, 16 bytes"]
-    end
-```
-
-`tls13::Tls13Aead` wraps a `Kind` and builds one `aead::Aead` for each
-direction. The encrypter appends the content type byte to the plaintext,
-seals both with the nonce that `Nonce::new` derives from the IV and the
-sequence number and with the additional data of `make_tls13_aad`, and
-appends the tag. The outer header carries `ContentType::ApplicationData` and
-`ProtocolVersion::TLSv1_2`. The decrypter opens the payload in place,
-truncates it to the plaintext, and returns `into_tls13_unpadded_message`.
-`build` panics through `unreachable!` when `Aead` refuses a key, because
-rustls passes keys of `key_len` bytes, as its message says.
-
-The AES-GCM suites of TLS 1.2 ask in `key_block_shape` for a 4-byte fixed IV
-and an 8-byte explicit nonce, `GCM_EXPLICIT_NONCE_LEN`. The encrypter joins
-the two into one 12-byte `Iv` with `gcm_iv`, derives the nonce of each record
-from it and the sequence number, and writes the last 8 bytes of that nonce in
-front of the ciphertext. The decrypter keeps the 4-byte salt and reads the
-other 8 bytes of the nonce from the record. A payload shorter than the
-explicit nonce and the tag, 24 bytes, fails with `Error::DecryptError`. The
-ChaCha20-Poly1305 suites take a 12-byte fixed IV and no explicit nonce, and
-refuse a payload shorter than `TAG_LEN`, 16 bytes. Both decrypters check the
-tag first and then refuse a plaintext longer than `MAX_FRAGMENT_LEN`, 16384
-bytes, with `Error::PeerSentOversizedRecord`. The additional data of a TLS 1.2
-record comes from `make_tls12_aad` with the sequence number, the content type,
-the version, and the plaintext length. `extract_keys` reports the keys as the
-`ConnectionTrafficSecrets` variant of the algorithm, and the GCM variant
-returns `UnsupportedOperationError` for a key length other than 16 or 32.
 
 ## AEAD
 
@@ -148,15 +70,28 @@ a mask before they decrypt.
 
 ## Hashes and HMAC
 
-`hash::SHA256` and `hash::SHA384` implement the `Hash` trait of rustls over
-`Sha256` and `Sha384` of `sha2`, and a `Context` forks by cloning the digest
-state. `hmac::HMAC_SHA256`, `HMAC_SHA384`, and `HMAC_SHA512` implement the
-`Hmac` trait with blocks of 64, 128, and 128 bytes. `HmacKey::new` hashes a
-key longer than the block, absorbs the inner and the outer padded key once,
-and fills the padded key block with zeros, so each `sign_concat` clones the two
-prepared states. The TLS 1.3 suites derive keys through `HkdfUsingHmac` of
-rustls over these, and the TLS 1.2 suites through `PrfUsingHmac`. No suite
-uses `HMAC_SHA512`, and `hmac_test.rs` checks it against RFC 4231.
+`hash::Hash` has the variants `Sha256` and `Sha384` over the states of
+`sha2`. `Hash::new` takes a `digest::HashAlg` and returns `None` for
+`Sha512`, because no cipher suite hashes its transcript with SHA-512.
+`update` absorbs bytes, `alg` names the algorithm, and `current` returns the
+digest of everything absorbed so far by finishing a clone of the state, so
+the state keeps absorbing afterwards. `Hash` is `Clone`, and a clone hashes
+on independently of its source.
+
+`hmac::sign` takes a `HashAlg`, a key, and a list of parts, and returns the
+HMAC of the parts joined into one message. Its blocks are 64 bytes for
+SHA-256 and 128 bytes for SHA-384 and SHA-512. A key longer than the block is
+hashed first, the padded key is XORed with `0x36` for the inner hash and with
+`0x5c` for the outer hash, and the padded key block is filled with zeros
+before the outer hash finishes. `hkdf_extract` is `sign` with the salt as the
+key and the input keying material as the one part, as RFC 5869 defines it. An
+empty salt needs no case of its own, because `sign` pads it to the same block
+of zeros as the salt of hash length zeros that RFC 5869 puts in its place.
+`hkdf_expand` takes the pseudorandom key, the info as a list
+of parts, and a length, computes T(1), T(2), and so on as `sign` over the
+previous block, the info parts, and the counter byte, and truncates the joined
+blocks to the length. `hc-tls` derives the secrets of TLS 1.3 and the
+pseudorandom function of TLS 1.2 from these two functions and `sign`.
 
 `digest::HashAlg` is the hash of the signature checks, with the variants
 `Sha256`, `Sha384`, and `Sha512`. `digest` hashes a list of parts as one
@@ -165,29 +100,35 @@ the DER `DigestInfo` header that PKCS#1 v1.5 puts in front of the digest.
 
 ## Key exchange
 
-| Static in `kx` | `NamedGroup` | Arithmetic | Secret | Key share |
-| --- | --- | --- | --- | --- |
-| `X25519` | `X25519` | `hc_noise::x25519` | 32 random bytes | 32 bytes |
-| `SECP256R1` | `secp256r1` | `nist::p256()`, a `Curve<4>` | 32 random bytes, nonzero and below the order | `0x04`, x, and y, 65 bytes |
-| `SECP384R1` | `secp384r1` | `nist::p384()`, a `Curve<6>` | 48 random bytes, nonzero and below the order | `0x04`, x, and y, 97 bytes |
+`kx::Group` has the variants `X25519`, `Secp256r1`, and `Secp384r1`, listed in
+that order in `Group::ALL`. `id` returns the TLS `NamedGroup` number, `0x001d`,
+`0x0017`, and `0x0018`, and `from_id` returns the group of a number or `None`.
+`Group::start` draws a secret and returns a `KeyShare`, or `RandomError` when
+the random bytes fail. `KeyShare::group` names its group, `public` returns the
+bytes that a `key_share` extension carries, and `complete` takes the share of
+the peer and returns the shared secret, or `None` when the share is refused.
 
-`X25519Group::start` computes the key share with
-`hc_noise::x25519::public_key`, which multiplies the fixed base with the
-table of `hc_noise::edwards`. `X25519Exchange::complete` runs the Montgomery
+| Group | Arithmetic | Secret | Key share |
+| --- | --- | --- | --- |
+| `X25519` | `hc_noise::x25519` | 32 random bytes | 32 bytes |
+| `Secp256r1` | `nist::p256()`, a `Curve<4>` | 32 random bytes, nonzero and below the order | `0x04`, x, and y, 65 bytes |
+| `Secp384r1` | `nist::p384()`, a `Curve<6>` | 48 random bytes, nonzero and below the order | `0x04`, x, and y, 97 bytes |
+
+An X25519 share is computed with `hc_noise::x25519::public_key`, which
+multiplies the fixed base with the table of `hc_noise::edwards`. `complete`
+refuses a peer share of any length other than 32 and runs the Montgomery
 ladder of `hc_noise::x25519::shared_secret`, which returns `None` for an
-all-zero result, the result of the low-order points 0 and 1, and turns that
-and a share of any length other than 32 into
-`PeerMisbehaved::InvalidKeyShare`.
+all-zero result, the result of the low-order points 0 and 1.
 
 `nist::Field<N>` computes in Montgomery form on `N` limbs of 64 bits, and
 `p256()` and `p384()` build their `Curve` once in a `OnceLock` from the hex
-strings of p, b, the generator, and the order. `NistGroup::start` draws
+strings of p, b, the generator, and the order. A share on either curve draws
 `scalar_len()` random bytes until `is_valid_scalar` accepts them and encodes
-the public point uncompressed. `NistExchange::complete` decodes the peer share
-with `decode_uncompressed`, which requires `1 + 2 * scalar_len()` bytes, the
+the public point uncompressed. `complete` decodes the peer share with
+`decode_uncompressed`, which requires `1 + 2 * scalar_len()` bytes, the
 prefix `0x04`, both coordinates below p, and a point on y² = x³ − 3x + b, and
 returns the affine x coordinate of the product. A product at infinity has no
-affine form, so it fails with `InvalidKeyShare` as well.
+affine form, so `complete` returns `None` for it as well.
 
 `Curve::mul` reads the scalar in 4-bit windows. It fills a table with the 16
 multiples 0P to 15P, doubles four times for each window, and reads every
@@ -195,32 +136,44 @@ table entry, keeping the one it needs through `select` with a mask from
 `ct::mask_u64`. `Field::add`, `Field::sub`, and `Field::mul` choose between
 the reduced and the unreduced result through masks too. `Curve::add` is one
 formula for addition and doubling, so `mul` doubles a point by adding it to
-itself. Both exchanges overwrite their secret with zeros in `Drop`.
+itself. `KeyShare` overwrites its secret with zeros in `Drop`.
 
 ## Signature verification
 
-`verify::SUPPORTED_SIG_ALGS` is the `WebPkiSupportedAlgorithms` of the
-provider. Its `all` list holds 14 `Algorithm` statics, and its `mapping`
-ties 9 TLS `SignatureScheme`s to them. `Algorithm::verify_signature` sends
-each `Kind` to one function, and a `false` from that function becomes
-`InvalidSignature`.
+`verify::Algorithm` pairs the DER contents of two `AlgorithmIdentifier`s, the
+one of the subject public key in `public_key_alg_id` and the one of the
+signature in `signature_alg_id`, with a private `Kind`. `Algorithm::verify`
+takes the public key, the message, and the signature, sends the `Kind` to one
+function, and returns whether the signature holds. `verify::ALL` lists the 14
+statics, and `hc-x509` picks the one whose signature id equals the
+`signatureAlgorithm` of a certificate and whose public key id equals that of
+the issuer key.
 
 | Statics | Public key id | Signature id | Check |
 | --- | --- | --- | --- |
-| `ECDSA_P256_SHA256`, `ECDSA_P256_SHA384` | `alg_id::ECDSA_P256` | `ECDSA_SHA256`, `ECDSA_SHA384` | `ecdsa::verify` on `nist::p256()` |
-| `ECDSA_P384_SHA256`, `ECDSA_P384_SHA384` | `alg_id::ECDSA_P384` | `ECDSA_SHA256`, `ECDSA_SHA384` | `ecdsa::verify` on `nist::p384()` |
-| `ED25519` | `alg_id::ED25519` | `alg_id::ED25519` | `ed25519::verify` |
-| `RSA_PKCS1_2048_8192_SHA256`, `_SHA384`, `_SHA512` | `alg_id::RSA_ENCRYPTION` | `RSA_PKCS1_SHA256`, `_SHA384`, `_SHA512` | `rsa::verify` with `Padding::Pkcs1` |
-| `RSA_PKCS1_2048_8192_SHA256_ABSENT_PARAMS`, `_SHA384_`, `_SHA512_` | `alg_id::RSA_ENCRYPTION` | `RSA_PKCS1_SHA256_ABSENT_PARAMS` and its two siblings, the object identifier alone | `rsa::verify` with `Padding::Pkcs1` |
-| `RSA_PSS_2048_8192_SHA256_LEGACY_KEY`, `_SHA384_`, `_SHA512_` | `alg_id::RSA_ENCRYPTION` | `RSA_PSS_SHA256`, `_SHA384`, `_SHA512` | `rsa::verify` with `Padding::Pss` |
+| `ECDSA_P256_SHA256`, `ECDSA_P256_SHA384` | `ECDSA_P256` | `ECDSA_SHA256`, `ECDSA_SHA384` | `ecdsa::verify` on `nist::p256()` |
+| `ECDSA_P384_SHA256`, `ECDSA_P384_SHA384` | `ECDSA_P384` | `ECDSA_SHA256`, `ECDSA_SHA384` | `ecdsa::verify` on `nist::p384()` |
+| `ED25519` | `ED25519_ID` | `ED25519_ID` | `ed25519::verify` |
+| `RSA_PKCS1_2048_8192_SHA256`, `_SHA384`, `_SHA512` | `RSA_ENCRYPTION` | `RSA_PKCS1_SHA256`, `_SHA384`, `_SHA512` | `rsa::verify` with `Padding::Pkcs1` |
+| `RSA_PKCS1_2048_8192_SHA256_ABSENT_PARAMS`, `_SHA384_`, `_SHA512_` | `RSA_ENCRYPTION` | `RSA_PKCS1_SHA256_ABSENT_PARAMS` and its two siblings, the object identifier alone | `rsa::verify` with `Padding::Pkcs1` |
+| `RSA_PSS_2048_8192_SHA256_LEGACY_KEY`, `_SHA384_`, `_SHA512_` | `RSA_ENCRYPTION` | `RSA_PSS_SHA256`, `_SHA384`, `_SHA512` | `rsa::verify` with `Padding::Pss` |
 
-`mapping` ties `ECDSA_NISTP384_SHA384` to `ECDSA_P384_SHA384` and
-`ECDSA_P256_SHA384`, and `ECDSA_NISTP256_SHA256` to `ECDSA_P256_SHA256` and
-`ECDSA_P384_SHA256`, so a key on either curve passes under either scheme.
-`ED25519` and each PSS and PKCS#1 v1.5 scheme map to one algorithm. The three
-`_ABSENT_PARAMS` statics are in `all` and in no entry of `mapping`. The PSS
-statics take a public key whose id is `RSA_ENCRYPTION`. No scheme of P-521 is
-listed.
+`verify::Scheme` is the TLS `SignatureScheme` of a handshake signature, with
+9 variants in the order that `Scheme::ALL` and the `signature_algorithms`
+extension of `hc-tls` list them: ECDSA P-384 with SHA-384 (`0x0503`), ECDSA
+P-256 with SHA-256 (`0x0403`), Ed25519 (`0x0807`), RSA-PSS with SHA-512,
+SHA-384, and SHA-256 (`0x0806`, `0x0805`, `0x0804`), and RSA PKCS#1 v1.5 with
+SHA-512, SHA-384, and SHA-256 (`0x0601`, `0x0501`, `0x0401`). `id` and
+`from_id` convert between a variant and its number, `is_rsa` is true for the
+six RSA schemes, and `in_tls13` is false for the three PKCS#1 v1.5 schemes,
+which TLS 1.3 forbids in `CertificateVerify`. `algorithms` returns the
+statics that a scheme may verify with. `EcdsaP384Sha384` maps to
+`ECDSA_P384_SHA384` and `ECDSA_P256_SHA384`, and `EcdsaP256Sha256` to
+`ECDSA_P256_SHA256` and `ECDSA_P384_SHA256`, so a key on either curve passes
+under either scheme. `Ed25519` and each PSS and PKCS#1 v1.5 scheme map to one
+algorithm. The three `_ABSENT_PARAMS` statics are in `ALL` and reached by no
+scheme. The PSS statics take a public key whose id is `RSA_ENCRYPTION`. No
+scheme of P-521 is listed.
 
 ### ECDSA
 
@@ -281,67 +234,18 @@ of the crate.
 
 ## Randomness
 
-`Provider` implements `SecureRandom::fill` with `random::fill`, which calls
-`hc_noise::random::secret` and turns its error into `GetRandomFailed`. The
-key exchange groups draw their secrets through the same function and turn
-its failure into `Error::FailedToGetRandomBytes`. `hc_noise::random::secret`
-fills from the ChaCha20 generator of the calling thread, whose key comes
-from `/dev/urandom`, as [noise.md](noise.md) describes.
+`random::fill` calls `hc_noise::random::secret` and turns its error into
+`RandomError`. `kx` draws its secrets through it, and `hc-tls` draws the
+client random and the session id of its `ClientHello` through it. `hc_noise::random::secret` fills from the ChaCha20 generator of
+the calling thread, whose key comes from `/dev/urandom`, as
+[noise.md](noise.md) describes.
 
 ## Server verification only
 
-`KeyProvider::load_private_key` of `Provider` returns
-`Error::General("hc-tls-provider does not support private keys")` for every
-key, and `ecdsa`, `ed25519`, and `rsa` export a `verify` function and no
-signing function. A rustls config that has to sign, the configuration of a
-server or a client certificate, cannot be built on this provider. Its one user
-needs neither, because every config that `httpload` builds ends in
-`with_no_client_auth()`.
-
-## httpload
-
-`execute` in `crates/tools/net/src/httpload/engine.rs` calls `tls_setup` once
-when the URL scheme is `https`, and every worker thread receives a clone of
-the `TlsSetup`, which holds an `Arc<ClientConfig>` and the `ServerName`.
-[network.md](network.md) describes the request path that uses it.
-
-```mermaid
-sequenceDiagram
-    participant Execute as execute
-    participant Setup as tls_setup
-    participant Provider as hc_tls_provider
-    participant Worker as worker thread
-    participant Conn as TlsConn::connect
-    Execute->>Setup: URL scheme is https
-    Setup->>Provider: provider()
-    Provider-->>Setup: CryptoProvider
-    Setup->>Setup: builder_with_provider, with_safe_default_protocol_versions
-    alt insecure flag set
-        Setup->>Setup: dangerous().with_custom_certificate_verifier(NoVerify)
-    else insecure flag not set
-        Setup->>Setup: with_root_certificates(hc_roots::TLS_SERVER_ROOTS)
-    end
-    Setup->>Setup: with_no_client_auth()
-    Setup-->>Execute: TlsSetup
-    Execute->>Worker: tls.clone()
-    Worker->>Conn: address, TlsSetup, timeout
-    Conn->>Conn: ClientConnection::new(config.clone(), name.clone())
-```
-
-`tls_setup` takes an IPv4 or IPv6 host as `ServerName::IpAddress` and any
-other host as a DNS name. It builds the config with
-`ClientConfig::builder_with_provider(Arc::new(hc_tls_provider::provider()))`
-and `with_safe_default_protocol_versions()`. Without `--insecure` it trusts a
-`RootCertStore` filled with a `TrustAnchor` for each `Anchor` of
-`hc_roots::TLS_SERVER_ROOTS`. With
-`--insecure` it installs `NoVerify`, which accepts every certificate chain
-but still checks the handshake signature with `verify_tls12_signature` and
-`verify_tls13_signature` of rustls against
-`hc_tls_provider::verify::SUPPORTED_SIG_ALGS`, and offers the schemes of
-`SUPPORTED_SIG_ALGS.supported_schemes()`. `TlsConn::connect` opens the TCP
-connection and creates a `ClientConnection` from the shared config, and a
-failure of `ClientConnection::new` counts as `ErrKind::Tls`, reported as
-`tls`.
+`ecdsa`, `ed25519`, and `rsa` export a `verify` function and no signing
+function, and the crate holds no private key type. A TLS server and a client
+that presents a certificate cannot be built on it. `hc-tls` needs neither,
+because it answers a `CertificateRequest` with an empty `Certificate`.
 
 ## Dependencies
 
@@ -350,25 +254,19 @@ failure of `ClientConnection::new` counts as `ErrKind::Tls`, reported as
 | `aes` | `0.9.4` | `gcm` | the AES-128 and AES-256 block functions |
 | `hc-noise` | `=1.8.0`, the workspace crate | `aead`, `ed25519`, `kx`, `random` | ChaCha20-Poly1305, X25519, the Edwards25519 points, and the random bytes of `secret` |
 | `num-bigint` | `0.5.1` | `ecdsa`, `ed25519`, `rsa` | `BigUint` arithmetic of the signature checks |
-| `rustls` | `0.23.49`, default features off, `std` and `tls12` | every module that implements a rustls trait | the provider traits, `CipherSuite`, `SignatureScheme`, and `pki_types` |
-| `sha2` | `0.11.3` | `hash`, `hmac`, `digest` | SHA-256, SHA-384, and SHA-512 |
+| `sha2` | `0.11.3` | `digest`, `hash`, `hmac` | SHA-256, SHA-384, and SHA-512 |
 
-`hc-noise` is the one workspace crate that the crate depends on. `Cargo.lock` still lists
-`ring` 0.17.14 as a dependency of `rustls-webpki` 0.103.17, so the crate
-replaces `ring` as the provider that rustls calls, not as a package of the
-lock file.
+`hc-noise` is the one workspace crate that the crate depends on.
 
 ## Tests
 
 The tests live in `crates/tools/tls-provider/tests` as `{module}_test.rs`,
-one file for each public module and `lib_test.rs` for `src/lib.rs`. The
-private `ct` and `random` modules have no test file, and `lib_test.rs`
-reaches `random` through `secure_random`. `tests/common/mod.rs` holds
-`unhex`, which turns a hex string into bytes and panics with `valid hex` on a
-bad digit pair. The 12 files with hex vectors declare `mod common;`, and
-`der_test.rs`, `kx_test.rs`, and `lib_test.rs` do not. The tests of
-ChaCha20, Poly1305, X25519, and the field live in `crates/crypto/noise/tests`
-with the code they check.
+one file for each public module. The private `ct` module has no test file.
+`tests/common/mod.rs` holds `unhex`, which turns a hex string into bytes and
+panics with `valid hex` on a bad digit pair. The 10 files with hex vectors
+declare `mod common;`, and `der_test.rs`, `kx_test.rs`, and `random_test.rs`
+do not. The tests of ChaCha20, Poly1305, X25519, and the field live in
+`crates/crypto/noise/tests` with the code they check.
 
 | File | Checks |
 | --- | --- |
@@ -378,16 +276,10 @@ with the code they check.
 | `ecdsa_test.rs` | P-256 with SHA-256 and P-384 with SHA-384, a wrong hash or curve, zero components, components at the order, trailing data, a missing component, and an invalid key |
 | `ed25519_test.rs` | tests 1 and 2 of RFC 8032, a CTF message, wrong messages and lengths, a non-canonical `s`, `s` plus the order, an undecodable key, and a modified R |
 | `gcm_test.rs` | key lengths, AES-128 and AES-256 known answers, round trips, and refused tags and additional data that leave the ciphertext as it was |
-| `hash_test.rs` | SHA-256 and SHA-384 of `abc` and of empty input, the metadata, and the finish, fork, and independence of contexts |
-| `hmac_test.rs` | RFC 4231 for the three HMACs, `sign_concat`, key reuse, and lengths |
-| `kx_test.rs` | group names, an agreement in each group, and refused shares of the wrong length, of low order, off the curve, in the wrong encoding, and from the other curve |
-| `lib_test.rs` | the suites and groups of `provider()`, `fips()` returning `false`, `secure_random`, the refused private key, and a `ClientConfig` built on the provider |
+| `hash_test.rs` | SHA-256 and SHA-384 of `abc` and of empty input, the refusal of SHA-512, `alg`, updates in parts, `current` before later updates, and the independence of a clone |
+| `hmac_test.rs` | RFC 4231 for the three hashes, parts against their concatenation, tag lengths, the first and the third case of RFC 5869, info parts, and the requested length of `hkdf_expand` |
+| `kx_test.rs` | group ids, `from_id`, the group of a share, an agreement in each group, and refused shares of the wrong length, of low order, off the curve, in the wrong encoding, and from the other curve |
 | `nist_test.rs` | ECDH vectors on both curves, the generator times the order, invalid scalars, the identity without an encoding, addition against doubling, and invalid points |
+| `random_test.rs` | two fills that differ and an empty buffer |
 | `rsa_test.rs` | PKCS#1 v1.5 and PSS signatures, padding and hash mismatches, the length and range of the signature, and refused keys with small, even, or oversized exponents, an even or short modulus, or trailing data |
-| `tls12_test.rs` | AES-256-GCM and ChaCha20-Poly1305 known answers, round trips, tampered records, wrong sequence numbers, short and oversized records, lengths, key block shapes, signature schemes, and `extract_keys` |
-| `tls13_test.rs` | known answers, round trips, tampered records, wrong sequence numbers, short records, lengths, suite parameters, and `extract_keys` |
-| `verify_test.rs` | the signatures of the `CASES` table, modified messages and signatures, malformed keys, PKCS#1 v1.5 against PSS, the `_ABSENT_PARAMS` statics, RSA keys below 2048 bits, ECDSA scalars, a non-canonical Ed25519 `s`, algorithm ids, and the scheme list |
-
-`tls12_test.rs` and `tls13_test.rs` drive the suites through the
-`encrypter` and `decrypter` of rustls with the 12-byte IV `0` to `11` and
-check whole encoded records.
+| `verify_test.rs` | the signatures of the `CASES` table, modified messages and signatures, malformed keys, PKCS#1 v1.5 against PSS, the `_ABSENT_PARAMS` statics, RSA keys below 2048 bits, ECDSA scalars, a non-canonical Ed25519 `s`, algorithm ids, `ALL`, scheme ids, the schemes of TLS 1.3, the RSA schemes, the order of the ECDSA mappings, and a reference signature under every scheme |

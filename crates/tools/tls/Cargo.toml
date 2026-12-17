@@ -1,0 +1,15 @@
+[package]
+edition.workspace = true
+name = "hc-tls"
+version.workspace = true
+description = "A TLS 1.3 and TLS 1.2 client with session resumption over any Read and Write stream, written for happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+hc-roots.workspace = true
+hc-tls-provider.workspace = true
+hc-x509.workspace = true
+
+[lints]
+workspace = true

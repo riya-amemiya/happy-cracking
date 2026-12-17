@@ -1,6 +1,6 @@
 # hc-tls-provider
 
-A pure Rust [rustls](https://crates.io/crates/rustls) `CryptoProvider` from the [happy-cracking](https://github.com/riya-amemiya/happy-cracking) project. It replaces the `ring` provider that rustls deprecated, and `happy-cracking httpload` uses it for every TLS connection.
+The cryptography of TLS clients in pure Rust from the [happy-cracking](https://github.com/riya-amemiya/happy-cracking) project: AEADs, hashes, HMAC and HKDF, key exchange, and the checks of server signatures. `hc-tls` builds its TLS 1.3 and TLS 1.2 client on it, and `hc-x509` checks certificate signatures with it.
 
 ## Installation
 
@@ -11,33 +11,41 @@ cargo add hc-tls-provider
 ## Usage
 
 ```rust
-use std::sync::Arc;
+use hc_tls_provider::digest::HashAlg;
+use hc_tls_provider::hmac::{hkdf_expand, hkdf_extract};
+use hc_tls_provider::kx::Group;
 
-use rustls::{ClientConfig, RootCertStore};
+fn main() {
+    let client = Group::X25519.start().unwrap();
+    let server = Group::X25519.start().unwrap();
+    let shared = client.complete(server.public()).unwrap();
+    assert_eq!(Some(shared.clone()), server.complete(client.public()));
 
-let config = ClientConfig::builder_with_provider(Arc::new(hc_tls_provider::provider()))
-    .with_safe_default_protocol_versions()?
-    .with_root_certificates(RootCertStore::empty())
-    .with_no_client_auth();
+    let prk = hkdf_extract(HashAlg::Sha256, &[], &shared);
+    let key = hkdf_expand(HashAlg::Sha256, &prk, &[b"flag{key}"], 16);
+    assert_eq!(key.len(), 16);
+}
 ```
 
 ## Algorithms
 
-| Area                  | Supported                                                                    |
-| --------------------- | ---------------------------------------------------------------------------- |
-| TLS 1.3 cipher suites | `TLS13_AES_256_GCM_SHA384`, `TLS13_AES_128_GCM_SHA256`, `TLS13_CHACHA20_POLY1305_SHA256` |
-| TLS 1.2 cipher suites | ECDHE with ECDSA or RSA, each with AES-256-GCM, AES-128-GCM, and ChaCha20-Poly1305 |
-| Key exchange          | X25519, secp256r1, secp384r1                                                 |
-| Signature checks      | ECDSA P-256 and P-384 with SHA-256 or SHA-384, Ed25519, RSA PKCS#1 v1.5 and PSS with SHA-256, SHA-384, or SHA-512 on 2048 to 8192 bit keys |
-| Hashes and HMAC       | SHA-256, SHA-384, SHA-512                                                    |
+| Module   | Contents                                                                                                                                     |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `aead`   | AES-128-GCM, AES-256-GCM, and ChaCha20-Poly1305                                                                                                |
+| `hash`   | SHA-256 and SHA-384 states that report the digest so far and keep hashing                                                                     |
+| `hmac`   | HMAC with SHA-256, SHA-384, or SHA-512, and HKDF extract and expand                                                                            |
+| `kx`     | X25519, secp256r1, and secp384r1 key shares                                                                                                    |
+| `verify` | ECDSA P-256 and P-384 with SHA-256 or SHA-384, Ed25519, RSA PKCS#1 v1.5 and PSS with SHA-256, SHA-384, or SHA-512 on 2048 to 8192 bit keys, and the TLS signature schemes that map to them |
+| `random` | Random bytes from the ChaCha20 generator of `hc-noise`, whose key comes from `/dev/urandom`                                                  |
 
-AES-GCM, ChaCha20, Poly1305, the X25519 and Ed25519 field, the P-256 and P-384 curves, DER parsing, and RSA and ECDSA verification are implemented in this crate. The AES block cipher comes from `aes`, the SHA-2 family from `sha2`, big integer arithmetic for signature verification from `num-bigint`, and randomness from the ChaCha20 generator of `hc-noise`, whose key comes from `/dev/urandom`.
+AES-GCM, the P-256 and P-384 curves, DER parsing, and RSA and ECDSA verification are implemented in this crate. ChaCha20-Poly1305, X25519, and the Edwards25519 points come from `hc-noise`, the AES block cipher from `aes`, the SHA-2 family from `sha2`, and big integer arithmetic for signature verification from `num-bigint`.
 
-The provider verifies servers only. `KeyProvider::load_private_key` returns an error, so it cannot load a client certificate key or run a TLS server.
+The crate verifies signatures and does not make them, so it serves TLS clients that check servers and present no certificate of their own.
 
 ## Related crates
 
-- [`happy-cracking`](https://crates.io/crates/happy-cracking): CTF toolkit whose `httpload` command is built on this provider
+- [`hc-tls`](https://crates.io/crates/hc-tls): TLS 1.3 and TLS 1.2 client built on this crate
+- [`hc-x509`](https://crates.io/crates/hc-x509): X.509 certificate verification that checks signatures with this crate
 
 ## License
 

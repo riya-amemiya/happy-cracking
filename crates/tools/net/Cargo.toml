@@ -12,9 +12,8 @@ hc-encoding.workspace = true
 hc-error.workspace = true
 hc-json.workspace = true
 hc-roots.workspace = true
-hc-tls-provider.workspace = true
+hc-tls.workspace = true
 hc-url.workspace = true
-rustls.workspace = true
 
 [target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
 rustix = { workspace = true, features = ["net"] }

@@ -1,6 +1,6 @@
 # hc-noise
 
-ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points, the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake, and ChaCha20 random generators from the [happy-cracking](https://github.com/riya-amemiya/happy-cracking) project, written in safe Rust with no dependencies. `hc-tls-provider` takes its ChaCha20-Poly1305, X25519, and Ed25519 points from this crate, and `hc-internal` re-exports it as `noise`.
+ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points, the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake, and ChaCha20 random generators from the [happy-cracking](https://github.com/riya-amemiya/happy-cracking) project, written in safe Rust with no dependencies. `hc-tls-provider` takes its ChaCha20-Poly1305, X25519, Edwards25519 points, and random bytes from this crate, and `hc-internal` re-exports it as `noise`.
 
 ## Installation
 
@@ -46,7 +46,7 @@ assert_eq!(&payload[..read], b"flag{noise}");
 
 ## Related crates
 
-- [`hc-tls-provider`](https://crates.io/crates/hc-tls-provider): rustls provider whose ChaCha20-Poly1305 cipher suites, X25519 key exchange, and Ed25519 checks are built on this crate
+- [`hc-tls-provider`](https://crates.io/crates/hc-tls-provider): TLS client cryptography whose ChaCha20-Poly1305, X25519 key shares, Ed25519 checks, and random bytes are built on this crate
 - [`hc-internal`](https://crates.io/crates/hc-internal): shared library that re-exports this crate as `noise`
 
 ## License

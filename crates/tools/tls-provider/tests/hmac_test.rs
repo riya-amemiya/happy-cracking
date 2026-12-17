@@ -1,8 +1,8 @@
 mod common;
 
 use common::unhex;
-use hc_tls_provider::hmac::{HMAC_SHA256, HMAC_SHA384, HMAC_SHA512};
-use rustls::crypto::hmac::Hmac;
+use hc_tls_provider::digest::HashAlg;
+use hc_tls_provider::hmac::{hkdf_expand, hkdf_extract, sign};
 
 fn key_bytes(key: &str) -> Vec<u8> {
     if key.is_empty() {
@@ -37,53 +37,106 @@ const CASES: &[(&str, &str, &str, &str, &str)] = &[
 ];
 
 #[test]
-fn rfc4231_sha256() {
+fn sign_matches_rfc4231_for_sha256() {
     for (key, data, expected, _, _) in CASES {
-        let tag = HMAC_SHA256.with_key(&key_bytes(key)).sign(&[&unhex(data)]);
-        assert_eq!(tag.as_ref(), unhex(expected));
+        assert_eq!(
+            sign(HashAlg::Sha256, &key_bytes(key), &[&unhex(data)]),
+            unhex(expected)
+        );
     }
 }
 
 #[test]
-fn rfc4231_sha384() {
+fn sign_matches_rfc4231_for_sha384() {
     for (key, data, _, expected, _) in CASES {
-        let tag = HMAC_SHA384.with_key(&key_bytes(key)).sign(&[&unhex(data)]);
-        assert_eq!(tag.as_ref(), unhex(expected));
+        assert_eq!(
+            sign(HashAlg::Sha384, &key_bytes(key), &[&unhex(data)]),
+            unhex(expected)
+        );
     }
 }
 
 #[test]
-fn rfc4231_sha512() {
+fn sign_matches_rfc4231_for_sha512() {
     for (key, data, _, _, expected) in CASES {
-        let tag = HMAC_SHA512.with_key(&key_bytes(key)).sign(&[&unhex(data)]);
-        assert_eq!(tag.as_ref(), unhex(expected));
+        assert_eq!(
+            sign(HashAlg::Sha512, &key_bytes(key), &[&unhex(data)]),
+            unhex(expected)
+        );
     }
 }
 
 #[test]
-fn sign_concat_matches_sign() {
-    let key = HMAC_SHA256.with_key(b"secret");
+fn sign_over_parts_matches_sign_over_their_concatenation() {
     assert_eq!(
-        key.sign_concat(b"fl", &[b"ag", b"{h"], b"mac}").as_ref(),
-        key.sign(&[b"flag{hmac}"]).as_ref()
+        sign(HashAlg::Sha256, b"secret", &[b"fl", b"ag", b"{h", b"mac}"]),
+        sign(HashAlg::Sha256, b"secret", &[b"flag{hmac}"])
     );
 }
 
 #[test]
-fn key_reuse_is_stateless() {
-    let key = HMAC_SHA384.with_key(b"secret");
+fn sign_returns_a_tag_as_long_as_the_hash() {
+    assert_eq!(sign(HashAlg::Sha256, b"", &[]).len(), 32);
+    assert_eq!(sign(HashAlg::Sha384, b"", &[]).len(), 48);
+    assert_eq!(sign(HashAlg::Sha512, b"", &[]).len(), 64);
+}
+
+#[test]
+fn hkdf_matches_rfc5869_with_salt_and_info() {
+    let prk = hkdf_extract(
+        HashAlg::Sha256,
+        &unhex("000102030405060708090a0b0c"),
+        &[0x0b; 22],
+    );
     assert_eq!(
-        key.sign(&[b"flag{a}"]).as_ref(),
-        key.sign(&[b"flag{a}"]).as_ref()
+        prk,
+        unhex("077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5")
+    );
+    assert_eq!(
+        hkdf_expand(HashAlg::Sha256, &prk, &[&unhex("f0f1f2f3f4f5f6f7f8f9")], 42),
+        unhex(
+            "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865"
+        )
     );
 }
 
 #[test]
-fn lengths() {
-    assert_eq!(HMAC_SHA256.hash_output_len(), 32);
-    assert_eq!(HMAC_SHA384.hash_output_len(), 48);
-    assert_eq!(HMAC_SHA512.hash_output_len(), 64);
-    assert_eq!(HMAC_SHA256.with_key(b"").tag_len(), 32);
-    assert_eq!(HMAC_SHA384.with_key(b"").tag_len(), 48);
-    assert_eq!(HMAC_SHA512.with_key(b"").tag_len(), 64);
+fn hkdf_matches_rfc5869_without_salt_or_info() {
+    let prk = hkdf_extract(HashAlg::Sha256, &[], &[0x0b; 22]);
+    assert_eq!(
+        prk,
+        unhex("19ef24a32c717b167f33a91d6f648bdf96596776afdb6377ac434c1c293ccb04")
+    );
+    assert_eq!(
+        hkdf_expand(HashAlg::Sha256, &prk, &[], 42),
+        unhex(
+            "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8"
+        )
+    );
+}
+
+#[test]
+fn hkdf_expand_over_info_parts_matches_their_concatenation() {
+    let prk = hkdf_extract(HashAlg::Sha384, &[], b"flag{hkdf}");
+    assert_eq!(
+        prk,
+        unhex(
+            "3ce6e591334eef6b4cc526ce42d9e4989abb643bb22b52d9e37bfd4309bf2d8270dde698e642db344320e8b31aaad0b2"
+        )
+    );
+    assert_eq!(
+        hkdf_expand(HashAlg::Sha384, &prk, &[b"tls13 ", b"key"], 16),
+        unhex("d2f5d49e5b519f096a7fbdaba3c326b9")
+    );
+}
+
+#[test]
+fn hkdf_expand_returns_exactly_the_requested_length() {
+    let prk = hkdf_extract(HashAlg::Sha256, &unhex("73616c74"), b"ikm");
+    for len in [0, 1, 31, 32, 33, 100] {
+        assert_eq!(
+            hkdf_expand(HashAlg::Sha256, &prk, &[b"info"], len).len(),
+            len
+        );
+    }
 }

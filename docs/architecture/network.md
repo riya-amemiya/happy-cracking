@@ -6,7 +6,7 @@ the common ports. `httpload`, in `src/httpload/mod.rs` and
 `src/httpload/engine.rs`, sends HTTP requests over many connections at once
 and reports throughput and latency. It parses response heads with its own
 `head` module and keeps latencies in its own `histogram` module. The crate
-depends on `rustls` for TLS, with the crypto of `hc-tls-provider` and the root certificates of `hc-roots`,
+depends on `hc-tls` for TLS and on `hc-roots` for the root certificates it trusts,
 `rustix` with its `net` feature on Linux and Android for `TCP_QUICKACK`,
 `hc-url` for URLs, `hc-encoding` for the Base64 of basic authentication, and `hc-json` for the JSON summary. The
 options and messages of both commands are in the user guide
@@ -274,18 +274,14 @@ TLS handshake, and every redirect hop.
 
 ### TLS
 
-`tls_setup` builds the client configuration with
-`ClientConfig::builder_with_provider(Arc::new(hc_tls_provider::provider()))`
-and `with_safe_default_protocol_versions()`, trusts the roots of
-`hc_roots::TLS_SERVER_ROOTS`, and sends no client certificate. The server
-name is the IP address of the URL or its host name. `--insecure` installs
-`NoVerify`, which accepts any certificate and any name but still checks the
-handshake signatures with `rustls::crypto::verify_tls12_signature` and
-`verify_tls13_signature` against
-`hc_tls_provider::verify::SUPPORTED_SIG_ALGS`. A `TlsConn` keeps the
-`TcpStream` and the `ClientConnection` of a worker and wraps them in a
-`rustls::Stream` for each exchange. [TLS provider](tls-provider.md) describes
-the provider.
+`tls_setup` builds one `hc_tls::Config` that trusts the roots of
+`hc_roots::TLS_SERVER_ROOTS`, and the workers share it with its session
+cache. The server name is the IP address of the URL or its host name.
+`--insecure` takes `Config::insecure()`, which accepts any certificate and any
+name but still checks the handshake signature with the key of the first
+certificate. A `TlsConn` keeps the `Stream` of a worker over its `TcpStream`,
+and the handshake runs during the first exchange. [TLS client](tls.md)
+describes the client.
 
 ### Statistics and output
 

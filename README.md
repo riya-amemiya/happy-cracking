@@ -123,7 +123,7 @@ This installs the `happy-cracking` CLI only. The companion tools are separate pa
 
 ### Companion tools
 
-The companion tools ship as separate crates in this repository. `cargo install hrg` installs `hrg`, `hgrep`, and `hg`, and `cargo install hfd` installs `hfd` and `hfind`. Both are built on [`hc-internal`](crates/search/internal/README.md), a library of shared walker, search, printer, regex, and encoding helpers that other crates can also depend on. TLS in `httpload` runs on [`hc-tls-provider`](crates/tools/tls-provider/README.md), a pure Rust rustls crypto provider in this repository. Every crate in this repository shares one version number.
+The companion tools ship as separate crates in this repository. `cargo install hrg` installs `hrg`, `hgrep`, and `hg`, and `cargo install hfd` installs `hfd` and `hfind`. Both are built on [`hc-internal`](crates/search/internal/README.md), a library of shared walker, search, printer, regex, and encoding helpers that other crates can also depend on. TLS in `httpload` runs on [`hc-tls`](crates/tools/tls/README.md), a pure Rust TLS 1.3 and TLS 1.2 client in this repository, which checks certificates with [`hc-x509`](crates/tools/x509/README.md) and takes its cryptography from [`hc-tls-provider`](crates/tools/tls-provider/README.md). Every crate in this repository shares one version number.
 
 | Command | Crate                                | Description                                                        |
 | ------- | ------------------------------------ | ------------------------------------------------------------------ |

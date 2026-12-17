@@ -25,7 +25,7 @@ fn main() {
 | `TLS_SERVER_ROOTS` | An `Anchor` for each root, ordered by the SHA-256 fingerprint of its certificate             |
 | `Anchor`           | The DER contents of the subject, of the subject public key info, and of the name constraints |
 
-The fields hold the contents of the DER fields without their outer tag and length, the same bytes as the `TrustAnchor` of `rustls-pki-types`. The one root with name constraints, the TUBITAK Kamu SM SSL root, permits only DNS names under `.tr`.
+The fields hold the contents of the DER fields without their outer tag and length. The one root with name constraints, the TUBITAK Kamu SM SSL root, permits only DNS names under `.tr`.
 
 ## License
 

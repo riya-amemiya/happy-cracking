@@ -1,0 +1,14 @@
+[package]
+edition.workspace = true
+name = "hc-x509"
+version.workspace = true
+description = "X.509 server certificate verification with path building to trust anchors, name constraints, and DNS and IP address names written for happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+hc-roots.workspace = true
+hc-tls-provider.workspace = true
+
+[lints]
+workspace = true
