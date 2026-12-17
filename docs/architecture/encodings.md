@@ -87,15 +87,18 @@ group of 1 or 2 bytes as 2 or 3 characters followed by `==` or `=`. `decode`
 trims its input and refuses, as `Failed to decode Base64`, a length that is
 not a multiple of 4, `=` anywhere but at the end of the last group, a
 character outside the alphabet, bits after the last byte that are not zero,
-and bytes that are not UTF-8.
+and bytes that are not UTF-8. Full groups look four characters up in
+`STANDARD_LUT` and pack them into three bytes; a last group that ends in `=`
+still goes through the same trailing-bit check as before.
 
 `encode_url_safe` and `decode_url_safe` are base64url without padding, which
 `jwt` in `hc-hash` uses. They replace `+` and `/` with `-` and `_`, and a last
 group of 1 or 2 bytes becomes 2 or 3 characters with no `=`.
 `decode_url_safe` returns the bytes without a UTF-8 check and does not trim.
-It refuses `=`, `+`, `/`, and every other character outside its alphabet, a
-length that leaves 1 character after the groups of 4, and bits after the last
-byte that are not zero.
+Complete groups of 4 look four characters up in `URL_SAFE_LUT` and pack them
+into three bytes the same way. It refuses `=`, `+`, `/`, and every other
+character outside its alphabet, a length that leaves 1 character after the
+groups of 4, and bits after the last byte that are not zero.
 
 Base85 is Ascii85. `encode` reads each full group of 4 bytes as a big-endian
 `u32` and writes it as 5 digits counted from `!`, or as `z` when the group is

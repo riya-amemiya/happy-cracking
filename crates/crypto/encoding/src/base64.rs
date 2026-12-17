@@ -103,24 +103,54 @@ fn push_group(out: &mut Vec<u8>, group: &[u8], table: &[u8; 256]) -> Result<()> 
     Ok(())
 }
 
+#[inline]
+fn pack_full(chunk: [u8; 4], table: &[u8; 256]) -> Result<[u8; 3]> {
+    let a = table[chunk[0] as usize];
+    let b = table[chunk[1] as usize];
+    let c = table[chunk[2] as usize];
+    let d = table[chunk[3] as usize];
+    if (a | b | c | d) == 255 {
+        let i = [a, b, c, d].into_iter().position(|s| s == 255).unwrap_or(0);
+        anyhow::bail!("Invalid Base64 character: {}", chunk[i] as char);
+    }
+    let n = (u32::from(a) << 18) | (u32::from(b) << 12) | (u32::from(c) << 6) | u32::from(d);
+    Ok([(n >> 16) as u8, (n >> 8) as u8, n as u8])
+}
+
 fn decode_bytes(input: &str) -> Result<Vec<u8>> {
     let bytes = input.as_bytes();
     let (quads, rest) = bytes.as_chunks::<4>();
     if !rest.is_empty() {
         anyhow::bail!("Invalid Base64 length: {}", bytes.len());
     }
-    let mut result = Vec::with_capacity(quads.len() * 3);
-    for (index, chunk) in quads.iter().enumerate() {
-        let padding = match chunk {
-            [.., b'=', b'='] => 2,
-            [.., b'='] => 1,
-            _ => 0,
-        };
-        if padding > 0 && index + 1 < quads.len() {
+    if quads.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let last = quads.len() - 1;
+    let last_pad = match quads[last] {
+        [.., b'=', b'='] => 2,
+        [.., b'='] => 1,
+        _ => 0,
+    };
+    let full = if last_pad > 0 { last } else { quads.len() };
+    let mut result = vec![0u8; quads.len() * 3 - last_pad];
+    let mut written = 0usize;
+    for chunk in &quads[..full] {
+        if chunk[3] == b'=' {
             anyhow::bail!("Invalid Base64 padding");
         }
-        push_group(&mut result, &chunk[..4 - padding], &STANDARD_LUT)?;
+        let trio = pack_full(*chunk, &STANDARD_LUT)?;
+        result[written..written + 3].copy_from_slice(&trio);
+        written += 3;
     }
+    if last_pad > 0 {
+        let mut tail = Vec::with_capacity(3);
+        push_group(&mut tail, &quads[last][..4 - last_pad], &STANDARD_LUT)?;
+        result[written..written + tail.len()].copy_from_slice(&tail);
+        written += tail.len();
+    }
+    result.truncate(written);
     Ok(result)
 }
 
@@ -130,13 +160,20 @@ pub fn decode_url_safe(input: &str) -> Result<Vec<u8>> {
     if rest.len() == 1 {
         anyhow::bail!("Invalid Base64 length: {}", bytes.len());
     }
-    let mut result = Vec::with_capacity(quads.len() * 3 + rest.len());
+    let mut result = vec![0u8; quads.len() * 3 + rest.len().saturating_sub(1)];
+    let mut written = 0usize;
     for quad in quads {
-        push_group(&mut result, quad, &URL_SAFE_LUT)?;
+        let trio = pack_full(*quad, &URL_SAFE_LUT)?;
+        result[written..written + 3].copy_from_slice(&trio);
+        written += 3;
     }
     if !rest.is_empty() {
-        push_group(&mut result, rest, &URL_SAFE_LUT)?;
+        let mut tail = Vec::with_capacity(3);
+        push_group(&mut tail, rest, &URL_SAFE_LUT)?;
+        result[written..written + tail.len()].copy_from_slice(&tail);
+        written += tail.len();
     }
+    result.truncate(written);
     Ok(result)
 }
 
