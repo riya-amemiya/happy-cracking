@@ -6,7 +6,7 @@ the common ports. `httpload`, in `src/httpload/mod.rs` and
 `src/httpload/engine.rs`, sends HTTP requests over many connections at once
 and reports throughput and latency. It parses response heads with its own
 `head` module and keeps latencies in its own `histogram` module. The crate
-depends on `rustls` and `webpki-roots` for TLS, with the crypto of `hc-tls-provider`,
+depends on `rustls` for TLS, with the crypto of `hc-tls-provider` and the root certificates of `hc-roots`,
 `rustix` with its `net` feature on Linux and Android for `TCP_QUICKACK`,
 `hc-url` for URLs, `hc-encoding` for the Base64 of basic authentication, and `hc-json` for the JSON summary. The
 options and messages of both commands are in the user guide
@@ -277,7 +277,7 @@ TLS handshake, and every redirect hop.
 `tls_setup` builds the client configuration with
 `ClientConfig::builder_with_provider(Arc::new(hc_tls_provider::provider()))`
 and `with_safe_default_protocol_versions()`, trusts the roots of
-`webpki_roots::TLS_SERVER_ROOTS`, and sends no client certificate. The server
+`hc_roots::TLS_SERVER_ROOTS`, and sends no client certificate. The server
 name is the IP address of the URL or its host name. `--insecure` installs
 `NoVerify`, which accepts any certificate and any name but still checks the
 handshake signatures with `rustls::crypto::verify_tls12_signature` and

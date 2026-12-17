@@ -1,0 +1,10 @@
+[package]
+edition.workspace = true
+name = "hc-roots"
+version.workspace = true
+description = "The root certificates that Mozilla trusts for TLS servers, as trust anchors of a subject, a public key, and name constraints, written for happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true

@@ -319,7 +319,7 @@ sequenceDiagram
     alt insecure flag set
         Setup->>Setup: dangerous().with_custom_certificate_verifier(NoVerify)
     else insecure flag not set
-        Setup->>Setup: with_root_certificates(webpki_roots::TLS_SERVER_ROOTS)
+        Setup->>Setup: with_root_certificates(hc_roots::TLS_SERVER_ROOTS)
     end
     Setup->>Setup: with_no_client_auth()
     Setup-->>Execute: TlsSetup
@@ -332,7 +332,8 @@ sequenceDiagram
 other host as a DNS name. It builds the config with
 `ClientConfig::builder_with_provider(Arc::new(hc_tls_provider::provider()))`
 and `with_safe_default_protocol_versions()`. Without `--insecure` it trusts a
-`RootCertStore` filled from `webpki_roots::TLS_SERVER_ROOTS`. With
+`RootCertStore` filled with a `TrustAnchor` for each `Anchor` of
+`hc_roots::TLS_SERVER_ROOTS`. With
 `--insecure` it installs `NoVerify`, which accepts every certificate chain
 but still checks the handshake signature with `verify_tls12_signature` and
 `verify_tls13_signature` of rustls against
