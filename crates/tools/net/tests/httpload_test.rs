@@ -219,7 +219,7 @@ fn load_report_omits_url_userinfo() {
     assert!(!report.url.contains("loaduser"));
     assert!(report.url.starts_with("http://127.0.0.1:"));
     let text = httpload::format_text(&report);
-    let json = httpload::format_json(&report).unwrap();
+    let json = httpload::format_json(&report);
     assert!(!text.contains(password));
     assert!(!json.contains(password));
 }
@@ -231,7 +231,7 @@ fn json_summary_contains_rate() {
     load.requests = Some(3);
     load.connections = 1;
     let report = httpload::run_load(&load).unwrap();
-    let json = httpload::format_json(&report).unwrap();
+    let json = httpload::format_json(&report);
     assert!(json.contains("\"requests_per_sec\""));
     assert!(json.contains("\"success\": 3"));
     let text = httpload::format_text(&report);
