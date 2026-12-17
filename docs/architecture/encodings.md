@@ -10,9 +10,10 @@ variant per module and hands the action to the `run` of that module, which
 `happy_cracking::crypto::<module>`. [Encoding](../readme/encoding.md) is the
 user guide of the commands.
 
-The crate depends on no other crate of the workspace. Base58 and Base62 go
-through `BigUint` of `num-bigint`. Every other encoding is written in the
-crate. `hc-symmetric`, `hc-analysis`, `hc-solve`, `hc-hash`, and `hc-net`
+Besides `hc-args` for its action enums and `hc-error` for its errors, the
+crate depends on `hc-bigint` of the workspace. Base58 and Base62 go through
+its `BigUint`, which [Big integers](bigint.md) describes. Every other
+encoding is written in the crate. `hc-symmetric`, `hc-analysis`, `hc-solve`, `hc-hash`, and `hc-net`
 depend on `hc-encoding`.
 
 ```mermaid

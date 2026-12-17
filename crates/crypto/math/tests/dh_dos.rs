@@ -1,5 +1,5 @@
+use hc_bigint::BigUint;
 use hc_math::dh;
-use num_bigint::BigUint;
 
 #[test]
 fn test_dh_bsgs_dos() {

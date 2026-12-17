@@ -1,5 +1,5 @@
+use hc_bigint::BigUint;
 use hc_math::rsa::big_modpow;
-use num_bigint::BigUint;
 
 #[test]
 fn test_modpow_zero_modulus_error() {

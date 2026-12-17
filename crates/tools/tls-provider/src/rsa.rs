@@ -1,4 +1,4 @@
-use num_bigint::BigUint;
+use hc_bigint::BigUint;
 
 use crate::der;
 use crate::digest::HashAlg;

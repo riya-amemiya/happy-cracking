@@ -1,5 +1,5 @@
+use hc_bigint::BigUint;
 use hc_math::rsa;
-use num_bigint::BigUint;
 
 #[test]
 fn test_common_modulus_zero_modulus_panic() {

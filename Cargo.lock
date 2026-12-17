@@ -24,12 +24,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "autocfg"
-version = "1.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
-
-[[package]]
 name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -232,6 +226,10 @@ name = "hc-args-derive"
 version = "1.8.0"
 
 [[package]]
+name = "hc-bigint"
+version = "1.8.0"
+
+[[package]]
 name = "hc-charset"
 version = "1.8.0"
 
@@ -273,8 +271,8 @@ name = "hc-encoding"
 version = "1.8.0"
 dependencies = [
  "hc-args",
+ "hc-bigint",
  "hc-error",
- "num-bigint",
 ]
 
 [[package]]
@@ -367,9 +365,9 @@ name = "hc-math"
 version = "1.8.0"
 dependencies = [
  "hc-args",
+ "hc-bigint",
  "hc-encoding",
  "hc-error",
- "num-bigint",
 ]
 
 [[package]]
@@ -454,8 +452,8 @@ name = "hc-tls-provider"
 version = "1.8.0"
 dependencies = [
  "aes",
+ "hc-bigint",
  "hc-noise",
- "num-bigint",
  "sha2",
 ]
 
@@ -605,34 +603,6 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
-]
-
-[[package]]
-name = "num-bigint"
-version = "0.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "93e7820bc0a80a0238e650327316f929ba18d5be054b647490a3a6a339f3e7c0"
-dependencies = [
- "num-integer",
- "num-traits",
-]
-
-[[package]]
-name = "num-integer"
-version = "0.1.47"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7ce2d95d4b3734dc35aa2f45e1aa22cd416814592a4f9d9205e11affd5b8e10b"
-dependencies = [
- "num-traits",
-]
-
-[[package]]
-name = "num-traits"
-version = "0.2.19"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
-dependencies = [
- "autocfg",
 ]
 
 [[package]]

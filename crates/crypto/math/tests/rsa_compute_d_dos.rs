@@ -1,5 +1,5 @@
+use hc_bigint::BigUint;
 use hc_math::rsa::compute_d;
-use num_bigint::BigUint;
 
 #[test]
 fn test_compute_d_rejects_zero_p() {

@@ -1,6 +1,6 @@
 use hc_args::Subcommand;
+use hc_bigint::{BigInt, BigUint};
 use hc_error::{Context, Result};
-use num_bigint::{BigInt, BigUint, ToBigInt};
 use std::collections::HashMap;
 
 use crate::euclid::extended_gcd;
@@ -517,13 +517,13 @@ fn crt(residues: &[BigUint], moduli: &[BigUint]) -> Result<BigUint> {
     let big_m: BigUint = moduli.iter().fold(BigUint::ONE, |acc, m| acc * m);
 
     let mut x = BigInt::ZERO;
-    let big_m_int = big_m.to_bigint().unwrap();
+    let big_m_int = big_m.to_bigint();
 
     for (r_i, m_i) in residues.iter().zip(moduli.iter()) {
         let mi_big = &big_m / m_i;
-        let cofactor = mi_big.to_bigint().unwrap();
-        let modulus_int = m_i.to_bigint().unwrap();
-        let residue_int = r_i.to_bigint().unwrap();
+        let cofactor = mi_big.to_bigint();
+        let modulus_int = m_i.to_bigint();
+        let residue_int = r_i.to_bigint();
 
         let (gcd, yi, _) = extended_gcd(&cofactor, &modulus_int);
         if gcd != BigInt::ONE {

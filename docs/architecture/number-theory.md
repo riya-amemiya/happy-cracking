@@ -6,8 +6,9 @@
 `crates/app/happy-cracking/src/main.rs` wires `math`, `primes`, and
 `numconv` in `UtilitiesCommands`, `rsa` in `HashCryptoCommands`, and `ec`
 and `dh` in `AdvancedCryptoCommands`. The crate depends on `hc-encoding` of
-the workspace for hex output. It takes big integers from `num-bigint` and
-uses only its inherent methods and constants. `euclid::gcd` is Stein's binary
+the workspace for hex output and on `hc-bigint` of the workspace for its big
+integers, the `BigUint` and `BigInt` that [Big integers](bigint.md)
+describes. `euclid::gcd` is Stein's binary
 GCD on `BigUint`, and `euclid::extended_gcd` runs the extended Euclidean
 algorithm on `BigInt` and returns a non-negative GCD with its Bezout
 coefficients. The options and the output of `rsa`

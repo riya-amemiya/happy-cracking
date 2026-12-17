@@ -1,4 +1,4 @@
-use num_bigint::{BigInt, BigUint};
+use hc_bigint::{BigInt, BigUint};
 
 use hc_math::ec;
 

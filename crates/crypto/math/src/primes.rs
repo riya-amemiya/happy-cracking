@@ -1,7 +1,7 @@
 #![allow(clippy::manual_is_multiple_of)]
 use hc_args::Subcommand;
+use hc_bigint::BigUint;
 use hc_error::Result;
-use num_bigint::BigUint;
 
 use crate::euclid::gcd;
 use crate::mathtools::{Montgomery, Montgomery64};

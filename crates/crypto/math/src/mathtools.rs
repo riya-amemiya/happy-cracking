@@ -1,7 +1,7 @@
 #![allow(clippy::manual_is_multiple_of)]
 use hc_args::Subcommand;
+use hc_bigint::{BigInt, BigUint};
 use hc_error::{Context, Result};
-use num_bigint::{BigInt, BigUint};
 
 use crate::euclid::extended_gcd;
 
