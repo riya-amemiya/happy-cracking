@@ -1,4 +1,5 @@
 use hc_aes::{Aes, TableAes};
+use hc_encoding::hex::decode_hex;
 
 struct XorShift(u64);
 
@@ -14,9 +15,11 @@ impl XorShift {
 }
 
 fn ciphers() -> ([u8; 12], [(Aes, TableAes); 3]) {
+    let nonce = decode_hex("cafebabefacedbaddecaf888")
+        .unwrap()
+        .try_into()
+        .unwrap();
     let mut random = XorShift(0x2545_f491_4f6c_dd1d);
-    let mut nonce = [0; 12];
-    random.fill(&mut nonce);
     let ciphers = [16, 24, 32].map(|len| {
         let mut key = vec![0; len];
         random.fill(&mut key);
