@@ -2,11 +2,11 @@ use std::env;
 use std::fmt::Write as _;
 use std::path::Path;
 
-use super::cli::{Action, Choice, Kind, SPECS, Spec, find, rename};
-use super::help::display;
+use crate::help::display;
+use crate::spec::{Action, Choice, Command, Kind, Spec, choice};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Shell {
+pub enum Shell {
     Bash,
     Elvish,
     Fish,
@@ -14,7 +14,15 @@ pub(super) enum Shell {
     Zsh,
 }
 
-pub(super) const SHELL_VALUES: [Shell; 5] = [
+pub const SHELLS: &[Choice] = &[
+    choice("bash", &[]),
+    choice("elvish", &[]),
+    choice("fish", &[]),
+    choice("powershell", &[]),
+    choice("zsh", &[]),
+];
+
+pub const SHELL_VALUES: [Shell; 5] = [
     Shell::Bash,
     Shell::Elvish,
     Shell::Fish,
@@ -23,7 +31,8 @@ pub(super) const SHELL_VALUES: [Shell; 5] = [
 ];
 
 impl Shell {
-    pub(super) fn from_env() -> Option<Shell> {
+    #[must_use]
+    pub fn from_env() -> Option<Shell> {
         let Some(path) = env::var_os("SHELL") else {
             return cfg!(windows).then_some(Shell::Powershell);
         };
@@ -45,19 +54,21 @@ enum Hint {
 }
 
 struct Doc<'a> {
+    cmd: &'static Command,
     name: &'a str,
 }
 
 impl Doc<'_> {
     fn help(&self, spec: &Spec) -> Option<String> {
-        spec.help.map(|text| rename(text, self.name))
+        spec.help.map(|text| self.cmd.rename(text, self.name))
     }
 }
 
-pub(super) fn generate(shell: Shell, name: &str, bin_name: &str) -> String {
-    let doc = Doc { name };
+#[must_use]
+pub fn generate(cmd: &'static Command, shell: Shell, name: &str, bin_name: &str) -> String {
+    let doc = Doc { cmd, name };
     match shell {
-        Shell::Bash => bash(bin_name),
+        Shell::Bash => bash(cmd, bin_name),
         Shell::Elvish => elvish(&doc, bin_name),
         Shell::Fish => fish(&doc, bin_name),
         Shell::Powershell => powershell(&doc, bin_name),
@@ -65,24 +76,24 @@ pub(super) fn generate(shell: Shell, name: &str, bin_name: &str) -> String {
     }
 }
 
-fn opts() -> impl Iterator<Item = &'static Spec> {
-    SPECS
+fn opts(cmd: &'static Command) -> impl Iterator<Item = &'static Spec> {
+    cmd.specs
         .iter()
         .filter(|spec| spec.takes_value() && !spec.is_positional())
 }
 
-fn flags() -> impl Iterator<Item = &'static Spec> {
-    SPECS
+fn flags(cmd: &'static Command) -> impl Iterator<Item = &'static Spec> {
+    cmd.specs
         .iter()
         .filter(|spec| !spec.takes_value() && !spec.is_positional())
 }
 
-fn positionals() -> impl Iterator<Item = &'static Spec> {
-    SPECS.iter().filter(|spec| spec.is_positional())
+fn positionals(cmd: &'static Command) -> impl Iterator<Item = &'static Spec> {
+    cmd.specs.iter().filter(|spec| spec.is_positional())
 }
 
-fn named() -> impl Iterator<Item = &'static Spec> {
-    opts().chain(flags())
+fn named(cmd: &'static Command) -> impl Iterator<Item = &'static Spec> {
+    opts(cmd).chain(flags(cmd))
 }
 
 fn possible_values(spec: &Spec) -> Option<&'static [Choice]> {
@@ -106,7 +117,7 @@ fn names(choices: &[Choice], sep: &str) -> String {
         .join(sep)
 }
 
-fn bash(name: &str) -> String {
+fn bash(cmd: &'static Command, name: &str) -> String {
     format!(
         "_{name}() {{
     local i cur prev opts cmd
@@ -156,28 +167,30 @@ else
 fi
 ",
         cmd = name.replace('-', "__"),
-        opts = bash_options(),
-        details = bash_details(),
+        opts = bash_options(cmd),
+        details = bash_details(cmd),
     )
 }
 
-fn bash_options() -> String {
+fn bash_options(cmd: &'static Command) -> String {
     let mut opts = String::new();
-    for short in SPECS
+    for short in cmd
+        .specs
         .iter()
         .filter(|spec| !spec.is_positional())
         .filter_map(|spec| spec.short)
     {
         let _ = write!(opts, "-{short} ");
     }
-    for long in SPECS
+    for long in cmd
+        .specs
         .iter()
         .filter(|spec| !spec.is_positional())
         .filter_map(|spec| spec.long)
     {
         let _ = write!(opts, "--{long} ");
     }
-    for pos in positionals() {
+    for pos in positionals(cmd) {
         match possible_values(pos) {
             Some(values) => {
                 for value in values {
@@ -193,9 +206,9 @@ fn bash_options() -> String {
     opts
 }
 
-fn bash_details() -> String {
+fn bash_details(cmd: &'static Command) -> String {
     let mut out = vec![String::new()];
-    for o in opts() {
+    for o in opts(cmd) {
         let vals = bash_vals(o);
         let entry = |label: String| {
             [
@@ -230,7 +243,7 @@ fn elvish(doc: &Doc, name: &str) -> String {
         None => data,
     };
     let mut completions = String::new();
-    for arg in named() {
+    for arg in named(doc.cmd) {
         if let Some(short) = arg.short {
             let tip = tooltip(arg, short.to_string());
             let _ = write!(completions, "\n            cand -{short} '{tip}'");
@@ -282,7 +295,7 @@ fn powershell(doc: &Doc, name: &str) -> String {
     };
     let preamble = "\n            [CompletionResult]::new(";
     let mut completions = String::new();
-    for arg in named() {
+    for arg in named(doc.cmd) {
         if let Some(s) = arg.short {
             let tip = tooltip(arg, s.to_string());
             let pad = if s.is_uppercase() { " " } else { "" };
@@ -349,7 +362,7 @@ fn fish_help(help: &str) -> String {
 
 fn fish(doc: &Doc, name: &str) -> String {
     let mut out = String::new();
-    for arg in named() {
+    for arg in named(doc.cmd) {
         let _ = write!(out, "complete -c {name}");
         if let Some(short) = arg.short {
             let _ = write!(out, " -s {short}");
@@ -485,14 +498,14 @@ fn zsh_values(arg: &Spec) -> String {
     .to_owned()
 }
 
-fn zsh_conflicts(arg: &Spec) -> String {
+fn zsh_conflicts(cmd: &Command, arg: &Spec) -> String {
     if arg.conflicts.is_empty() {
         return String::new();
     }
     let names: Vec<String> = arg
         .conflicts
         .iter()
-        .map(|id| &SPECS[find(id)])
+        .map(|id| &cmd.specs[cmd.find(id)])
         .flat_map(|c| {
             c.short
                 .map(|s| format!("-{s}"))
@@ -513,9 +526,9 @@ fn zsh_multiple(arg: &Spec) -> &'static str {
 
 fn zsh_opts(doc: &Doc) -> String {
     let mut ret = vec![];
-    for o in opts() {
+    for o in opts(doc.cmd) {
         let help = zsh_escape_help(&doc.help(o).unwrap_or_default());
-        let conflicts = zsh_conflicts(o);
+        let conflicts = zsh_conflicts(doc.cmd, o);
         let multiple = zsh_multiple(o);
         let vc = format!(":{}:{}", o.value, zsh_values(o));
         let vc = match o.min {
@@ -534,9 +547,9 @@ fn zsh_opts(doc: &Doc) -> String {
 
 fn zsh_flags(doc: &Doc) -> String {
     let mut ret = vec![];
-    for f in flags() {
+    for f in flags(doc.cmd) {
         let help = zsh_escape_help(&doc.help(f).unwrap_or_default());
-        let conflicts = zsh_conflicts(f);
+        let conflicts = zsh_conflicts(doc.cmd, f);
         let multiple = zsh_multiple(f);
         if let Some(short) = f.short {
             ret.push(format!("'{conflicts}{multiple}-{short}[{help}]' \\"));
@@ -550,7 +563,7 @@ fn zsh_flags(doc: &Doc) -> String {
 
 fn zsh_positionals(doc: &Doc) -> String {
     let mut ret = vec![];
-    for arg in positionals() {
+    for arg in positionals(doc.cmd) {
         let help = doc
             .help(arg)
             .map_or_else(String::new, |h| format!(" -- {h}"))

@@ -36,6 +36,7 @@ fn main() -> ExitCode {
 - [`hfd`](https://crates.io/crates/hfd): the `hfd` and `hfind` binaries built on this crate
 - [`hc-internal`](https://crates.io/crates/hc-internal): shared search helpers that re-export this crate as `find`
 - [`hc-walker`](https://crates.io/crates/hc-walker): the parallel walker that fd command lines run on
+- [`hc-args`](https://crates.io/crates/hc-args): the command line parser that reads fd command lines
 
 ## License
 

@@ -7,243 +7,34 @@ use super::exec::CommandSet;
 use super::filter::OwnerFilter;
 use super::filter::SizeFilter;
 use super::{fsx, print_error};
+use hc_args::complete::SHELLS;
+use hc_args::{
+    Action, Choice, Command, EXCLUSIVE, Group, HIDE, HIDE_DEFAULT, HIDE_PV, HIDE_SHORT, HYPHEN,
+    Kind, REQUIRE_EQUALS, Spec, choice, described, flag, opt, positional,
+};
 use hc_walker::tree_threads;
 
-pub(super) const HIDE: u8 = 1;
-pub(super) const HIDE_SHORT: u8 = 2;
-pub(super) const REQUIRE_EQUALS: u8 = 4;
-pub(super) const HYPHEN: u8 = 8;
-pub(super) const HIDE_PV: u8 = 16;
-pub(super) const HIDE_DEFAULT: u8 = 32;
-pub(super) const EXCLUSIVE: u8 = 64;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Action {
-    Set,
-    Append,
-    SetTrue,
-    Count,
-    Help,
-    Version,
+fn num(text: &str) -> Result<(), String> {
+    text.parse::<usize>().map(drop).map_err(|e| e.to_string())
 }
 
-#[derive(Clone, Copy)]
-pub(super) enum Kind {
-    Flag,
-    Text,
-    Path,
-    Num,
-    Threads,
-    Millis,
-    Size,
-    #[cfg(unix)]
-    Owner,
-    Choice(&'static [Choice]),
+fn threads(text: &str) -> Result<(), String> {
+    text.parse::<NonZeroUsize>()
+        .map(drop)
+        .map_err(|e| e.to_string())
 }
 
-pub(super) struct Choice {
-    pub(super) name: &'static str,
-    pub(super) aliases: &'static [&'static str],
-    pub(super) help: Option<&'static str>,
+fn millis(text: &str) -> Result<(), String> {
+    text.parse::<u64>().map(drop).map_err(|e| e.to_string())
 }
 
-pub(super) struct Spec {
-    pub(super) id: &'static str,
-    pub(super) short: Option<char>,
-    pub(super) long: Option<&'static str>,
-    pub(super) aliases: &'static [&'static str],
-    pub(super) index: usize,
-    pub(super) value: &'static str,
-    pub(super) action: Action,
-    pub(super) kind: Kind,
-    pub(super) min: usize,
-    pub(super) max: usize,
-    pub(super) bits: u8,
-    pub(super) conflicts: &'static [&'static str],
-    pub(super) overrides: &'static [&'static str],
-    pub(super) requires: &'static [&'static str],
-    pub(super) default: Option<&'static str>,
-    pub(super) missing: Option<&'static str>,
-    pub(super) terminator: Option<&'static str>,
-    pub(super) help: Option<&'static str>,
-    pub(super) long_help: Option<&'static str>,
+fn size(text: &str) -> Result<(), String> {
+    SizeFilter::from_string(text).map(drop)
 }
 
-const fn flag(id: &'static str, long: &'static str) -> Spec {
-    Spec {
-        id,
-        short: None,
-        long: Some(long),
-        aliases: &[],
-        index: 0,
-        value: "",
-        action: Action::SetTrue,
-        kind: Kind::Flag,
-        min: 0,
-        max: 0,
-        bits: 0,
-        conflicts: &[],
-        overrides: &[],
-        requires: &[],
-        default: None,
-        missing: None,
-        terminator: None,
-        help: None,
-        long_help: None,
-    }
-}
-
-const fn opt(id: &'static str, long: &'static str, value: &'static str) -> Spec {
-    Spec {
-        value,
-        action: Action::Set,
-        kind: Kind::Text,
-        min: 1,
-        max: 1,
-        ..flag(id, long)
-    }
-}
-
-const fn positional(id: &'static str, index: usize) -> Spec {
-    Spec {
-        long: None,
-        index,
-        value: id,
-        ..opt(id, id, id)
-    }
-}
-
-impl Spec {
-    const fn short(self, short: char) -> Spec {
-        Spec {
-            short: Some(short),
-            ..self
-        }
-    }
-
-    const fn short_only(self, short: char) -> Spec {
-        Spec {
-            short: Some(short),
-            long: None,
-            ..self
-        }
-    }
-
-    const fn alias(self, aliases: &'static [&'static str]) -> Spec {
-        Spec { aliases, ..self }
-    }
-
-    const fn bits(self, bits: u8) -> Spec {
-        Spec { bits, ..self }
-    }
-
-    const fn conflicts(self, conflicts: &'static [&'static str]) -> Spec {
-        Spec { conflicts, ..self }
-    }
-
-    const fn overrides(self, overrides: &'static [&'static str]) -> Spec {
-        Spec { overrides, ..self }
-    }
-
-    const fn requires(self, requires: &'static [&'static str]) -> Spec {
-        Spec { requires, ..self }
-    }
-
-    const fn append(self) -> Spec {
-        Spec {
-            action: Action::Append,
-            ..self
-        }
-    }
-
-    const fn count(self) -> Spec {
-        Spec {
-            action: Action::Count,
-            ..self
-        }
-    }
-
-    const fn act(self, action: Action) -> Spec {
-        Spec { action, ..self }
-    }
-
-    const fn kind(self, kind: Kind) -> Spec {
-        Spec { kind, ..self }
-    }
-
-    const fn values(self, min: usize, max: usize) -> Spec {
-        Spec { min, max, ..self }
-    }
-
-    const fn default(self, value: &'static str) -> Spec {
-        Spec {
-            default: Some(value),
-            ..self
-        }
-    }
-
-    const fn missing(self, value: &'static str) -> Spec {
-        Spec {
-            missing: Some(value),
-            ..self
-        }
-    }
-
-    const fn terminator(self, value: &'static str) -> Spec {
-        Spec {
-            terminator: Some(value),
-            ..self
-        }
-    }
-
-    const fn help(self, text: &'static str) -> Spec {
-        Spec {
-            help: Some(text),
-            ..self
-        }
-    }
-
-    const fn long_help(self, text: &'static str) -> Spec {
-        Spec {
-            long_help: Some(text),
-            ..self
-        }
-    }
-
-    pub(super) fn takes_value(&self) -> bool {
-        self.max > 0
-    }
-
-    pub(super) fn is_positional(&self) -> bool {
-        self.index > 0
-    }
-
-    pub(super) fn has(&self, bit: u8) -> bool {
-        self.bits & bit != 0
-    }
-
-    pub(super) fn choices(&self) -> &'static [Choice] {
-        match self.kind {
-            Kind::Choice(choices) if self.takes_value() => choices,
-            _ => &[],
-        }
-    }
-}
-
-const fn choice(name: &'static str, aliases: &'static [&'static str]) -> Choice {
-    Choice {
-        name,
-        aliases,
-        help: None,
-    }
-}
-
-const fn described(name: &'static str, help: &'static str) -> Choice {
-    Choice {
-        name,
-        aliases: &[],
-        help: Some(help),
-    }
+#[cfg(unix)]
+fn owner(text: &str) -> Result<(), String> {
+    OwnerFilter::from_string(text).map(drop)
 }
 
 const FILE_TYPES: &[Choice] = &[
@@ -283,19 +74,18 @@ const STRIP_CWD: &[Choice] = &[
     described("never", "Never strip the ./"),
 ];
 
-const SHELLS: &[Choice] = &[
-    choice("bash", &[]),
-    choice("elvish", &[]),
-    choice("fish", &[]),
-    choice("powershell", &[]),
-    choice("zsh", &[]),
-];
+const GROUPS: &[Group] = &[Group {
+    members: &["exec", "exec_batch", "list_details"],
+    conflicts: &["max_results", "quiet", "max_one_result"],
+}];
 
-pub(super) const EXECS: [&str; 3] = ["exec", "exec_batch", "list_details"];
+pub(super) static COMMAND: Command =
+    Command::new("fd", "A program to find entries in your filesystem", SPECS)
+        .after_long_help("Bugs can be reported on GitHub: https://github.com/sharkdp/fd/issues")
+        .word("fd")
+        .groups(GROUPS);
 
-pub(super) const EXECS_CONFLICTS: [&str; 3] = ["max_results", "quiet", "max_one_result"];
-
-pub(super) static SPECS: &[Spec] = &[
+static SPECS: &[Spec] = &[
     flag("hidden", "hidden")
         .short('H')
         .help("Search hidden files and directories")
@@ -447,21 +237,21 @@ pub(super) static SPECS: &[Spec] = &[
     opt("max_depth", "max-depth", "depth")
         .short('d')
         .alias(&["maxdepth"])
-        .kind(Kind::Num)
+        .kind(Kind::Checked(num))
         .help("Set maximum search depth (default: none)")
         .long_help("Limit the directory traversal to a given depth. By default, there is no \
                      limit on the search depth."),
     opt("min_depth", "min-depth", "depth")
         .bits(HIDE_SHORT)
         .alias(&["mindepth"])
-        .kind(Kind::Num)
+        .kind(Kind::Checked(num))
         .help("Only show search results starting at the given depth.")
         .long_help("Only show search results starting at the given depth. See also: \
                      '--max-depth' and '--exact-depth'"),
     opt("exact_depth", "exact-depth", "depth")
         .bits(HIDE_SHORT)
         .conflicts(&["max_depth", "min_depth"])
-        .kind(Kind::Num)
+        .kind(Kind::Checked(num))
         .help("Only show search results at the exact given depth")
         .long_help("Only show search results at the exact given depth. This is an alias for \
                      '--min-depth <depth> --max-depth <depth>'."),
@@ -516,7 +306,7 @@ pub(super) static SPECS: &[Spec] = &[
                      pattern."),
     opt("size", "size", "size")
         .short('S')
-        .kind(Kind::Size)
+        .kind(Kind::Checked(size))
         .bits(HYPHEN)
         .append()
         .help("Limit results based on the size of files")
@@ -552,7 +342,7 @@ pub(super) static SPECS: &[Spec] = &[
     #[cfg(unix)]
     opt("owner", "owner", "user:group")
         .short('o')
-        .kind(Kind::Owner)
+        .kind(Kind::Checked(owner))
         .help("Filter by owning user and/or group")
         .long_help("Filter files by their user and/or group. Format: \
                      [(user|uid)][:(group|gid)]. Either side is optional. Precede either side \
@@ -618,7 +408,7 @@ pub(super) static SPECS: &[Spec] = &[
     opt("batch_size", "batch-size", "size")
         .bits(HIDE_SHORT)
         .requires(&["exec_batch"])
-        .kind(Kind::Num)
+        .kind(Kind::Checked(num))
         .default("0")
         .help("Max number of arguments to run as a batch size with -X")
         .long_help("Maximum number of arguments to pass to the command given with -X. If the \
@@ -656,12 +446,12 @@ pub(super) static SPECS: &[Spec] = &[
     opt("threads", "threads", "num")
         .short('j')
         .bits(HIDE_SHORT)
-        .kind(Kind::Threads)
+        .kind(Kind::Checked(threads))
         .help("Set number of threads to use for searching & executing (default: number of \
                 available CPU cores)"),
     opt("max_buffer_time", "max-buffer-time", "MAX_BUFFER_TIME")
         .bits(HIDE)
-        .kind(Kind::Millis)
+        .kind(Kind::Checked(millis))
         .help("Milliseconds to buffer before streaming search results to console")
         .long_help("Milliseconds to buffer before streaming search results to console\n\nAmount \
                      of time in milliseconds to buffer, before streaming the search results to \
@@ -669,7 +459,7 @@ pub(super) static SPECS: &[Spec] = &[
     opt("max_results", "max-results", "count")
         .bits(HIDE_SHORT)
         .overrides(&["max_one_result"])
-        .kind(Kind::Num)
+        .kind(Kind::Checked(num))
         .help("Limit the number of search results")
         .long_help("Limit the number of search results to 'count' and quit immediately."),
     flag("max_one_result", "")
@@ -773,13 +563,6 @@ pub(super) static SPECS: &[Spec] = &[
         .act(Action::Version)
         .help("Print version"),
 ];
-
-pub(super) fn find(id: &str) -> usize {
-    SPECS
-        .iter()
-        .position(|spec| spec.id == id)
-        .unwrap_or(usize::MAX)
-}
 
 #[derive(Clone, Copy)]
 pub(super) enum Flag {
@@ -1025,27 +808,4 @@ fn ensure_current_directory_exists(current_directory: &Path) -> Result<(), Strin
     } else {
         Err("Could not retrieve current directory (has it been deleted?).".to_owned())
     }
-}
-
-pub(super) fn rename(text: &str, name: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = String::with_capacity(text.len());
-    let mut last = 0;
-    let mut i = 0;
-    while let Some(pos) = text[i..].find("fd") {
-        let at = i + pos;
-        let before = at.checked_sub(1).map(|j| bytes[j]);
-        let after = bytes.get(at + 2).copied();
-        let lone_before =
-            before.is_none_or(|b| !(b.is_ascii_alphanumeric() || b"._|/-".contains(&b)));
-        let lone_after = after.is_none_or(|b| !(b.is_ascii_alphanumeric() || b"_/)-".contains(&b)));
-        if lone_before && lone_after {
-            out.push_str(&text[last..at]);
-            out.push_str(name);
-            last = at + 2;
-        }
-        i = at + 2;
-    }
-    out.push_str(&text[last..]);
-    out
 }

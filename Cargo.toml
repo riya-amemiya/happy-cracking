@@ -10,6 +10,7 @@ members = [
     "crates/crypto/math",
     "crates/crypto/noise",
     "crates/crypto/symmetric",
+    "crates/search/args",
     "crates/search/charset",
     "crates/search/find",
     "crates/search/fs",
@@ -36,6 +37,7 @@ repository = "https://github.com/riya-amemiya/happy-cracking"
 
 [workspace.dependencies]
 hc-analysis = { path = "crates/tools/analysis", version = "=1.7.0" }
+hc-args = { path = "crates/search/args", version = "=1.7.0" }
 hc-charset = { path = "crates/search/charset", version = "=1.7.0" }
 hc-cipher = { path = "crates/crypto/cipher", version = "=1.7.0" }
 hc-crack = { path = "crates/tools/crack", version = "=1.7.0" }

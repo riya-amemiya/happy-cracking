@@ -2,19 +2,17 @@ use std::env;
 use std::fmt::Write as _;
 use std::io::{IsTerminal, Write};
 
-use super::cli::{
-    Action, HIDE, HIDE_DEFAULT, HIDE_PV, HIDE_SHORT, REQUIRE_EQUALS, SPECS, Spec, rename,
-};
-use super::parse::usage_line;
+use crate::parse::usage_line;
+use crate::spec::{Action, Command, HIDE, HIDE_DEFAULT, HIDE_PV, HIDE_SHORT, REQUIRE_EQUALS, Spec};
 
 #[derive(Clone, Copy)]
-pub(super) struct Paint {
-    pub(super) error: &'static str,
-    pub(super) invalid: &'static str,
-    pub(super) valid: &'static str,
-    pub(super) literal: &'static str,
-    pub(super) header: &'static str,
-    pub(super) reset: &'static str,
+pub struct Paint {
+    pub error: &'static str,
+    pub invalid: &'static str,
+    pub valid: &'static str,
+    pub literal: &'static str,
+    pub header: &'static str,
+    pub reset: &'static str,
 }
 
 impl Paint {
@@ -36,7 +34,8 @@ impl Paint {
         reset: "\x1b[0m",
     };
 
-    pub(super) fn new(color: bool) -> Paint {
+    #[must_use]
+    pub fn new(color: bool) -> Paint {
         if color { Paint::ANSI } else { Paint::PLAIN }
     }
 }
@@ -168,7 +167,8 @@ fn continues(lines: &[&str], index: usize, col: usize) -> bool {
     !(next.trim().is_empty() && after.trim_start().starts_with("[default:"))
 }
 
-pub(super) fn layout(text: &str, width: usize) -> String {
+#[must_use]
+pub fn layout(text: &str, width: usize) -> String {
     let lines: Vec<&str> = text.split('\n').collect();
     let mut out: Vec<String> = Vec::new();
     let mut in_args = false;
@@ -239,7 +239,7 @@ pub(super) fn layout(text: &str, width: usize) -> String {
     out.join("\n")
 }
 
-pub(super) fn use_color(stream: &impl IsTerminal) -> bool {
+pub fn use_color(stream: &impl IsTerminal) -> bool {
     let var = |k: &str| env::var_os(k);
     if var("NO_COLOR").is_some_and(|v| !v.is_empty()) {
         return false;
@@ -259,7 +259,7 @@ pub(super) fn use_color(stream: &impl IsTerminal) -> bool {
     stream.is_terminal() && (term || clicolor == Some(true) || var("CI").is_some())
 }
 
-pub(super) fn print(text: &str, width: usize) {
+pub fn print(text: &str, width: usize) {
     let mut stdout = std::io::stdout().lock();
     let _ = stdout.write_all(layout(text, width).as_bytes());
     let _ = stdout.flush();
@@ -317,7 +317,8 @@ fn suffix(spec: &Spec, required: bool, paint: Paint) -> String {
     out
 }
 
-pub(super) fn stylized(spec: &Spec, required: bool, paint: Paint) -> String {
+#[must_use]
+pub fn stylized(spec: &Spec, required: bool, paint: Paint) -> String {
     let mut out = match (spec.long, spec.short) {
         (Some(long), _) => format!("{}--{long}{}", paint.literal, paint.reset),
         (None, Some(short)) => format!("{}-{short}{}", paint.literal, paint.reset),
@@ -327,11 +328,13 @@ pub(super) fn stylized(spec: &Spec, required: bool, paint: Paint) -> String {
     out
 }
 
-pub(super) fn display(spec: &Spec) -> String {
+#[must_use]
+pub fn display(spec: &Spec) -> String {
     stylized(spec, false, Paint::PLAIN)
 }
 
-pub(super) fn display_required(spec: &Spec) -> String {
+#[must_use]
+pub fn display_required(spec: &Spec) -> String {
     stylized(spec, true, Paint::PLAIN)
 }
 
@@ -355,16 +358,17 @@ fn spec_vals(spec: &Spec, long: bool) -> String {
     vals.join(if long { "\n" } else { " " })
 }
 
-fn about(spec: &Spec, name: &str, long: bool) -> String {
+fn about(cmd: &Command, spec: &Spec, name: &str, long: bool) -> String {
     let text = if long {
         spec.long_help.or(spec.help)
     } else {
         spec.help.or(spec.long_help)
     };
-    text.map_or_else(String::new, |text| rename(text, name))
+    text.map_or_else(String::new, |text| cmd.rename(text, name))
 }
 
 struct Rows<'a> {
+    cmd: &'a Command,
     name: &'a str,
     long: bool,
     next_line: bool,
@@ -403,7 +407,7 @@ impl Rows<'_> {
         }
         let spaces = if self.next_line { 10 } else { self.longest + 4 };
         let indent = format!("\n{}", " ".repeat(spaces));
-        let raw = about(spec, self.name, self.long);
+        let raw = about(self.cmd, spec, self.name, self.long);
         let mut empty = raw.is_empty();
         let mut help = raw.replace("{n}", "\n");
         let vals = spec_vals(spec, self.long);
@@ -455,7 +459,22 @@ impl Rows<'_> {
     }
 }
 
-fn section(out: &mut String, specs: &[&Spec], name: &str, long: bool, term: usize, paint: Paint) {
+struct Section<'a> {
+    cmd: &'a Command,
+    name: &'a str,
+    long: bool,
+    term: usize,
+    paint: Paint,
+}
+
+fn section(out: &mut String, specs: &[&Spec], view: &Section) {
+    let Section {
+        cmd,
+        name,
+        long,
+        term,
+        paint,
+    } = *view;
     let longest = specs
         .iter()
         .map(|spec| display_width(&display(spec)) + if spec.long.is_some() { 4 } else { 0 })
@@ -463,11 +482,12 @@ fn section(out: &mut String, specs: &[&Spec], name: &str, long: bool, term: usiz
     let taken = longest + 4;
     let next_line = long
         || specs.iter().any(|spec| {
-            let width =
-                display_width(&about(spec, name, false)) + display_width(&spec_vals(spec, false));
+            let width = display_width(&about(cmd, spec, name, false))
+                + display_width(&spec_vals(spec, false));
             term >= taken && (taken as f32 / term as f32) > 0.40 && width > term - taken
         });
     let rows = Rows {
+        cmd,
         name,
         long,
         next_line,
@@ -485,9 +505,35 @@ fn section(out: &mut String, specs: &[&Spec], name: &str, long: bool, term: usiz
     }
 }
 
-pub(super) fn render(name: &str, long: bool, width: usize, paint: Paint) -> String {
+fn commands(out: &mut String, cmd: &Command, paint: Paint) {
+    let widest = cmd
+        .subcommands
+        .iter()
+        .map(|sub| display_width(sub.name))
+        .max()
+        .unwrap_or(0);
+    let _ = writeln!(out, "{}Commands:{}", paint.header, paint.reset);
+    for (i, sub) in cmd.subcommands.iter().enumerate() {
+        if i != 0 {
+            out.push('\n');
+        }
+        let _ = write!(
+            out,
+            "  {}{}{}{}  {}",
+            paint.literal,
+            sub.name,
+            paint.reset,
+            " ".repeat(widest - display_width(sub.name)),
+            sub.about
+        );
+    }
+}
+
+#[must_use]
+pub fn render(cmd: &Command, name: &str, long: bool, width: usize, paint: Paint) -> String {
     let term = if width == 0 { usize::MAX } else { width };
-    let shown: Vec<&Spec> = SPECS
+    let shown: Vec<&Spec> = cmd
+        .specs
         .iter()
         .filter(|spec| !spec.has(HIDE) && (long || !spec.has(HIDE_SHORT)))
         .collect();
@@ -501,13 +547,30 @@ pub(super) fn render(name: &str, long: bool, width: usize, paint: Paint) -> Stri
         .copied()
         .filter(|s| !s.is_positional())
         .collect();
-    let mut out = format!(
-        "A program to find entries in your filesystem\n\n{}Usage:{} {}\n\n",
+    let mut out = String::new();
+    if !cmd.about.is_empty() {
+        out.push_str(&cmd.rename(cmd.about, name));
+        out.push_str("\n\n");
+    }
+    let _ = write!(
+        out,
+        "{}Usage:{} {}\n\n",
         paint.header,
         paint.reset,
-        usage_line(name, &[], &[], paint)
+        usage_line(cmd, name, &[], &[], paint)
     );
     let mut first = true;
+    if !cmd.subcommands.is_empty() {
+        commands(&mut out, cmd, paint);
+        first = false;
+    }
+    let view = Section {
+        cmd,
+        name,
+        long,
+        term,
+        paint,
+    };
     for (title, specs) in [("Arguments", positionals), ("Options", options)] {
         if specs.is_empty() {
             continue;
@@ -517,10 +580,11 @@ pub(super) fn render(name: &str, long: bool, width: usize, paint: Paint) -> Stri
         }
         first = false;
         let _ = writeln!(out, "{}{title}:{}", paint.header, paint.reset);
-        section(&mut out, &specs, name, long, term, paint);
+        section(&mut out, &specs, &view);
     }
-    if long {
-        out.push_str("\n\nBugs can be reported on GitHub: https://github.com/sharkdp/fd/issues");
+    if long && let Some(text) = cmd.after_long_help {
+        out.push_str("\n\n");
+        out.push_str(&cmd.rename(text, name));
     }
     out.truncate(out.trim_end().len());
     out.push('\n');

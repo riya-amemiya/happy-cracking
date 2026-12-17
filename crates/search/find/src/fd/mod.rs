@@ -1,9 +1,7 @@
 mod cli;
-mod complete;
 mod exec;
 mod filter;
 mod fsx;
-mod help;
 mod output;
 mod parse;
 mod smart;
@@ -18,10 +16,11 @@ use std::process::ExitCode;
 
 use std::time::Duration;
 
+use hc_args::complete::{self, Shell};
+use hc_args::{Stop, help};
 use hc_re::{Regex, RegexBuilder};
 
 use cli::{ColorWhen, FileType, Flag, HyperlinkWhen, Opts};
-use complete::Shell;
 use exec::{CommandSet, FormatTemplate};
 #[cfg(unix)]
 use filter::OwnerFilter;
@@ -169,17 +168,17 @@ pub(crate) fn run(args: Vec<OsString>) -> ExitCode {
     let name = bin();
     let (opts, shell) = match parse::parse(name, args) {
         Ok(parsed) => parsed,
-        Err(parse::Stop::Help(long)) => {
+        Err(Stop::Help { cmd, name, long }) => {
             let width = help_width();
             let paint = help::Paint::new(help::use_color(&io::stdout()));
-            help::print(&help::render(name, long, width, paint), width);
+            help::print(&help::render(cmd, &name, long, width, paint), width);
             return ExitCode::SUCCESS;
         }
-        Err(parse::Stop::Version) => {
+        Err(Stop::Version) => {
             let _ = writeln!(io::stdout(), "{name} {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
         }
-        Err(parse::Stop::Error(text)) => {
+        Err(Stop::Error(text)) => {
             let _ = io::stderr().write_all(text.as_bytes());
             return ExitCode::from(2);
         }
@@ -197,7 +196,7 @@ pub(crate) fn run(args: Vec<OsString>) -> ExitCode {
     };
     if let Some(shell) = shell {
         let stem = Path::new(name).file_stem().and_then(|s| s.to_str());
-        let script = complete::generate(shell, name, stem.unwrap_or("fd"));
+        let script = complete::generate(&cli::COMMAND, shell, name, stem.unwrap_or("fd"));
         let _ = io::stdout().write_all(script.as_bytes());
         return ExitCode::SUCCESS;
     }

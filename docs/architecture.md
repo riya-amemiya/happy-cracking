@@ -48,6 +48,7 @@ flowchart TD
     end
     subgraph search["crates/search"]
         internal["hc-internal"]
+        args["hc-args"]
         find["hc-find"]
         walker["hc-walker"]
         fs["hc-fs"]
@@ -83,6 +84,7 @@ flowchart TD
     net --> tls
     tls --> noise
     crack --> digest
+    internal --> args
     internal --> charset
     internal --> find
     internal --> fs
@@ -93,6 +95,7 @@ flowchart TD
     internal --> re
     internal --> ucd
     internal --> walker
+    find --> args
     find --> fs
     find --> gnu
     find --> re
@@ -129,8 +132,9 @@ flowchart TD
 | `hc-charset` | `cjk`, `data`, `machine`, `single_byte`, `unicode` | The choice of an encoding from a byte order mark or a label, and the streaming decoding of 40 encodings to UTF-8 |
 | `hc-grep` | `bytes`, `matcher`, `printer`, `regex`, `searcher` | Line searcher, regex matcher, and grep output printer |
 | `hc-gnu` | `colors`, `exclude`, `locale`, `output`, `regex`, `tables` | GNU grep compatible regular expressions, locale classes, colors, exclude patterns, and output |
+| `hc-args` | `complete`, `help`, `parse`, `spec` | A command line parser driven by a static table of options, groups, and subcommands, with the errors, the help, and the shell completions of clap 4, behind the fd command line of `hc-find` and the subcommands of Dartel |
 | `hc-find` | `args`, `expr`, `walk`, `fd` | The command lines of `hfd`, `hfind`, and `dartel find`, read as a find expression evaluated on its own preorder walk, or as an fd command line run on `hc-walker`, with `run`, which takes the arguments, the program name, and the reading of bare positional arguments, and `main`, which takes them from the process |
-| `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{encoding, find, gitconfig, gnu, grep, ignore, nfc, pcre, re, ucd, unixhome, walker}`, and of `hc-noise` as `hc_internal::noise` for Dartel |
+| `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{args, encoding, find, gitconfig, gnu, grep, ignore, nfc, pcre, re, ucd, unixhome, walker}`, and of `hc-noise` as `hc_internal::noise` for Dartel |
 | `hrg` | `app`, `escape`, `flags`, `gitfilter`, `gnu_search`, `gnuwalk`, `haystack`, `hiargs`, `hostname`, `matchers`, `messages`, `ordered`, `out`, `patterns`, `process`, `queue`, `worker`, `doc`, `bin` | The `hrg`, `hgrep`, and `hg` binaries, which take the GNU grep or the ripgrep meaning of a flag from the program name, and search with the GNU printer in the order of the walk or with the printers of `hc-grep` in parallel |
 | `hfd` | `bin` | The `hfd` and `hfind` binaries, which call `hc_internal::find::main` |
 
@@ -161,6 +165,7 @@ Each topic has its own file in `docs/architecture/`.
 - [GNU grep compatibility](architecture/gnu-grep-compatibility.md) covers `hc-gnu`.
 - [hc-internal](architecture/hc-internal.md) covers the public library that re-exports the search crates.
 - [hgrep](architecture/hgrep.md) covers the binaries of `hrg`, their argument parsing, and their search drivers.
+- [Command line parser](architecture/args.md) covers the option table, the parsing, the help, and the shell completions of `hc-args`.
 - [hfind](architecture/hfind.md) covers the binaries of `hfd`, their find and fd command lines, and their walk.
 - [Why hgrep and hfind outrun ripgrep and fd](hgrep-hfind-performance.md) compares the walker, the literal fast path, and the output of `hg` and `hfd` with ripgrep and fd.
 - [Fuzzing](architecture/fuzzing.md) covers the fuzz targets and the ClusterFuzzLite workflows.

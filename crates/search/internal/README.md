@@ -16,6 +16,7 @@ The crate is imported as `hc_internal`. It is released together with `hrg`, `hfd
 | Module      | Contents                                                                                   |
 | ----------- | ------------------------------------------------------------------------------------------ |
 | `walker`    | Recursive directory walker (`WalkBuilder`, `DirEntry`) with gitignore, override, and file-type filters |
+| `args`      | Command line parser driven by a static table of options, groups, and subcommands, with clap 4 compatible errors, help, and shell completions (`Command`, `Spec`, `parse`, `Matches`) |
 | `find`      | The find expressions and fd 10.4.2 command lines of `hfd` and `hfind` (`run`, `main`, `Positionals`) |
 | `grep`      | Matcher, searcher, printer, and regex layers used by `hrg`'s ripgrep-style search          |
 | `gnu`       | GNU grep regex, output, color, exclude, and locale handling                                |

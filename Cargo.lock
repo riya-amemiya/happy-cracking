@@ -413,6 +413,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "hc-args"
+version = "1.7.0"
+
+[[package]]
 name = "hc-charset"
 version = "1.7.0"
 
@@ -461,6 +465,7 @@ dependencies = [
 name = "hc-find"
 version = "1.7.0"
 dependencies = [
+ "hc-args",
  "hc-fs",
  "hc-gnu",
  "hc-re",
@@ -513,6 +518,7 @@ dependencies = [
 name = "hc-internal"
 version = "1.7.0"
 dependencies = [
+ "hc-args",
  "hc-charset",
  "hc-find",
  "hc-fs",
