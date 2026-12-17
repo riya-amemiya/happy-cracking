@@ -4,7 +4,7 @@ use std::io;
 use std::path::PathBuf;
 
 use crate::help::{self, Paint};
-use crate::spec::{Action, Command, EXCLUSIVE, HIDE, HYPHEN, Kind, REQUIRE_EQUALS};
+use crate::spec::{Action, Command, EXCLUSIVE, HIDE, HYPHEN, Kind, REQUIRE_EQUALS, REQUIRED};
 
 pub enum Stop {
     Help {
@@ -335,6 +335,15 @@ fn members(cmd: &Command, g: usize) -> Vec<usize> {
         .collect()
 }
 
+fn needs_options(cmd: &Command) -> bool {
+    cmd.specs.iter().any(|spec| {
+        !spec.is_positional()
+            && !spec.has(HIDE)
+            && !spec.has(REQUIRED)
+            && !matches!(spec.action, Action::Help | Action::Version)
+    })
+}
+
 pub(crate) fn usage_line(
     cmd: &Command,
     name: &str,
@@ -343,7 +352,8 @@ pub(crate) fn usage_line(
     paint: Paint,
 ) -> String {
     let mut all = Vec::new();
-    for &r in required {
+    let marked = (0..cmd.specs.len()).filter(|&i| cmd.specs[i].has(REQUIRED));
+    for r in required.iter().copied().chain(marked) {
         all.extend(unroll(cmd, r).into_iter().map(Key::Arg));
         all.push(Key::Arg(r));
     }
@@ -378,7 +388,7 @@ pub(crate) fn usage_line(
         }
     }
     let mut out = format!("{}{name}{} ", paint.literal, paint.reset);
-    if used.is_empty() {
+    if used.is_empty() && needs_options(cmd) {
         out.push_str("[OPTIONS] ");
     }
     for text in opts {
@@ -397,7 +407,11 @@ pub(crate) fn usage_line(
         out.push(' ');
     }
     if !cmd.subcommands.is_empty() {
-        out.push_str("<COMMAND> ");
+        out.push_str(if cmd.has(REQUIRED) {
+            "<COMMAND> "
+        } else {
+            "[COMMAND] "
+        });
     }
     out.truncate(out.trim_end().len());
     out
@@ -472,7 +486,12 @@ impl Parser<'_> {
             "unrecognized subcommand '{}{word}{}'",
             paint.invalid, paint.reset
         );
-        let names = self.cmd.subcommands.iter().map(|sub| sub.name);
+        let names = self
+            .cmd
+            .subcommands
+            .iter()
+            .filter(|sub| !sub.has(HIDE))
+            .map(|sub| sub.name);
         if let Some(similar) = did_you_mean(&word, names) {
             let _ = write!(
                 text,
@@ -792,6 +811,27 @@ impl Parser<'_> {
             .collect()
     }
 
+    fn missing_subcommand(&self) -> Stop {
+        let paint = paint();
+        let mut text = start_error(paint);
+        let _ = write!(
+            text,
+            "'{}{}{}' requires a subcommand but one was not provided",
+            paint.invalid, self.name, paint.reset
+        );
+        let names: Vec<String> = self
+            .cmd
+            .subcommands
+            .iter()
+            .filter(|sub| !sub.has(HIDE))
+            .map(|sub| format!("{}{}{}", paint.valid, sub.name, paint.reset))
+            .collect();
+        if !names.is_empty() {
+            let _ = write!(text, "\n  [subcommands: {}]", names.join(", "));
+        }
+        finish_error(paint, text, Some(&self.usage(&[], &[], paint)))
+    }
+
     fn invalid_utf8(&self) -> Stop {
         let paint = paint();
         let mut text = start_error(paint);
@@ -874,6 +914,9 @@ impl Parser<'_> {
     fn validate(&self) -> Result<(), Stop> {
         let cmd = self.cmd;
         let specs = cmd.specs;
+        if cmd.has(REQUIRED) && self.subcommand.is_none() {
+            return Err(self.missing_subcommand());
+        }
         let potential: Vec<(Key, Vec<Key>)> = self
             .entries
             .iter()
@@ -916,7 +959,9 @@ impl Parser<'_> {
             used.extend(kept.into_iter().map(Key::Arg));
             return Err(self.conflict(i, &conflicting, &used));
         }
-        let mut required: Vec<usize> = Vec::new();
+        let mut required: Vec<usize> = (0..specs.len())
+            .filter(|&i| specs[i].has(REQUIRED))
+            .collect();
         for &i in &args {
             for r in unroll(cmd, i) {
                 if !required.contains(&r) {

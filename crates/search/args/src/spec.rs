@@ -5,6 +5,7 @@ pub const HYPHEN: u8 = 8;
 pub const HIDE_PV: u8 = 16;
 pub const HIDE_DEFAULT: u8 = 32;
 pub const EXCLUSIVE: u8 = 64;
+pub const REQUIRED: u8 = 128;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
@@ -66,6 +67,8 @@ pub struct Command {
     pub specs: &'static [Spec],
     pub groups: &'static [Group],
     pub subcommands: &'static [&'static Command],
+    pub bits: u8,
+    pub heading: Option<&'static str>,
 }
 
 #[must_use]
@@ -282,6 +285,8 @@ impl Command {
             specs,
             groups: &[],
             subcommands: &[],
+            bits: 0,
+            heading: None,
         }
     }
 
@@ -312,6 +317,24 @@ impl Command {
             subcommands,
             ..self
         }
+    }
+
+    #[must_use]
+    pub const fn bits(self, bits: u8) -> Command {
+        Command { bits, ..self }
+    }
+
+    #[must_use]
+    pub const fn heading(self, heading: &'static str) -> Command {
+        Command {
+            heading: Some(heading),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn has(&self, bit: u8) -> bool {
+        self.bits & bit != 0
     }
 
     #[must_use]

@@ -124,7 +124,7 @@
   the search.
 - `hc-args` keeps the error texts, the usage lines, the tips, the help, and
   the completion scripts of clap 4 for every command it parses, so the fd
-  command line of `hfd` and `dartel find` prints what fd 10.4.2 prints.
+  command line of `hfd` prints what fd 10.4.2 prints.
   `hc-args` depends on no crate.
 - The pattern files, the config file, the `--exclude-from` files, and the
   standard error of a preprocessor command that `hrg` reads are bounded to

@@ -3,7 +3,9 @@ use std::fmt::Write as _;
 use std::io::{IsTerminal, Write};
 
 use crate::parse::usage_line;
-use crate::spec::{Action, Command, HIDE, HIDE_DEFAULT, HIDE_PV, HIDE_SHORT, REQUIRE_EQUALS, Spec};
+use crate::spec::{
+    Action, Command, HIDE, HIDE_DEFAULT, HIDE_PV, HIDE_SHORT, REQUIRE_EQUALS, REQUIRED, Spec,
+};
 
 #[derive(Clone, Copy)]
 pub struct Paint {
@@ -266,6 +268,7 @@ pub fn print(text: &str, width: usize) {
 }
 
 fn arg_value(spec: &Spec, required: bool) -> String {
+    let required = required || spec.has(REQUIRED);
     let count = spec.min.max(1);
     let names: Vec<String> = (0..count)
         .map(|n| {
@@ -506,14 +509,39 @@ fn section(out: &mut String, specs: &[&Spec], view: &Section) {
 }
 
 fn commands(out: &mut String, cmd: &Command, paint: Paint) {
-    let widest = cmd
+    let shown: Vec<&Command> = cmd
         .subcommands
+        .iter()
+        .copied()
+        .filter(|sub| !sub.has(HIDE))
+        .collect();
+    let mut headings: Vec<Option<&str>> = Vec::new();
+    for sub in &shown {
+        if !headings.contains(&sub.heading) {
+            headings.push(sub.heading);
+        }
+    }
+    for (n, heading) in headings.into_iter().enumerate() {
+        if n != 0 {
+            out.push_str("\n\n");
+        }
+        let listed: Vec<&Command> = shown
+            .iter()
+            .copied()
+            .filter(|sub| sub.heading == heading)
+            .collect();
+        commands_under(out, heading.unwrap_or("Commands"), &listed, paint);
+    }
+}
+
+fn commands_under(out: &mut String, heading: &str, listed: &[&Command], paint: Paint) {
+    let widest = listed
         .iter()
         .map(|sub| display_width(sub.name))
         .max()
         .unwrap_or(0);
-    let _ = writeln!(out, "{}Commands:{}", paint.header, paint.reset);
-    for (i, sub) in cmd.subcommands.iter().enumerate() {
+    let _ = writeln!(out, "{}{heading}:{}", paint.header, paint.reset);
+    for (i, sub) in listed.iter().enumerate() {
         if i != 0 {
             out.push('\n');
         }
@@ -560,7 +588,7 @@ pub fn render(cmd: &Command, name: &str, long: bool, width: usize, paint: Paint)
         usage_line(cmd, name, &[], &[], paint)
     );
     let mut first = true;
-    if !cmd.subcommands.is_empty() {
+    if cmd.subcommands.iter().any(|sub| !sub.has(HIDE)) {
         commands(&mut out, cmd, paint);
         first = false;
     }
