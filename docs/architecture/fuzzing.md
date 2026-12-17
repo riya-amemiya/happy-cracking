@@ -193,7 +193,8 @@ fuzzing rules](../claude/fuzzing.md) keep it that way.
 
 ## Merge gate
 
-`.mergify.yml` defines `queue_checks` as `build`, `test`, `lint`, `CodeQL`,
+`.mergify.yml` defines `queue_checks` as `build`, `test`, `lint`,
+`Analyze (actions)`, `Analyze (rust)`, `CodeQL` as a success or a neutral,
 and one `or` condition: `check-success = PR (address)`, or no changed file
 matching
 `^(crates/|fuzz/|\.clusterfuzzlite/|Cargo\.toml$|Cargo\.lock$|\.github/workflows/cflite_.*\.yml$)`.
@@ -201,7 +202,17 @@ matching
 entry, and the regular expression names the same paths as the `paths` filter
 of that workflow. So the queue waits for the ClusterFuzzLite run exactly when
 the pull request starts one, and a pull request outside those paths enters the
-queue without it. The `default` queue rule uses `queue_checks` as both its
+queue without it.
+
+The two `Analyze` jobs are the languages of the CodeQL default setup of the
+repository, and each uploads its own analysis. Code scanning reports the
+`CodeQL` check as neutral with "1 configuration not found" after the
+`actions` analysis arrives and while the `rust` analysis is still running,
+and turns the same check into a success or a failure once the `rust`
+analysis has been processed, a few seconds before `Analyze (rust)` ends. A
+neutral counts as failed for `check-success`, so the queue waits for both
+`Analyze` jobs and takes a neutral `CodeQL` as not failed, while a failure
+from a new alert still holds the pull request out. The `default` queue rule uses `queue_checks` as both its
 `queue_conditions` and its `merge_conditions` and merges with `squash`. The
 `Main` merge protection for the base `main` asks only for `build`, `test`, and
 `lint`, so the ClusterFuzzLite check gates the merge through the queue alone.

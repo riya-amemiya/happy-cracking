@@ -7,7 +7,11 @@ shared:
     - check-success = build
     - check-success = test
     - check-success = lint
-    - check-success = CodeQL
+    - check-success = Analyze (actions)
+    - check-success = Analyze (rust)
+    - or:
+        - check-success = CodeQL
+        - check-neutral = CodeQL
     - or:
         - check-success = PR (address)
         - -files ~= ^(crates/|fuzz/|\.clusterfuzzlite/|Cargo\.toml$|Cargo\.lock$|\.github/workflows/cflite_.*\.yml$)
