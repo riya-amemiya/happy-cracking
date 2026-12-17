@@ -1,17 +1,26 @@
-use clap::{Parser, Subcommand};
 use happy_cracking::crypto;
+use hc_args::help::{self, Paint};
+use hc_args::{Command, REQUIRED, Stop, Subcommand};
 use hc_error::Result;
+use std::env;
+use std::io::{self, IsTerminal, Write};
+use std::path::Path;
+use std::process;
 
-#[derive(Parser)]
-#[command(name = "happy-cracking")]
-#[command(about = "CTF toolkit for cryptography and more", long_about = None)]
-#[command(
-    after_help = "This crate also installs hgrep, a parallel grep-compatible line matcher, and hfind, a parallel find-compatible walker. hg and hrg are aliases for hgrep that search directories like rg. hfd is an alias for hfind. Run hgrep --help or hfind --help for usage."
-)]
-struct Cli {
-    #[command(subcommand)]
-    command: Commands,
-}
+const HELP_WIDTH: usize = 100;
+
+static CLI: Command = Command::new(
+    "happy-cracking",
+    "CTF toolkit for cryptography and more",
+    &[hc_args::HELP],
+)
+.subcommands(Commands::COMMANDS)
+.bits(REQUIRED)
+.help_command()
+.help_when_empty()
+.after_help(
+    "This crate also installs hgrep, a parallel grep-compatible line matcher, and hfind, a parallel find-compatible walker. hg and hrg are aliases for hgrep that search directories like rg. hfd is an alias for hfind. Run hgrep --help or hfind --help for usage.",
+);
 
 #[derive(Subcommand)]
 enum Commands {
@@ -555,15 +564,49 @@ impl UtilitiesCommands {
     }
 }
 
-fn main() -> Result<()> {
-    let cli = Cli::parse();
+fn show(
+    mut stream: impl Write + IsTerminal,
+    cmd: &Command,
+    name: &str,
+    long: bool,
+    status: i32,
+) -> i32 {
+    let paint = Paint::new(help::use_color(&stream));
+    let text = help::render(cmd, name, long && cmd.has_long_help(), HELP_WIDTH, paint);
+    let _ = stream.write_all(text.as_bytes());
+    let _ = stream.flush();
+    status
+}
 
-    match cli.command {
-        Commands::Encoding(command) => command.run(),
-        Commands::ClassicCipher(command) => command.run(),
-        Commands::HashCrypto(command) => command.run(),
-        Commands::AttackRecon(command) => command.run(),
-        Commands::AdvancedCrypto(command) => command.run(),
-        Commands::Utilities(command) => command.run(),
+fn stop(stop: Stop) -> ! {
+    process::exit(match stop {
+        Stop::Help { cmd, name, long } => show(io::stdout(), cmd, &name, long, 0),
+        Stop::Missing { cmd, name } => show(io::stderr(), cmd, &name, false, 2),
+        Stop::Version => 0,
+        Stop::Error(text) => {
+            let _ = io::stderr().write_all(text.as_bytes());
+            2
+        }
+    })
+}
+
+fn main() -> Result<()> {
+    let mut arguments = env::args_os();
+    let name = arguments
+        .next()
+        .and_then(|path| Some(Path::new(&path).file_name()?.to_str()?.to_owned()))
+        .unwrap_or_else(|| CLI.name.to_owned());
+    let command = match hc_args::parse(&CLI, &name, arguments.collect()) {
+        Ok(mut matches) => Commands::from_matches(&mut matches),
+        Err(halt) => stop(halt),
+    };
+    match command {
+        Some(Commands::Encoding(command)) => command.run(),
+        Some(Commands::ClassicCipher(command)) => command.run(),
+        Some(Commands::HashCrypto(command)) => command.run(),
+        Some(Commands::AttackRecon(command)) => command.run(),
+        Some(Commands::AdvancedCrypto(command)) => command.run(),
+        Some(Commands::Utilities(command)) => command.run(),
+        None => Ok(()),
     }
 }

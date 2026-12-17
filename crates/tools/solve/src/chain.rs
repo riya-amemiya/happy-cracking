@@ -1,4 +1,4 @@
-use clap::Subcommand;
+use hc_args::Subcommand;
 use hc_error::{Context, Result};
 
 const MAX_OPERATIONS: usize = 50;

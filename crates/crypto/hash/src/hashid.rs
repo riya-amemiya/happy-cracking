@@ -1,4 +1,4 @@
-use clap::Subcommand;
+use hc_args::Subcommand;
 use hc_error::Result;
 
 pub const MAX_HASHID_LEN: usize = 4096;

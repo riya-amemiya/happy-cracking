@@ -1,6 +1,6 @@
 use std::sync::LazyLock;
 
-use clap::Subcommand;
+use hc_args::Subcommand;
 use hc_error::{Context, Result};
 
 use crate::crc32;

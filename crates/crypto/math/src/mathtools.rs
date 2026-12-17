@@ -1,5 +1,5 @@
 #![allow(clippy::manual_is_multiple_of)]
-use clap::Subcommand;
+use hc_args::Subcommand;
 use hc_error::{Context, Result};
 use num_bigint::{BigInt, BigUint};
 

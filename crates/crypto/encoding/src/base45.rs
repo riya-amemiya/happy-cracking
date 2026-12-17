@@ -1,4 +1,4 @@
-use clap::Subcommand;
+use hc_args::Subcommand;
 use hc_error::{Context, Result};
 
 const ALPHABET: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";

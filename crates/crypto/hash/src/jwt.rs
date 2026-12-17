@@ -1,4 +1,4 @@
-use clap::Subcommand;
+use hc_args::Subcommand;
 use hc_digest::{Digest, Sha256, Sha384, Sha512};
 use hc_encoding::base64::{decode_url_safe, encode_url_safe};
 use hc_error::{Context, Result};

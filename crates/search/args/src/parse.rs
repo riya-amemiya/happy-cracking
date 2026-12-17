@@ -4,7 +4,9 @@ use std::io;
 use std::path::PathBuf;
 
 use crate::help::{self, Paint};
-use crate::spec::{Action, Command, EXCLUSIVE, HIDE, HYPHEN, Kind, REQUIRE_EQUALS, REQUIRED};
+use crate::spec::{
+    Action, Command, EXCLUSIVE, HIDE, HYPHEN, Kind, REQUIRE_EQUALS, REQUIRED, Spec, positional,
+};
 
 pub enum Stop {
     Help {
@@ -12,9 +14,21 @@ pub enum Stop {
         name: String,
         long: bool,
     },
+    Missing {
+        cmd: &'static Command,
+        name: String,
+    },
     Version,
     Error(String),
 }
+
+pub(crate) static HELP: Command = Command::new(
+    "help",
+    "Print this message or the help of the given subcommand(s)",
+    &[positional("COMMAND", 1)
+        .append()
+        .help("Print help for the subcommand(s)")],
+);
 
 #[derive(Debug)]
 pub enum Value {
@@ -122,6 +136,12 @@ pub fn parse(cmd: &'static Command, name: &str, args: Vec<OsString>) -> Result<M
     };
     parser.walk(args)?;
     parser.resolve()?;
+    if cmd.help_when_empty && parser.subcommand.is_none() && parser.entries.is_empty() {
+        return Err(Stop::Missing {
+            cmd,
+            name: name.to_owned(),
+        });
+    }
     parser.validate()?;
     let subcommand = match parser.subcommand.take() {
         Some((sub, rest)) => Some(Box::new(parse(sub, &format!("{name} {}", sub.name), rest)?)),
@@ -221,6 +241,60 @@ fn did_you_mean<'c>(value: &str, candidates: impl Iterator<Item = &'c str>) -> O
         }
     }
     best.map(|(_, candidate)| candidate)
+}
+
+fn similar<'c>(value: &str, candidates: impl Iterator<Item = &'c str>) -> Vec<&'c str> {
+    let mut scored: Vec<(f64, &str)> = candidates
+        .map(|candidate| (jaro(value, candidate), candidate))
+        .filter(|(score, _)| *score > 0.7)
+        .collect();
+    scored.sort_by(|a, b| a.0.total_cmp(&b.0));
+    scored.into_iter().map(|(_, candidate)| candidate).collect()
+}
+
+fn unrecognized(cmd: &Command, name: &str, word: &str, similar: &[&str]) -> Stop {
+    let paint = paint();
+    let mut text = start_error(paint);
+    let _ = write!(
+        text,
+        "unrecognized subcommand '{}{word}{}'",
+        paint.invalid, paint.reset
+    );
+    match similar {
+        [] => {}
+        [one] => {
+            let _ = write!(
+                text,
+                "\n\n  {}tip:{} a similar subcommand exists: '{}{one}{}'",
+                paint.valid, paint.reset, paint.valid, paint.reset
+            );
+        }
+        many => {
+            let listed: Vec<String> = many
+                .iter()
+                .map(|other| format!("'{}{other}{}'", paint.valid, paint.reset))
+                .collect();
+            let _ = write!(
+                text,
+                "\n\n  {}tip:{} some similar subcommands exist: {}",
+                paint.valid,
+                paint.reset,
+                listed.join(", ")
+            );
+        }
+    }
+    let usage = format!(
+        "{}Usage:{} {}",
+        paint.header,
+        paint.reset,
+        usage_line(cmd, name, &[], &[], paint)
+    );
+    if cmd.specs.iter().any(|spec| spec.action == Action::Help) {
+        finish_error(paint, text, Some(&usage))
+    } else {
+        let _ = write!(text, "\n\n{usage}\n");
+        Stop::Error(text)
+    }
 }
 
 fn invalid_value(cmd: &Command, bad: &str, i: usize) -> Stop {
@@ -467,14 +541,17 @@ impl Parser<'_> {
                 }
                 if position == 1 && !self.cmd.subcommands.is_empty() {
                     self.resolve()?;
+                    if self.cmd.help_command && arg == "help" {
+                        return Err(self.help_of(args));
+                    }
                     let sub = self.subcommand_named(&arg)?;
                     self.subcommand = Some((sub, args.collect()));
                     return Ok(());
                 }
             }
             let Some(i) = specs.iter().position(|spec| spec.index == position) else {
-                self.resolve()?;
-                return Err(self.unknown(&arg.to_string_lossy(), None, &[]));
+                let _ = self.resolve();
+                return Err(self.surplus(&arg, trailing));
             };
             self.resolve()?;
             self.pending = Some((i, vec![arg]));
@@ -512,36 +589,83 @@ impl Parser<'_> {
         }
     }
 
-    fn subcommand_named(&self, arg: &OsString) -> Result<&'static Command, Stop> {
-        let word = arg.to_string_lossy();
-        if let Some(sub) = self.cmd.subcommands.iter().find(|sub| sub.name == word) {
-            return Ok(sub);
-        }
-        let paint = paint();
-        let mut text = start_error(paint);
-        let _ = write!(
-            text,
-            "unrecognized subcommand '{}{word}{}'",
-            paint.invalid, paint.reset
-        );
+    fn similar_subcommands(&self, word: &str) -> Vec<&'static str> {
         let names = self
             .cmd
             .subcommands
             .iter()
             .filter(|sub| !sub.has(HIDE))
-            .map(|sub| sub.name);
-        if let Some(similar) = did_you_mean(&word, names) {
+            .map(|sub| sub.name)
+            .chain(self.cmd.help_command.then_some(HELP.name));
+        similar(word, names)
+    }
+
+    fn subcommand_named(&self, arg: &OsString) -> Result<&'static Command, Stop> {
+        let word = arg.to_string_lossy();
+        if let Some(sub) = self.cmd.subcommands.iter().find(|sub| sub.name == word) {
+            return Ok(sub);
+        }
+        Err(unrecognized(
+            self.cmd,
+            self.name,
+            &word,
+            &self.similar_subcommands(&word),
+        ))
+    }
+
+    fn surplus(&self, arg: &OsString, trailing: bool) -> Stop {
+        let word = arg.to_string_lossy();
+        if !trailing || self.cmd.subcommands.is_empty() {
+            return self.unknown(&word, None, &[], false);
+        }
+        let named = self.cmd.subcommands.iter().any(|sub| sub.name == word)
+            || (self.cmd.help_command && word == HELP.name);
+        if named {
+            let paint = paint();
+            let mut text = start_error(paint);
             let _ = write!(
                 text,
-                "\n\n  {}tip:{} a similar subcommand exists: '{}{similar}{}'",
-                paint.valid, paint.reset, paint.valid, paint.reset
+                "unexpected argument '{}{word}{}' found\n\n  {}tip:{} subcommand '{}{word}{}' exists; to use it, remove the '{}--{}' before it",
+                paint.invalid,
+                paint.reset,
+                paint.valid,
+                paint.reset,
+                paint.valid,
+                paint.reset,
+                paint.invalid,
+                paint.reset
             );
+            return finish_error(paint, text, Some(&self.usage(&[], &[], paint)));
         }
-        Err(finish_error(
-            paint,
-            text,
-            Some(&self.usage(&[], &[], paint)),
-        ))
+        let similar = self.similar_subcommands(&word);
+        if similar.is_empty() && self.cmd.specs.iter().any(Spec::is_positional) {
+            self.unknown(&word, None, &[], false)
+        } else {
+            unrecognized(self.cmd, self.name, &word, &similar)
+        }
+    }
+
+    fn help_of(&self, words: impl Iterator<Item = OsString>) -> Stop {
+        let mut cmd = self.cmd;
+        let mut name = self.name.to_owned();
+        for word in words {
+            let word = word.to_string_lossy();
+            let next = if cmd.help_command && word == HELP.name {
+                Some(&HELP)
+            } else {
+                cmd.subcommands.iter().copied().find(|sub| sub.name == word)
+            };
+            let Some(next) = next else {
+                return unrecognized(cmd, &name, &word, &[]);
+            };
+            name = format!("{name} {}", next.name);
+            cmd = next;
+        }
+        Stop::Help {
+            cmd,
+            name,
+            long: true,
+        }
     }
 
     fn value(&mut self, i: usize, arg: OsString) -> State {
@@ -619,7 +743,7 @@ impl Parser<'_> {
         for (at, c) in text.char_indices() {
             let Some(i) = self.cmd.specs.iter().position(|spec| spec.short == Some(c)) else {
                 let _ = self.resolve();
-                return Err(self.unknown(&format!("-{c}"), None, &[]));
+                return Err(self.unknown(&format!("-{c}"), None, &[], true));
             };
             if !self.cmd.specs[i].takes_value() {
                 self.react(i, Vec::new(), false)?;
@@ -638,7 +762,7 @@ impl Parser<'_> {
         if valid < rest.len() {
             let _ = self.resolve();
             let arg = format!("-{}", String::from_utf8_lossy(&rest[valid..]));
-            return Err(self.unknown(&arg, None, &[]));
+            return Err(self.unknown(&arg, None, &[], true));
         }
         Ok(Step::Done)
     }
@@ -706,12 +830,14 @@ impl Parser<'_> {
                 return Ok(Step::Done);
             }
             Action::SetTrue => {
+                self.once(i)?;
                 self.remove(Key::Arg(i));
                 self.start(i);
                 self.push(i, Value::Flag);
                 return Ok(Step::Done);
             }
             Action::Set => {
+                self.once(i)?;
                 self.remove(Key::Arg(i));
                 self.start(i);
             }
@@ -773,6 +899,14 @@ impl Parser<'_> {
 
     fn has(&self, key: Key) -> bool {
         self.entries.iter().any(|entry| entry.key == key)
+    }
+
+    fn once(&self, i: usize) -> Result<(), Stop> {
+        if self.cmd.unique && self.has(Key::Arg(i)) {
+            Err(self.conflict(i, &[i], &[]))
+        } else {
+            Ok(())
+        }
     }
 
     fn remove(&mut self, key: Key) {
@@ -877,7 +1011,7 @@ impl Parser<'_> {
         finish_error(paint, text, Some(&self.usage(&[], &[], paint)))
     }
 
-    fn unknown(&self, arg: &str, similar: Option<&str>, used: &[Key]) -> Stop {
+    fn unknown(&self, arg: &str, similar: Option<&str>, used: &[Key], dashed: bool) -> Stop {
         let paint = paint();
         let mut text = start_error(paint);
         let _ = write!(
@@ -891,7 +1025,7 @@ impl Parser<'_> {
                 "\n\n  {}tip:{} a similar argument exists: '{}{similar}{}'",
                 paint.valid, paint.reset, paint.valid, paint.reset
             );
-        } else {
+        } else if dashed && self.cmd.specs.iter().any(Spec::is_positional) {
             let _ = write!(
                 text,
                 "\n\n  {}tip:{} to pass '{}{arg}{}' as a value, use '{}-- {arg}{}'",
@@ -912,7 +1046,12 @@ impl Parser<'_> {
             self.start(i);
         }
         let similar = similar.map(|long| format!("--{long}"));
-        self.unknown(&format!("--{name}"), similar.as_deref(), &self.shown())
+        self.unknown(
+            &format!("--{name}"),
+            similar.as_deref(),
+            &self.shown(),
+            true,
+        )
     }
 
     fn conflict(&self, i: usize, others: &[usize], used: &[Key]) -> Stop {
@@ -997,8 +1136,15 @@ impl Parser<'_> {
             used.extend(kept.into_iter().map(Key::Arg));
             return Err(self.conflict(i, &conflicting, &used));
         }
+        let unmet = |i: usize| {
+            !specs[i].unless.is_empty()
+                && !specs[i]
+                    .unless
+                    .iter()
+                    .any(|id| self.has(Key::Arg(cmd.find(id))))
+        };
         let mut required: Vec<usize> = (0..specs.len())
-            .filter(|&i| specs[i].has(REQUIRED))
+            .filter(|&i| specs[i].has(REQUIRED) || unmet(i))
             .collect();
         for &i in &args {
             for r in unroll(cmd, i) {

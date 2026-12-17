@@ -1,4 +1,4 @@
-use clap::Subcommand;
+use hc_args::Subcommand;
 use hc_digest::{Digest, Md5, Sha1, Sha256, Sha512};
 use hc_error::Result;
 

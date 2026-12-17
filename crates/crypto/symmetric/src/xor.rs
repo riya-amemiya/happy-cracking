@@ -1,4 +1,4 @@
-use clap::Subcommand;
+use hc_args::Subcommand;
 use hc_encoding::hex as hc_hex;
 use hc_error::Result;
 use std::fmt::Write as _;

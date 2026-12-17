@@ -133,7 +133,12 @@
 - `hc-args` keeps the error texts, the usage lines, the tips, the help, and
   the completion scripts of clap 4 for every command it parses, so the fd
   command line of `hfd` prints what fd 10.4.2 prints.
-  `hc-args` depends on no crate.
+  `hc-args` depends on no crate without its `derive` feature, and with it
+  only on `hc-args-derive`, which depends on no crate.
+- A command that `hc-args-derive` writes refuses a repeated option, and a
+  command that nests subcommands answers a command line without one with
+  `Stop::Missing`, for which the caller prints the short help to standard
+  error and exits with 2.
 - `hc-error` keeps `Error` and `Result<()>` one pointer wide, as
   `an_error_is_one_pointer_wide` and
   `a_result_without_a_value_is_one_pointer_wide` check, and builds an

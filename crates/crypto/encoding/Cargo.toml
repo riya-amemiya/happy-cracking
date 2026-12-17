@@ -7,7 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-clap.workspace = true
+hc-args = { workspace = true, features = ["derive"] }
 hc-error.workspace = true
 num-bigint.workspace = true
 

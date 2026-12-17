@@ -28,7 +28,7 @@ This file holds what every change needs. The files below are not loaded with it,
 
 ### Module Structure
 
-Each crypto operation has its own module in the `src/` directory of one crate under `crates/crypto/` or `crates/tools/`, and `crates/app/happy-cracking/src/crypto/mod.rs` re-exports it as `happy_cracking::crypto::<module>`. Modules expose a `run()` function for CLI integration and individual functions for library use. CLI action enums derive `clap::Subcommand` for subcommand parsing. Commands are organized into categories in `crates/app/happy-cracking/src/main.rs` with section comments.
+Each crypto operation has its own module in the `src/` directory of one crate under `crates/crypto/` or `crates/tools/`, and `crates/app/happy-cracking/src/crypto/mod.rs` re-exports it as `happy_cracking::crypto::<module>`. Modules expose a `run()` function for CLI integration and individual functions for library use. CLI action enums derive `hc_args::Subcommand` for subcommand parsing. Commands are organized into categories in `crates/app/happy-cracking/src/main.rs` with section comments.
 
 ### Error Handling
 

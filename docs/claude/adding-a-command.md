@@ -1,7 +1,7 @@
 # Adding a Command
 
 1. Create a new module in the `src/` directory of the crate under `crates/crypto/` or `crates/tools/` that fits it, and declare it in that crate's `src/lib.rs`
-2. Define an action enum with `#[derive(Subcommand)]`
+2. Define an action enum with `#[derive(Subcommand)]` of `hc_args`, and give the crate `hc-args = { workspace = true, features = ["derive"] }` when it has none yet
 3. Implement `run()` function and core logic functions
 4. Re-export the module in `crates/app/happy-cracking/src/crypto/mod.rs`
 5. Add the subcommand to `Commands` enum in `crates/app/happy-cracking/src/main.rs` (in appropriate category)
@@ -13,7 +13,7 @@ The command also needs a row in the table of its category in `README.md`, becaus
 ## Pattern for New Crypto Modules
 
 ```rust
-use clap::Subcommand;
+use hc_args::Subcommand;
 use hc_error::{Context, Result};
 
 #[derive(Subcommand)]

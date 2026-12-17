@@ -1,0 +1,15 @@
+[package]
+edition.workspace = true
+name = "hc-args-derive"
+version.workspace = true
+description = "Derive macros that build the static command table of hc-args from an enum, written with the command and arg attributes of the clap derive"
+license.workspace = true
+repository.workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+
+[lints]
+workspace = true

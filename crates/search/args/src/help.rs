@@ -2,7 +2,7 @@ use std::env;
 use std::fmt::Write as _;
 use std::io::{IsTerminal, Write};
 
-use crate::parse::usage_line;
+use crate::parse::{HELP, usage_line};
 use crate::spec::{
     Action, Command, HIDE, HIDE_DEFAULT, HIDE_PV, HIDE_SHORT, REQUIRE_EQUALS, REQUIRED, Spec,
 };
@@ -351,7 +351,13 @@ fn spec_vals(spec: &Spec, long: bool) -> String {
         && !spec.has(HIDE_DEFAULT)
         && let Some(default) = spec.default
     {
-        vals.push(format!("[default: {default}]"));
+        vals.push(
+            if default.is_empty() || default.contains(char::is_whitespace) {
+                format!("[default: {default:?}]")
+            } else {
+                format!("[default: {default}]")
+            },
+        );
     }
     let choices = spec.choices();
     if !spec.has(HIDE_PV) && !long_values(spec, long) && !choices.is_empty() {
@@ -514,6 +520,7 @@ fn commands(out: &mut String, cmd: &Command, paint: Paint) {
         .iter()
         .copied()
         .filter(|sub| !sub.has(HIDE))
+        .chain(cmd.help_command.then_some(&HELP))
         .collect();
     let mut headings: Vec<Option<&str>> = Vec::new();
     for sub in &shown {
@@ -610,7 +617,12 @@ pub fn render(cmd: &Command, name: &str, long: bool, width: usize, paint: Paint)
         let _ = writeln!(out, "{}{title}:{}", paint.header, paint.reset);
         section(&mut out, &specs, &view);
     }
-    if long && let Some(text) = cmd.after_long_help {
+    let after = if long {
+        cmd.after_long_help.or(cmd.after_help)
+    } else {
+        cmd.after_help
+    };
+    if let Some(text) = after {
         out.push_str("\n\n");
         out.push_str(&cmd.rename(text, name));
     }

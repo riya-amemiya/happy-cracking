@@ -2,7 +2,7 @@
 
 `hc-encoding` in `crates/crypto/encoding` holds the 20 encoders and decoders
 of the encoding commands. Each module declares an action enum that derives
-`clap::Subcommand`, a `run` function that prints the result with `println!`,
+`hc_args::Subcommand`, a `run` function that prints the result with `println!`,
 and the `encode` and `decode` functions that other crates call.
 `EncodingCommands` in `crates/app/happy-cracking/src/main.rs` holds one
 variant per module and hands the action to the `run` of that module, which

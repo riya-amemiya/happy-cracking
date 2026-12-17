@@ -47,6 +47,7 @@ pub struct Spec {
     pub conflicts: &'static [&'static str],
     pub overrides: &'static [&'static str],
     pub requires: &'static [&'static str],
+    pub unless: &'static [&'static str],
     pub default: Option<&'static str>,
     pub missing: Option<&'static str>,
     pub terminator: Option<&'static str>,
@@ -62,6 +63,7 @@ pub struct Group {
 pub struct Command {
     pub name: &'static str,
     pub about: &'static str,
+    pub after_help: Option<&'static str>,
     pub after_long_help: Option<&'static str>,
     pub word: Option<&'static str>,
     pub specs: &'static [Spec],
@@ -69,6 +71,9 @@ pub struct Command {
     pub subcommands: &'static [&'static Command],
     pub bits: u8,
     pub heading: Option<&'static str>,
+    pub help_command: bool,
+    pub help_when_empty: bool,
+    pub unique: bool,
 }
 
 #[must_use]
@@ -88,6 +93,7 @@ pub const fn flag(id: &'static str, long: &'static str) -> Spec {
         conflicts: &[],
         overrides: &[],
         requires: &[],
+        unless: &[],
         default: None,
         missing: None,
         terminator: None,
@@ -177,6 +183,15 @@ impl Spec {
     #[must_use]
     pub const fn requires(self, requires: &'static [&'static str]) -> Spec {
         Spec { requires, ..self }
+    }
+
+    #[must_use]
+    pub const fn unless(self, unless: &'static [&'static str]) -> Spec {
+        Spec {
+            unless,
+            bits: self.bits & !REQUIRED,
+            ..self
+        }
     }
 
     #[must_use]
@@ -280,6 +295,7 @@ impl Command {
         Command {
             name,
             about,
+            after_help: None,
             after_long_help: None,
             word: None,
             specs,
@@ -287,6 +303,17 @@ impl Command {
             subcommands: &[],
             bits: 0,
             heading: None,
+            help_command: false,
+            help_when_empty: false,
+            unique: false,
+        }
+    }
+
+    #[must_use]
+    pub const fn after_help(self, text: &'static str) -> Command {
+        Command {
+            after_help: Some(text),
+            ..self
         }
     }
 
@@ -333,8 +360,44 @@ impl Command {
     }
 
     #[must_use]
+    pub const fn help_command(self) -> Command {
+        Command {
+            help_command: true,
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub const fn help_when_empty(self) -> Command {
+        Command {
+            help_when_empty: true,
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub const fn unique(self) -> Command {
+        Command {
+            unique: true,
+            ..self
+        }
+    }
+
+    #[must_use]
     pub fn has(&self, bit: u8) -> bool {
         self.bits & bit != 0
+    }
+
+    #[must_use]
+    pub fn has_long_help(&self) -> bool {
+        self.after_long_help.is_some()
+            || self.specs.iter().any(|spec| {
+                !spec.has(HIDE)
+                    && (spec.long_help.is_some()
+                        || spec.has(HIDE_SHORT)
+                        || (!spec.has(HIDE_PV)
+                            && spec.choices().iter().any(|choice| choice.help.is_some())))
+            })
     }
 
     #[must_use]

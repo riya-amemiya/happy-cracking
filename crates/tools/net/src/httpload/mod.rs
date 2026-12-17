@@ -2,7 +2,7 @@ mod engine;
 pub mod head;
 pub mod histogram;
 
-use clap::{Subcommand, ValueEnum};
+use hc_args::{Subcommand, ValueEnum};
 use hc_error::{Context, Result, bail};
 use hc_url::Url;
 use histogram::Histogram;
