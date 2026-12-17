@@ -558,3 +558,48 @@ fn slow_visitors_are_balanced_across_threads() {
     });
     assert!(ids.lock().unwrap().len() >= 2);
 }
+
+#[test]
+fn check_dir_accepts_a_directory() {
+    let td = TempDir::new();
+    super::fsys::check_dir(td.path()).unwrap();
+}
+
+#[test]
+fn check_dir_reports_a_missing_directory() {
+    let td = TempDir::new();
+    let err = super::fsys::check_dir(&td.path().join("absent")).unwrap_err();
+    assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
+}
+
+#[cfg(unix)]
+#[test]
+fn check_dir_refuses_a_regular_file() {
+    let td = TempDir::new();
+    wfile(td.path().join("foo"), "");
+    let err = super::fsys::check_dir(&td.path().join("foo")).unwrap_err();
+    assert_eq!(err.kind(), std::io::ErrorKind::NotADirectory);
+}
+
+#[cfg(unix)]
+#[test]
+fn check_dir_follows_a_link_to_a_directory() {
+    let td = TempDir::new();
+    mkdirp(td.path().join("a"));
+    symlink(td.path().join("a"), td.path().join("link"));
+    super::fsys::check_dir(&td.path().join("link")).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn check_dir_refuses_a_fifo_without_waiting_for_a_writer() {
+    let td = TempDir::new();
+    let fifo = td.path().join("fifo");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let err = super::fsys::check_dir(&fifo).unwrap_err();
+    assert_eq!(err.kind(), std::io::ErrorKind::NotADirectory);
+}

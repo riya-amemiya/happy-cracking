@@ -1,7 +1,7 @@
 use hrg::{read_pattern_file_with_limit, read_pattern_with_limit};
 use std::ffi::OsStr;
 use std::fs;
-use std::io::Write;
+use std::io::{Seek, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -1841,4 +1841,22 @@ fn large_file_parallel_paths_match_the_streaming_paths() {
         assert_eq!(run_bytes(&many), run_bytes(&one), "flags {flags:?}");
     }
     fs::remove_dir_all(&dir).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn max_count_leaves_a_file_on_stdin_after_the_last_selected_line() {
+    let dir = scratch("stdin_offset");
+    put(&dir, "s.txt", b"foo\nbar\nfoo\nbaz\n");
+    let mut file = fs::File::open(dir.join("s.txt")).unwrap();
+    let out = command()
+        .args(["-m", "1", "foo"])
+        .stdin(file.try_clone().unwrap())
+        .stdout(Stdio::piped())
+        .output()
+        .unwrap();
+    let offset = file.stream_position().unwrap();
+    fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(out.stdout, b"foo\n");
+    assert_eq!(offset, 4);
 }
