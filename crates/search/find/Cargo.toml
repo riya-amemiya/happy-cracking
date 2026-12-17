@@ -7,8 +7,6 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-anyhow.workspace = true
-clap.workspace = true
 hc-fs.workspace = true
 hc-gnu.workspace = true
 hc-re.workspace = true

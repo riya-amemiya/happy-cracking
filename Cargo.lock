@@ -461,8 +461,6 @@ dependencies = [
 name = "hc-find"
 version = "1.7.0"
 dependencies = [
- "anyhow",
- "clap",
  "hc-fs",
  "hc-gnu",
  "hc-re",

@@ -5,6 +5,7 @@ mod filter;
 mod fsx;
 mod help;
 mod output;
+mod parse;
 mod smart;
 mod walk;
 mod when;
@@ -17,11 +18,9 @@ use std::process::ExitCode;
 
 use std::time::Duration;
 
-use anyhow::{Context, Result, anyhow, bail};
-use clap::FromArgMatches;
 use hc_re::{Regex, RegexBuilder};
 
-use cli::{ColorWhen, FileType, Flag, Flags, HyperlinkWhen, Opts};
+use cli::{ColorWhen, FileType, Flag, HyperlinkWhen, Opts};
 use complete::Shell;
 use exec::{CommandSet, FormatTemplate};
 #[cfg(unix)]
@@ -30,6 +29,8 @@ use filter::{FileTypes, SizeFilter, TimeFilter};
 use hc_walker::glob::GlobBuilder;
 use output::LsColors;
 use walk::Extensions;
+
+type Result<T> = std::result::Result<T, String>;
 
 fn bin() -> &'static str {
     super::prog()
@@ -166,29 +167,21 @@ fn help_width() -> usize {
 
 pub(crate) fn run(args: Vec<OsString>) -> ExitCode {
     let name = bin();
-    let width = help_width();
-    let mut cmd = cli::command(bin()).term_width(width);
-    let full = std::iter::once(OsString::from(name)).chain(args);
-    let parsed = cmd.try_get_matches_from_mut(full).and_then(|matches| {
-        let shell = matches
-            .contains_id("gen_completions")
-            .then(|| matches.get_one::<Shell>("gen_completions").copied());
-        Opts::from_arg_matches(&matches)
-            .map(|mut opts| {
-                opts.flags = Flags::from_matches(&matches);
-                (opts, shell)
-            })
-            .map_err(|e| e.format(&mut cmd))
-    });
-    let (opts, shell) = match parsed {
-        Ok(opts) => opts,
-        Err(e) => {
-            if e.kind() == clap::error::ErrorKind::DisplayHelp {
-                help::print(&e, width);
-            } else {
-                let _ = e.print();
-            }
-            return ExitCode::from(u8::try_from(e.exit_code()).unwrap_or(2));
+    let (opts, shell) = match parse::parse(name, args) {
+        Ok(parsed) => parsed,
+        Err(parse::Stop::Help(long)) => {
+            let width = help_width();
+            let paint = help::Paint::new(help::use_color(&io::stdout()));
+            help::print(&help::render(name, long, width, paint), width);
+            return ExitCode::SUCCESS;
+        }
+        Err(parse::Stop::Version) => {
+            let _ = writeln!(io::stdout(), "{name} {}", env!("CARGO_PKG_VERSION"));
+            return ExitCode::SUCCESS;
+        }
+        Err(parse::Stop::Error(text)) => {
+            let _ = io::stderr().write_all(text.as_bytes());
+            return ExitCode::from(2);
         }
     };
     if let Some(shell) = shell {
@@ -197,14 +190,14 @@ pub(crate) fn run(args: Vec<OsString>) -> ExitCode {
             return ExitCode::from(1);
         };
         let stem = Path::new(name).file_stem().and_then(|s| s.to_str());
-        let script = complete::generate(shell, cli::command(name), stem.unwrap_or("fd"));
+        let script = complete::generate(shell, name, stem.unwrap_or("fd"));
         let _ = io::stdout().write_all(script.as_bytes());
         return ExitCode::SUCCESS;
     }
     match run_opts(opts) {
         Ok(code) => code.into(),
         Err(err) => {
-            eprintln!("[{name} error]: {err:#}");
+            eprintln!("[{name} error]: {err}");
             ExitCode::from(1)
         }
     }
@@ -214,7 +207,7 @@ fn run_opts(opts: Opts) -> Result<Exit> {
     set_working_dir(&opts)?;
     let search_paths = opts.search_paths()?;
     if search_paths.is_empty() {
-        bail!("No valid search paths given.");
+        return Err("No valid search paths given.".to_owned());
     }
     ensure_search_pattern_is_not_a_path(&opts)?;
     let pattern_regexps = opts
@@ -240,14 +233,14 @@ fn run_opts(opts: Opts) -> Result<Exit> {
 fn set_working_dir(opts: &Opts) -> Result<()> {
     if let Some(base_directory) = &opts.base_directory {
         if !fsx::is_existing_directory(base_directory) {
-            return Err(anyhow!(
+            return Err(format!(
                 "The '--base-directory' path '{}' is not a directory.",
                 base_directory.to_string_lossy()
             ));
         }
-        env::set_current_dir(base_directory).with_context(|| {
+        env::set_current_dir(base_directory).map_err(|e| {
             format!(
-                "Could not set '{}' as the current working directory",
+                "Could not set '{}' as the current working directory: {e}",
                 base_directory.to_string_lossy()
             )
         })?;
@@ -260,7 +253,7 @@ fn ensure_search_pattern_is_not_a_path(opts: &Opts) -> Result<()> {
         && opts.pattern.contains(std::path::MAIN_SEPARATOR)
         && Path::new(&opts.pattern).is_dir()
     {
-        Err(anyhow!(
+        Err(format!(
             "The search pattern '{pattern}' contains a path-separation character ('{sep}') \
              and will not lead to any search results.\n\n\
              If you want to search for all files inside the '{pattern}' directory, use a match-all pattern:\n\n  \
@@ -281,7 +274,7 @@ fn build_pattern_regex(pattern: &str, opts: &Opts) -> Result<String> {
         GlobBuilder::new(pattern)
             .literal_separator(true)
             .build()
-            .map_err(|e| anyhow!("{e}"))?
+            .map_err(|e| e.to_string())?
             .regex()
             .to_owned()
     } else if opts.flags.has(Flag::FixedStrings) {
@@ -312,12 +305,12 @@ fn construct_config(mut opts: Opts, pattern_regexps: &[String]) -> Result<Config
         && let Some(sep) = &path_separator
         && sep.len() > 1
     {
-        bail!(
+        return Err(format!(
             "A path separator must be exactly one byte, but the given separator is {} bytes: '{}'.\n\
              In some shells on Windows, '/' is automatically expanded. Try to use '//' instead.",
             sep.len(),
             sep
-        );
+        ));
     }
     let size_constraints = std::mem::take(&mut opts.size);
     let time_constraints = extract_time_constraints(&opts)?;
@@ -340,10 +333,9 @@ fn construct_config(mut opts: Opts, pattern_regexps: &[String]) -> Result<Config
     };
     let command = match opts.exec.command.take() {
         Some(cmd) => Some(cmd),
-        None if flags.has(Flag::ListDetails) => Some(
-            CommandSet::new_batch([determine_ls_command(colored_output)?])
-                .map_err(|e| anyhow!("{e}"))?,
-        ),
+        None if flags.has(Flag::ListDetails) => Some(CommandSet::new_batch([
+            determine_ls_command(colored_output)?,
+        ])?),
         None => None,
     };
     let has_command = command.is_some();
@@ -351,7 +343,8 @@ fn construct_config(mut opts: Opts, pattern_regexps: &[String]) -> Result<Config
         .extensions
         .as_deref()
         .map(Extensions::new)
-        .transpose()?;
+        .transpose()
+        .map_err(|e| e.to_string())?;
     let unrestricted = opts.rg_alias_ignore();
     let no_ignore = flags.has(Flag::NoIgnore) || unrestricted;
     let null_separator = flags.has(Flag::NullSeparator);
@@ -434,7 +427,7 @@ fn validate_ignore_contain_name(name: &str) -> Result<()> {
         (Some(Component::Normal(_)), None)
     );
     if !single_entry || name.contains('\\') {
-        bail!("--ignore-contain must be a single directory entry");
+        return Err("--ignore-contain must be a single directory entry".to_owned());
     }
     Ok(())
 }
@@ -483,13 +476,13 @@ fn determine_ls_command(colored_output: bool) -> Result<Vec<&'static str>> {
         if probe("ls") {
             Ok(gnu_ls("ls"))
         } else {
-            Err(anyhow!(
+            Err(format!(
                 "'{} --list-details' is not supported on Windows unless GNU 'ls' is installed.",
                 bin()
             ))
         }
     } else {
-        Err(anyhow!(
+        Err(format!(
             "'{} --list-details' is not supported on this platform.",
             bin()
         ))
@@ -499,7 +492,7 @@ fn determine_ls_command(colored_output: bool) -> Result<Vec<&'static str>> {
 fn extract_time_constraints(opts: &Opts) -> Result<Vec<TimeFilter>> {
     let mut time_constraints = Vec::new();
     let invalid = |t: &str| {
-        anyhow!(
+        format!(
             "'{t}' is not a valid date or duration. See '{} --help'.",
             bin()
         )
@@ -523,11 +516,10 @@ fn ensure_use_hidden_option_for_leading_dot_pattern(
             .iter()
             .any(|pat| smart::pattern_matches_strings_with_leading_dot(pat))
     {
-        Err(anyhow!(
-            "The pattern(s) seems to only match files with a leading dot, but hidden files are \
+        Err("The pattern(s) seems to only match files with a leading dot, but hidden files are \
             filtered by default. Consider adding -H/--hidden to search hidden files as well \
             or adjust your search pattern(s)."
-        ))
+            .to_owned())
     } else {
         Ok(())
     }
@@ -539,7 +531,7 @@ fn build_regex(pattern_regex: &str, case_sensitive: bool) -> Result<Regex> {
         .dot_matches_new_line(true)
         .build()
         .map_err(|e| {
-            anyhow!(
+            format!(
                 "{e}\n\nNote: You can use the '--fixed-strings' option to search for a \
                  literal string instead of a regular expression. Alternatively, you can \
                  also use the '--glob' option to match on a glob pattern."
