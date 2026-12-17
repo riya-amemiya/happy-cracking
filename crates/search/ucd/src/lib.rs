@@ -185,18 +185,45 @@ pub fn decompose(c: u32) -> Option<Decomposition> {
         let len = if t == 0 { 2 } else { 3 };
         return Some(Decomposition { parts, len });
     }
-    let map = t::DECOMPOSITION;
-    let idx = map.partition_point(|e| e.0 < c);
-    match map.get(idx) {
-        Some(&(k, start, len)) if k == c => {
-            let start = usize::from(start);
-            let mut parts = [0; 4];
-            parts[..usize::from(len)]
-                .copy_from_slice(&t::DECOMPOSITION_PARTS[start..start + usize::from(len)]);
-            Some(Decomposition { parts, len })
+    mapping(c).map(|mapped| {
+        let mut parts = [0; 4];
+        parts[..mapped.len()].copy_from_slice(mapped);
+        Decomposition {
+            parts,
+            len: mapped.len() as u8,
         }
-        _ => None,
+    })
+}
+
+fn mapping(c: u32) -> Option<&'static [u32]> {
+    (0..DECOMPOSITION_SLOTS)
+        .map(|i| DECOMPOSITION_SLOT[(decomposition_slot(c) + i) % DECOMPOSITION_SLOTS])
+        .take_while(|row| row.0 != 0)
+        .find(|row| row.0 == c)
+        .map(|(_, start, len)| {
+            &t::DECOMPOSITION_PARTS[usize::from(start)..usize::from(start) + usize::from(len)]
+        })
+}
+
+const DECOMPOSITION_SLOTS: usize = 4096;
+
+static DECOMPOSITION_SLOT: [(u32, u16, u8); DECOMPOSITION_SLOTS] = {
+    let map = t::DECOMPOSITION;
+    let mut out = [(0, 0, 0); DECOMPOSITION_SLOTS];
+    let mut i = 0;
+    while i < map.len() {
+        let mut at = decomposition_slot(map[i].0);
+        while out[at].0 != 0 {
+            at = (at + 1) % DECOMPOSITION_SLOTS;
+        }
+        out[at] = map[i];
+        i += 1;
     }
+    out
+};
+
+const fn decomposition_slot(c: u32) -> usize {
+    c.wrapping_mul(0x9e37_79b1) as usize >> 20
 }
 
 #[must_use]
@@ -211,11 +238,153 @@ pub fn compose(a: u32, b: u32) -> Option<u32> {
     if s < S_COUNT && s.is_multiple_of(T_COUNT) && (1..T_COUNT).contains(&t) {
         return Some(a + t);
     }
+    composite(a, b)
+}
+
+fn composite(a: u32, b: u32) -> Option<u32> {
+    (0..COMPOSITION_SLOTS)
+        .map(|i| COMPOSITION_SLOT[(composition_slot(a, b) + i) % COMPOSITION_SLOTS])
+        .take_while(|row| row.0 != 0)
+        .find(|row| row.0 == a && row.1 == b)
+        .map(|row| row.2)
+}
+
+const COMPOSITION_SLOTS: usize = 2048;
+
+static COMPOSITION_SLOT: [(u32, u32, u32); COMPOSITION_SLOTS] = {
     let map = t::COMPOSITION;
-    let idx = map.partition_point(|e| (e.0, e.1) < (a, b));
-    match map.get(idx) {
-        Some(&(x, y, c)) if x == a && y == b => Some(c),
-        _ => None,
+    let mut out = [(0, 0, 0); COMPOSITION_SLOTS];
+    let mut i = 0;
+    while i < map.len() {
+        let mut at = composition_slot(map[i].0, map[i].1);
+        while out[at].0 != 0 {
+            at = (at + 1) % COMPOSITION_SLOTS;
+        }
+        out[at] = map[i];
+        i += 1;
+    }
+    out
+};
+
+const fn composition_slot(a: u32, b: u32) -> usize {
+    (a.wrapping_mul(0x9e37_79b1) ^ b.wrapping_mul(0x85eb_ca6b)) as usize >> 21
+}
+
+#[must_use]
+pub fn nfc(s: &str) -> String {
+    let mut text = Composer {
+        out: String::with_capacity(s.len()),
+        starter: None,
+        marks: Vec::new(),
+    };
+    let mut held = None;
+    for ch in s.chars() {
+        let class = nfc_class(u32::from(ch));
+        if class == 0 || class == NFC_SPLIT {
+            match held.replace((ch, class)) {
+                Some((h, _)) => text.out.push(h),
+                None => text.write(),
+            }
+        } else {
+            if let Some((h, split)) = held.take() {
+                text.push(u32::from(h), split);
+            }
+            text.push(u32::from(ch), class);
+        }
+    }
+    match held {
+        Some((h, _)) => text.out.push(h),
+        None => text.write(),
+    }
+    text.out
+}
+
+const NFC_JOINS: u8 = 253;
+const NFC_SPLIT: u8 = 254;
+const NFC_LOOKUP: u8 = 255;
+
+fn nfc_class(c: u32) -> u8 {
+    if c < 0xc0 {
+        return 0;
+    }
+    t::NFC_CLASS_INDEX.get((c >> 8) as usize).map_or(0, |&b| {
+        t::NFC_CLASS_BLOCKS[usize::from(b)][(c & 0xff) as usize]
+    })
+}
+
+struct Composer {
+    out: String,
+    starter: Option<u32>,
+    marks: Vec<(u32, u8)>,
+}
+
+impl Composer {
+    fn push(&mut self, c: u32, class: u8) {
+        match class {
+            0 => self.push_starter(c, false),
+            NFC_JOINS => self.push_starter(c, true),
+            NFC_SPLIT | NFC_LOOKUP => {
+                mapping(c)
+                    .into_iter()
+                    .flatten()
+                    .for_each(|&p| match nfc_class(p) {
+                        mark @ 1..NFC_JOINS => self.marks.push((p, mark)),
+                        other => self.push_starter(p, other != 0),
+                    });
+            }
+            mark => self.marks.push((c, mark)),
+        }
+    }
+
+    fn push_starter(&mut self, c: u32, joins: bool) {
+        self.compose_marks();
+        if joins
+            && self.marks.is_empty()
+            && let Some(joined) = self.starter.and_then(|s| compose(s, c))
+        {
+            self.starter = Some(joined);
+        } else {
+            self.write_cluster();
+            self.starter = Some(c);
+        }
+    }
+
+    fn write(&mut self) {
+        self.compose_marks();
+        self.write_cluster();
+    }
+
+    fn write_cluster(&mut self) {
+        self.out
+            .extend(self.starter.take().and_then(char::from_u32));
+        self.out
+            .extend(self.marks.iter().filter_map(|m| char::from_u32(m.0)));
+        self.marks.clear();
+    }
+
+    fn compose_marks(&mut self) {
+        if self.marks.windows(2).any(|w| w[0].1 > w[1].1) {
+            self.marks.sort_by_key(|m| m.1);
+        }
+        let Some(mut starter) = self.starter else {
+            return;
+        };
+        let mut kept = 0;
+        let mut last = 0;
+        for i in 0..self.marks.len() {
+            let (c, class) = self.marks[i];
+            if last < class
+                && let Some(joined) = composite(starter, c)
+            {
+                starter = joined;
+            } else {
+                self.marks[kept] = (c, class);
+                last = class;
+                kept += 1;
+            }
+        }
+        self.marks.truncate(kept);
+        self.starter = Some(starter);
     }
 }
 
