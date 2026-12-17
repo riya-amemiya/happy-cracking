@@ -1,6 +1,6 @@
 use hc_args::Subcommand;
 use hc_error::{Context, Result};
-use rand::RngExt;
+use hc_noise::random::{Below, Rng};
 use std::collections::HashSet;
 use std::io::{self, BufWriter, Write};
 
@@ -213,13 +213,13 @@ pub(crate) fn candidate_from_index(chars: &[char], len: usize, index: u128) -> S
 pub(crate) fn append_random(
     out: &mut String,
     chars: &[char],
-    length: usize,
-    rng: &mut impl RngExt,
+    indices: &mut [usize],
+    pick: &Below,
+    rng: &mut Rng,
 ) {
     out.clear();
-    for _ in 0..length {
-        out.push(chars[rng.random_range(0..chars.len())]);
-    }
+    pick.fill(rng, indices);
+    out.extend(indices.iter().map(|&index| chars[index]));
 }
 
 fn increment_digits(digits: &mut [usize], base: usize) {
@@ -535,17 +535,17 @@ fn write_random_ascii<W: Write>(
     count: u64,
 ) -> Result<()> {
     let alphabet: Vec<u8> = chars.iter().map(|&c| c as u8).collect();
-    let base = alphabet.len();
-    let mut rng = rand::rng();
+    let pick = Below::new(alphabet.len());
+    let mut rng = Rng::new().context("Failed to read random bytes")?;
+    let mut indices = vec![0; length];
     let mut out = Vec::with_capacity(OUTPUT_BATCH);
     for _ in 0..count {
         if out.len() + length + 1 > out.capacity() {
             writer.write_all(&out)?;
             out.clear();
         }
-        for _ in 0..length {
-            out.push(alphabet[rng.random_range(0..base)]);
-        }
+        pick.fill(&mut rng, &mut indices);
+        out.extend(indices.iter().map(|&index| alphabet[index]));
         out.push(b'\n');
     }
     if !out.is_empty() {
@@ -560,10 +560,12 @@ fn write_random_chars<W: Write>(
     length: usize,
     count: u64,
 ) -> Result<()> {
-    let mut rng = rand::rng();
+    let pick = Below::new(chars.len());
+    let mut rng = Rng::new().context("Failed to read random bytes")?;
+    let mut indices = vec![0; length];
     let mut candidate = String::with_capacity(length.saturating_mul(4));
     for _ in 0..count {
-        append_random(&mut candidate, chars, length, &mut rng);
+        append_random(&mut candidate, chars, &mut indices, &pick, &mut rng);
         writer.write_all(candidate.as_bytes())?;
         writer.write_all(b"\n")?;
     }

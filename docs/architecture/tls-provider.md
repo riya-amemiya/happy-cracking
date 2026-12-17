@@ -5,13 +5,13 @@
 deprecated, and `hc-net` is the only workspace crate that depends on it, for
 `httpload`. `provider()` in `src/lib.rs` returns a provider with 9 cipher
 suites, 3 key exchange groups, 14 signature verification algorithms, random
-bytes from the operating system, and a key provider that refuses every
+bytes from a ChaCha20 generator, and a key provider that refuses every
 private key. The crate implements AES-GCM, the P-256 and P-384 curves, DER
 parsing, and the ECDSA, Ed25519, and RSA checks itself. It takes
-ChaCha20-Poly1305, X25519, and the Edwards25519 points from `hc-noise` of the
-workspace, which [noise.md](noise.md) describes, the AES block function from
-`aes`, SHA-2 from `sha2`, big integers from `num-bigint`, and random bytes
-from `rand`.
+ChaCha20-Poly1305, X25519, the Edwards25519 points, and random bytes from
+`hc-noise` of the workspace, which [noise.md](noise.md) describes, the AES
+block function from `aes`, SHA-2 from `sha2`, and big integers from
+`num-bigint`.
 
 ```mermaid
 flowchart TD
@@ -41,7 +41,7 @@ flowchart TD
     rsa --> der
     groups --> random["random::fill"]
     rng --> random
-    random --> rand["rand SysRng"]
+    random --> secret["hc_noise::random::secret"]
     keys --> refuse["load_private_key returns Error::General"]
 ```
 
@@ -282,9 +282,11 @@ of the crate.
 ## Randomness
 
 `Provider` implements `SecureRandom::fill` with `random::fill`, which calls
-`try_fill_bytes` of `rand::rngs::SysRng` and turns its error into
-`GetRandomFailed`. The key exchange groups draw their secrets through the same
-function and turn its failure into `Error::FailedToGetRandomBytes`.
+`hc_noise::random::secret` and turns its error into `GetRandomFailed`. The
+key exchange groups draw their secrets through the same function and turn
+its failure into `Error::FailedToGetRandomBytes`. `hc_noise::random::secret`
+fills from the ChaCha20 generator of the calling thread, whose key comes
+from `/dev/urandom`, as [noise.md](noise.md) describes.
 
 ## Server verification only
 
@@ -345,9 +347,8 @@ failure of `ClientConnection::new` counts as `ErrKind::Tls`, reported as
 | Crate | Version in `[workspace.dependencies]` | Used by | For |
 | --- | --- | --- | --- |
 | `aes` | `0.9.4` | `gcm` | the AES-128 and AES-256 block functions |
-| `hc-noise` | `=1.8.0`, the workspace crate | `aead`, `ed25519`, `kx` | ChaCha20-Poly1305, X25519, and the Edwards25519 points |
+| `hc-noise` | `=1.8.0`, the workspace crate | `aead`, `ed25519`, `kx`, `random` | ChaCha20-Poly1305, X25519, the Edwards25519 points, and the random bytes of `secret` |
 | `num-bigint` | `0.5.1` | `ecdsa`, `ed25519`, `rsa` | `BigUint` arithmetic of the signature checks |
-| `rand` | `0.10.5` | `random` | `SysRng` |
 | `rustls` | `0.23.49`, default features off, `std` and `tls12` | every module that implements a rustls trait | the provider traits, `CipherSuite`, `SignatureScheme`, and `pki_types` |
 | `sha2` | `0.11.3` | `hash`, `hmac`, `digest` | SHA-256, SHA-384, and SHA-512 |
 
