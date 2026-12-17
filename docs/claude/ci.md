@@ -6,7 +6,7 @@ The GitHub Actions workflow (`.github/workflows/static-check.yml`) runs on PRs a
 2. **Test** - `cargo test --workspace --verbose`
 3. **Lint** - `cargo +nightly fmt --all -- --check`, `cargo +nightly clippy --workspace -- -D warnings`, and `cargo +nightly fmt --manifest-path fuzz/Cargo.toml -- --check`
 
-All checks must pass before merging. The Mergify merge queue in `.mergify.yml` also requires the `CodeQL` check, and the ClusterFuzzLite `PR (address)` check whenever the pull request touches a path that triggers `cflite_pr.yml`.
+All checks must pass before merging. The Mergify merge queue in `.mergify.yml` also requires the `CodeQL` check, and the ClusterFuzzLite `PR (address)` check whenever the pull request touches a path that triggers `cflite_pr.yml`. `conflict_resolvers` with `auto: true` has Mergify merge `main` into a pull request that conflicts with it and push that merge commit to the branch of the pull request when its strategies settle every conflicting file. It pushes nothing to a draft, a queued pull request, or a Dependabot pull request.
 
 `.github/workflows/release.yml` runs when a version tag such as `1.3.0` is pushed. It checks that the tag matches `version` in `[workspace.package]` of the root `Cargo.toml` and publishes every workspace member under `crates/` to crates.io with `cargo publish --workspace` through Trusted Publishing. The `cflite_*.yml` workflows run ClusterFuzzLite on pull requests and on a schedule.
 
