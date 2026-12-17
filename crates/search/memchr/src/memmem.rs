@@ -108,33 +108,59 @@ impl Finder {
         let a = &hay[self.i1..self.i1 + count];
         let c = &hay[self.i2..self.i2 + count];
         let (b1, b2) = (self.b1, self.b2);
-        let [h0, h1] = self.head;
-        let [m0, m1] = self.mask;
-        let lim = count.min(hay.len() - SHORT);
-        let (sa, sc) = (&a[..lim], &c[..lim]);
+        let (xs, _) = a.as_chunks::<WIDE>();
+        let (ys, _) = c.as_chunks::<WIDE>();
         let mut miss = 0;
-        let mut p = 0;
+        if let Some(i) = xs.iter().zip(ys).position(|(x, y)| hits!(x, y, b1, b2)) {
+            let p = i * WIDE;
+            if let Some(q) = self.earliest(hay, p, 0, raw(&xs[i], &ys[i], b1, b2), &mut miss) {
+                return Some(q);
+            }
+            return self.short_from(hay, count, p + WIDE, miss);
+        }
+        let p = xs.len() * WIDE;
+        if p == count {
+            return None;
+        }
+        if count >= WIDE {
+            let base = count - WIDE;
+            let (x, y) = (
+                a[base..].first_chunk::<WIDE>()?,
+                c[base..].first_chunk::<WIDE>()?,
+            );
+            if !hits!(x, y, b1, b2) {
+                return None;
+            }
+            return self.earliest(hay, base, p - base, raw(x, y, b1, b2), &mut miss);
+        }
+        let (x, y) = (a.first_chunk::<BLOCK>()?, c.first_chunk::<BLOCK>()?);
+        let (z, w) = (a.last_chunk::<BLOCK>()?, c.last_chunk::<BLOCK>()?);
+        if !hits!(x, y, b1, b2) && !hits!(z, w, b1, b2) {
+            return None;
+        }
+        self.short_from(hay, count, p, miss)
+    }
+
+    #[inline(never)]
+    fn short_from(&self, hay: &[u8], count: usize, mut p: usize, mut miss: usize) -> Option<usize> {
+        let a = &hay[self.i1..self.i1 + count];
+        let c = &hay[self.i2..self.i2 + count];
+        let (b1, b2) = (self.b1, self.b2);
+        let lim = count.min(hay.len() - SHORT);
         loop {
-            let (xs, _) = sa[p..].as_chunks::<WIDE>();
-            let (ys, _) = sc[p..].as_chunks::<WIDE>();
+            let (xs, _) = a[p..].as_chunks::<WIDE>();
+            let (ys, _) = c[p..].as_chunks::<WIDE>();
             let Some(i) = xs.iter().zip(ys).position(|(x, y)| hits!(x, y, b1, b2)) else {
                 p += xs.len() * WIDE;
                 break;
             };
-            let mut m = bits(&xs[i], &ys[i], b1, b2);
+            let m = raw(&xs[i], &ys[i], b1, b2);
             p += i * WIDE;
-            while m != 0 {
-                let q = p + m.trailing_zeros() as usize;
-                if let Some(w) = hay[q..].first_chunk::<SHORT>()
-                    && ((load(w, 0) & m0) ^ h0) | ((load(w, WORD) & m1) ^ h1) == 0
-                {
-                    return Some(q);
-                }
-                miss += 1;
-                m &= m - 1;
+            if let Some(q) = self.earliest(hay, p, 0, m, &mut miss) {
+                return Some(q);
             }
             p += WIDE;
-            if miss * DENSE > p + START && self.i3 != self.i1 {
+            if miss * DENSE > p + START && self.i3 != self.i1 && p < lim {
                 match self.dense(hay, lim, p) {
                     Ok(q) => return Some(q),
                     Err(end) => {
@@ -143,6 +169,16 @@ impl Finder {
                     }
                 }
             }
+        }
+        while p < count && count >= WIDE {
+            let base = p.min(count - WIDE);
+            let (x, y) = (a[base..].first_chunk::<WIDE>()?, c[base..].first_chunk()?);
+            if hits!(x, y, b1, b2)
+                && let Some(q) = self.earliest(hay, base, p - base, raw(x, y, b1, b2), &mut miss)
+            {
+                return Some(q);
+            }
+            p = base + WIDE;
         }
         while p < count {
             let base = p.min(count - BLOCK);
@@ -160,6 +196,39 @@ impl Finder {
             p = base + BLOCK;
         }
         None
+    }
+
+    #[inline]
+    fn earliest(
+        &self,
+        hay: &[u8],
+        base: usize,
+        from: usize,
+        mut m: u64,
+        miss: &mut usize,
+    ) -> Option<usize> {
+        let [h0, h1] = self.head;
+        let [m0, m1] = self.mask;
+        let mut best = usize::MAX;
+        while m != 0 {
+            let b = m.trailing_zeros() as usize;
+            m &= m - 1;
+            let k = ((b & 7) << 3) | (b >> 3);
+            let q = base + k;
+            if k < from || q > best {
+                continue;
+            }
+            let hit = match hay[q..].first_chunk::<SHORT>() {
+                Some(w) => ((load(w, 0) & m0) ^ h0) | ((load(w, WORD) & m1) ^ h1) == 0,
+                None => self.verify(hay, q, &mut 0),
+            };
+            if hit {
+                best = q;
+            } else {
+                *miss += 1;
+            }
+        }
+        (best != usize::MAX).then_some(best)
     }
 
     #[inline(never)]
@@ -452,6 +521,11 @@ fn both(x: &[u8; BLOCK], y: &[u8; BLOCK], b1: u8, b2: u8) -> [u8; BLOCK] {
 
 #[inline]
 fn bits(x: &[u8; WIDE], y: &[u8; WIDE], b1: u8, b2: u8) -> u64 {
+    transpose(raw(x, y, b1, b2))
+}
+
+#[inline]
+fn raw(x: &[u8; WIDE], y: &[u8; WIDE], b1: u8, b2: u8) -> u64 {
     let mut w = [0u8; LANE];
     for (j, slot) in w.iter_mut().enumerate() {
         let e = |k: usize| {
@@ -459,7 +533,7 @@ fn bits(x: &[u8; WIDE], y: &[u8; WIDE], b1: u8, b2: u8) -> u64 {
         };
         *slot = e(0) & 1 | e(1) & 4 | e(2) & 16 | e(3) & 64;
     }
-    transpose(load(&w, 0) | load(&w, WORD) << 1)
+    load(&w, 0) | load(&w, WORD) << 1
 }
 
 #[inline]
@@ -484,7 +558,7 @@ fn triple(x: &[u8; WIDE], y: &[u8; WIDE], z: &[u8; WIDE], b1: u8, b2: u8, b3: u8
 #[inline]
 fn pack(v: &[u8; WIDE]) -> u64 {
     let mut m = 0;
-    for (k, w) in v.chunks_exact(WORD).enumerate() {
+    for (k, w) in v.as_chunks::<WORD>().0.iter().enumerate() {
         m |= (load(w, 0).wrapping_mul(GATHER) >> 56) << (k * WORD);
     }
     m
@@ -493,7 +567,7 @@ fn pack(v: &[u8; WIDE]) -> u64 {
 #[inline]
 fn gather(v: &[u8; BLOCK]) -> u32 {
     let mut bits = 0;
-    for (k, word) in v.chunks_exact(WORD).enumerate() {
+    for (k, word) in v.as_chunks::<WORD>().0.iter().enumerate() {
         let high = load(word, 0) & MSB;
         bits |= ((high.wrapping_mul(GATHER) >> 56) as u32) << (k * WORD);
     }

@@ -37,7 +37,12 @@ The crate gets its speed from loops that the compiler turns into vector
 instructions. A loop compares every byte of a fixed-size array, such as
 `[u8; 64]`, and folds the results into one `bool` with `|`, which compiles
 to compares, a combine, and one mask test for each 16 bytes on x86_64 with
-SSE2 and on aarch64 with NEON. Once a block of 64 holds a match, the place
+SSE2 and on aarch64 with NEON, and for each 32 bytes on x86_64 when the build
+targets `x86-64-v3`, as `.cargo/config.toml` of the repository does on
+Linux. Without AVX2, a scan for an absent byte runs at about 0.6 of the
+speed of a scan that picks AVX2 at run time when the text is in the first
+level of the cache, and at about 0.8 when it is in the second, because safe
+Rust reaches no instruction that the build target does not enable. Once a block of 64 holds a match, the place
 inside it is the minimum, or for `memrchr` the maximum, over the block of the
 offset of each byte that matched, read from a table of the offsets 0 to 63,
 which compiles to vector compares, selects, and one horizontal minimum with
@@ -55,22 +60,26 @@ byte and a test of one word, and picks a path by the length of the haystack.
 | Below 8 | A loop over the bytes |
 | 8 to 15 | The word at the start, then the words after it, the last one overlapping the one before |
 | 16 to 63 | One vector test of the first and the last 16 bytes, or of the first and the last 32 bytes from 32 on, which together cover the haystack, then the words |
-| 64 and more | One block of 64 at the start, blocks of 256 from the first address that is a multiple of 64, whose 64-byte parts are tested once the whole block holds a match, blocks of 64, and a last block of 64 that overlaps the one before |
+| 64 and more | One block of 64 at the start, tested 16 bytes at a time, blocks of 128 from the first address that is a multiple of 64, whose 64-byte halves are tested once the whole block holds a match, blocks of 64, and a last block of 64 that overlaps the one before |
 
 The first block is tested before the others because a match near the start,
-such as the end of a short line, is common. The blocks after it start at a
-multiple of 64 in memory, so no load crosses a cache line, and the blocks of
-256 make one mask test for four blocks on a long haystack without a match.
+such as the end of a short line, is common. It is tested 16 bytes at a time,
+and the first 16 bytes that hold a match give the place from their two words
+with the SWAR expression, which costs less than the minimum over 64 bytes. The
+blocks after it start at a multiple of 64 in memory, so no load crosses a
+cache line, and the blocks of 128 make one mask test for two blocks on a long
+haystack without a match.
 The window test of `memchr2` and `memchr3` takes the minimum of the `xor` of
 a byte with each needle, which is zero only where one of them matched, and
 their block test combines the compares with each needle.
 
 `memrchr` runs the same paths from the end. It tests the last block of 64,
-moves the end of the next block to a multiple of 64 in memory, walks blocks
-of 256 and of 64 backwards, and tests the first block, which overlaps the
-one after it. Below 64 bytes it reads words from the end, with a word test
-that is exact in every byte, because it takes the highest match of a word,
-where the shorter expression of `memchr` can mark a byte above a match.
+16 bytes at a time from its end, moves the end of the next block to a
+multiple of 64 in memory, walks blocks of 128 and of 64 backwards, and tests
+the first block, which overlaps the one after it. Its word tests, in the last
+block and below 64 bytes, are exact in every byte, because they take the
+highest match of a word, where the shorter expression of `memchr` can mark a
+byte above a match.
 
 `count` adds the result of each compare into 64 counters of one byte, one
 for each place of a 64-byte block, and adds the counters into the total
@@ -103,23 +112,35 @@ both, and only a candidate is compared with the whole needle.
 | Fewer than 8 candidate places | A loop over the places |
 | 8 to 15 candidate places | Two overlapping words |
 | 16 to 31 candidate places | Lanes of 16 places, the last one overlapping the one before |
-| 32 or more candidate places, needle of up to 16 bytes | `short`, blocks of 64 places and then blocks of 32 |
+| 32 or more candidate places, needle of up to 16 bytes | `short`, blocks of 64 places and a last block of 64 that overlaps the one before, or blocks of 32 below 64 places |
 | 32 or more candidate places, longer needle | `blocks`, blocks of 32 places with `TwoWay` behind them |
 
 `short` tests a block of 64 places with one vector test of both bytes. A
-block that holds a candidate gets the mask of its candidates from `bits`,
+block that holds a candidate gets the mask of its candidates from `raw`,
 which packs the results of four places, two bits apart, into each byte of a
-16-byte array and turns the 64-bit word of that array into one bit for each
-place in order with three steps of a bit matrix transpose. A loop that sets
-one bit for each of 64 compares stays scalar code, because the compiler
-turns no such loop into vector instructions. Each candidate is compared with
-the needle as two words under a mask, so a check costs the same at every
-candidate. The blocks of 64 stop 16 bytes before the end of the haystack, so
-those words never read past it, and the places after them go through blocks
-of 32. When the candidates that fail outnumber the places read plus 1024
-divided by 256, and the needle has a third place, `dense` tests
-the three bytes for the rest of the blocks of 64, so a haystack in which
-both rare bytes are common does not compare the needle at most places.
+16-byte array and reads that array as one 64-bit word, in which bit `b`
+stands for place `(b & 7) * 8 + b / 8` of the block. A loop that sets one
+bit for each of 64 compares stays scalar code, because the compiler turns no
+such loop into vector instructions. `earliest` checks the candidates in the
+order of the bits, skips a place after the earliest match it has found, and
+returns that match, so the mask needs no reordering before the checks.
+`find_many` writes every match in order, so it takes the mask from `bits`,
+which puts the places in order with three steps of a bit matrix transpose.
+Each candidate is compared with the needle as two words under a mask, so a
+check costs the same at every candidate, and a candidate less than 16 bytes
+before the end of the haystack, where those words would read past it, goes
+through `verify`.
+
+When no block of 64 holds a candidate, `short` tests the places after the
+last of them as one block of 64 that overlaps the block before, and a
+haystack of fewer than 64 places tests its first and its last 32 places.
+After a block whose candidates all fail, `short_from` tests the rest of the
+blocks of 64 and then the places after them as one overlapping block. When
+the candidates that fail outnumber the places read plus 1024 divided by 256,
+and the needle has a third place, `dense` tests the three bytes for the rest
+of the blocks of 64 that end 16 bytes before the end of the haystack, so a
+haystack in which both rare bytes are common does not compare the needle at
+most places.
 
 `blocks` tests blocks of 32 places and gathers the candidates of a block
 into a 32-bit mask with one multiplication for each 8 places. A needle of

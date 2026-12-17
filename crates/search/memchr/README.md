@@ -2,6 +2,8 @@
 
 Byte and substring search from the [happy-cracking](https://github.com/riya-amemiya/happy-cracking) project. It finds the first or the last place of one, two, or three bytes, counts the places of a byte, and finds a substring. The crate has no dependencies and no `unsafe`: its loops read fixed blocks of bytes that the compiler turns into vector instructions, it finds the place inside a block as the minimum of the offsets of the bytes that match, which also compiles to vector instructions, and it reads haystacks shorter than a block as 64-bit words.
 
+On x86_64, the loops compile to AVX2 instructions when the build targets an x86-64-v3 CPU, for example with `RUSTFLAGS="-C target-cpu=x86-64-v3"`, and to SSE2 instructions otherwise.
+
 ## Installation
 
 ```bash

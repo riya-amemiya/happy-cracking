@@ -273,7 +273,10 @@ fn find_many_writes_every_place_of_a_needle_like_a_scan_of_every_window() {
 fn find_many_writes_nothing_for_an_absent_needle() {
     let hay = vec![b'x'; 10_000];
     for needle in [&b"y"[..], b"xy", b"flag{absent}", b"xxxxxxxxxxxxxxxxxxxy"] {
-        assert!(collect_many(&Finder::new(needle), &hay, 0, 64).is_empty());
+        assert_eq!(
+            collect_many(&Finder::new(needle), &hay, 0, 64),
+            Vec::<usize>::new()
+        );
     }
 }
 

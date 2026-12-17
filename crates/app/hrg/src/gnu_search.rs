@@ -941,9 +941,7 @@ impl<X: GnuExec + Sync, W: WriteColor> Grep<'_, X, W> {
             return;
         };
         for byte in &mut buf[beg..lim] {
-            if *byte == 0 {
-                *byte = eol;
-            }
+            *byte = if *byte == 0 { eol } else { *byte };
         }
     }
 

@@ -78,8 +78,18 @@ pub fn memrchr(n: u8, hay: &[u8]) -> Option<usize> {
         return windows(hay, |b| b ^ n).then(|| last_word(hay, n)).flatten();
     }
     let last = hay.last_chunk::<BLOCK>()?;
-    if any!(last, hit) {
-        return Some(len - BLOCK + last_in(last, hit));
+    let (lanes, _) = last.as_chunks::<LANE>();
+    for (k, lane) in lanes.iter().enumerate().rev() {
+        if any!(lane, hit) {
+            let (lo, hi) = lane.split_at(8);
+            let z = exact_zeros(load(hi) ^ splat(n));
+            let bit = if z == 0 {
+                64 + exact_zeros(load(lo) ^ splat(n)).leading_zeros()
+            } else {
+                z.leading_zeros()
+            };
+            return Some(len - BLOCK + k * LANE + LANE - 1 - (bit / 8) as usize);
+        }
     }
     let mut end = len - BLOCK;
     end += (BLOCK - (hay.as_ptr().addr() + end) % BLOCK) % BLOCK;
@@ -119,7 +129,7 @@ pub fn count(n: u8, hay: &[u8]) -> usize {
     let mut total = count_words(n, head) + count_words(n, rest);
     for group in body.chunks(BLOCK * ROUNDS) {
         let mut hits = [0u8; BLOCK];
-        for block in group.chunks_exact(BLOCK) {
+        for block in group.as_chunks::<BLOCK>().0 {
             for (slot, &b) in hits.iter_mut().zip(block) {
                 *slot = slot.wrapping_add(u8::from(b == n));
             }
@@ -134,12 +144,12 @@ fn count_words(n: u8, bytes: &[u8]) -> usize {
     let Some(last) = bytes.last_chunk::<8>() else {
         return bytes.iter().map(|&b| usize::from(b == n)).sum();
     };
-    let mut words = bytes.chunks_exact(8);
+    let (words, rest) = bytes.as_chunks::<8>();
     let mut ones = 0;
-    for word in &mut words {
+    for word in words {
         ones += exact_zeros(load(word) ^ splat(n)) >> 7;
     }
-    let tail = words.remainder().len();
+    let tail = rest.len();
     if tail > 0 {
         ones += (exact_zeros(u64::from_le_bytes(*last) ^ splat(n)) >> 7) >> (8 * (8 - tail));
     }
@@ -316,7 +326,7 @@ fn last_in(block: &[u8; BLOCK], hit: impl Fn(u8) -> bool) -> usize {
 #[inline]
 fn sum(hits: [u8; BLOCK]) -> usize {
     let mut total = 0;
-    for word in hits.chunks_exact(8) {
+    for word in hits.as_chunks::<8>().0 {
         let w = load(word);
         let pairs = (w & 0x00ff_00ff_00ff_00ff) + ((w >> 8) & 0x00ff_00ff_00ff_00ff);
         total += (pairs.wrapping_mul(0x0001_0001_0001_0001) >> 48) as usize;

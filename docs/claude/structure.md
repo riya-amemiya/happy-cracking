@@ -342,6 +342,7 @@ happy-cracking/
 │   ├── readme/               # User guides of the commands, one file per category of README.md
 │   └── hgrep-hfind-performance.md # Design differences behind the speed of hgrep and hfind
 ├── fuzz/                     # cargo-fuzz targets, a nested workspace that depends on crates/app/happy-cracking
+├── .cargo/config.toml        # Builds x86_64-unknown-linux-gnu with target-cpu=x86-64-v3
 ├── .clusterfuzzlite/         # ClusterFuzzLite Dockerfile, build.sh, and project.yaml
 ├── .github/bench/            # hc-re.py, tools.py, and noise.py, which bench.yml runs to compare a pull request with its base
 │   └── noise/                # noise-bench, a program outside the workspace that times hc-noise, built for both sides
