@@ -10,8 +10,8 @@ describes, and `hc-pcre` from its parser, compiler, start analysis, and VM,
 as [pcre.md](pcre.md) describes, and re-exports it as `hc_pcre::ucd` and
 `hc_pcre::charset`. The crate also holds the full canonical decomposition
 and the primary composition of code points, which neither engine reads.
-`hc-internal` re-exports the crate as `hc_internal::ucd`, through which the
-font shaping of Dartel reads them together with the grapheme breaks.
+`hc-internal` re-exports the crate as `hc_internal::ucd`, which offers them
+together with the grapheme breaks.
 
 ```mermaid
 classDiagram
@@ -180,9 +180,8 @@ Extended_Pictographic and pairs of regional indicators apart from it.
 `hc-re` does not read this table: its `\p{gcb=...}` comes from the
 `Grapheme_Cluster_Break` table in `crates/search/re/src/tables.rs`.
 
-`GB_CR`, `GB_LF`, and `GB_CONTROL` name the values 0 to 2, which the
-cluster parser of the font shaping in Dartel tests with the other `GB_*`
-values.
+`GB_CR`, `GB_LF`, and `GB_CONTROL` name the values 0 to 2, which a grapheme
+cluster parser compares with the other `GB_*` values.
 
 ## Canonical decomposition and composition
 

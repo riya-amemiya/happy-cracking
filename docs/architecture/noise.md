@@ -7,9 +7,7 @@ ChaCha20-Poly1305 AEAD of RFC 8439, BLAKE2s-256, X25519 of RFC 7748, and the
 points of Edwards25519. The crate has no dependency and no `unsafe`.
 `hc-tls-provider` takes its ChaCha20-Poly1305 cipher suites, its X25519 key
 exchange, and the points of its Ed25519 checks from the crate, and
-`hc-internal` re-exports it as `hc_internal::noise`, through which the remote
-sessions of Dartel run the handshake and the transport messages that they
-ran on snow before.
+`hc-internal` re-exports it as `hc_internal::noise`.
 
 ```mermaid
 flowchart TD
@@ -166,13 +164,11 @@ at run time on x86-64, so its AEAD runs AVX2 in both builds.
 
 On the baseline build ChaCha20 runs on SSE2 at about 1100 MB/s, which the
 16-lane loop reaches and which neither 4, 8, nor 32 lanes beat, against about
-1840 MB/s of the AVX2 code of the `chacha20` crate. For that reason the
-x86-64 Linux release of Dartel is built for x86-64-v3 from the release that
-moves it to this crate.
+1840 MB/s of the AVX2 code of the `chacha20` crate.
 
 | Operation, baseline build | Other crate | hc-noise |
 | --- | --- | --- |
-| Both sides of the XX handshake as Dartel runs it | snow, 342 µs | 262 µs |
+| Both sides of the XX handshake | snow, 342 µs | 262 µs |
 | X25519 ladder | curve25519-dalek, 44.9 µs | 36.4 µs |
 | X25519 public key | curve25519-dalek, 14.0 µs | 13.5 µs |
 | BLAKE2s of 96 bytes | blake2, 310 MB/s | 354 MB/s |
