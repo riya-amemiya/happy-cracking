@@ -92,6 +92,7 @@ flowchart TD
     net --> url
     tls --> noise
     crack --> digest
+    crack --> noise
     happy --> err
     analysis --> err
     cipher --> err
@@ -149,7 +150,7 @@ flowchart TD
 | `hc-digest` | `buffer`, `lanes`, `md4`, `md5`, `sha1`, `sha256`, `sha512` | MD4 and MD5 written in the crate, and SHA-1, SHA-256, SHA-384, and SHA-512 with their padding in the crate around the compression functions of the `sha1` and `sha2` crates, behind one `Digest` trait with streaming, one-shot, and eight-lane hashing and the public SHA-256 compression function |
 | `hc-hash` | `crc32`, `crc32_forge`, `hash`, `hash_ext`, `hashid`, `hmac`, `jwt` | CRC32 and its forgery, MD5, SHA-1, SHA-2, HMAC, hash length extension, hash identification, and JWT analysis and attacks |
 | `hc-math` | `dh`, `ec`, `mathtools`, `numbersys`, `primes`, `rsa` | Number theory with Montgomery arithmetic, prime factorization, base conversion, RSA and its attacks, Diffie-Hellman, and elliptic curves |
-| `hc-noise` | `aead`, `blake2s`, `chacha20`, `edwards`, `field`, `noise`, `poly1305`, `random`, `x25519` | ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points with a fixed-base table built at compile time, and the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake with stateless transport messages, in safe Rust with no dependencies |
+| `hc-noise` | `aead`, `blake2s`, `chacha20`, `edwards`, `field`, `noise`, `poly1305`, `random`, `x25519` | ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points with a fixed-base table built at compile time, the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake with stateless transport messages, and ChaCha20 random generators with indices under a bound without bias, in safe Rust with no dependencies |
 | `hc-symmetric` | `aes_cipher`, `bitrot`, `des_cipher`, `otp`, `padding`, `rc4`, `xor` | AES, DES, Triple-DES, RC4, XOR and its cracking, one-time pad, bit rotation, and padding |
 | `hc-analysis` | `cipherid`, `entropy`, `filetype`, `frequency`, `hexdump`, `strings`, `strtools` | Encoding identification, entropy, file type, frequency, hex dump, and string extraction |
 | `hc-crack` | `hashcrack`, `wordgen`, `zipcrack` | Hash cracking, ZIP password cracking, and wordlist generation |

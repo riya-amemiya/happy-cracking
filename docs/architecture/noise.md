@@ -4,9 +4,12 @@
 `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake of the Noise Protocol
 Framework and the primitives under it: ChaCha20, Poly1305, the
 ChaCha20-Poly1305 AEAD of RFC 8439, BLAKE2s-256, X25519 of RFC 7748, and the
-points of Edwards25519. The crate has no dependency and no `unsafe`.
-`hc-tls-provider` takes its ChaCha20-Poly1305 cipher suites, its X25519 key
-exchange, and the points of its Ed25519 checks from the crate, and
+points of Edwards25519. Its `random` module reads random bytes from
+`/dev/urandom` and holds two ChaCha20 generators, `Secret` for secrets and
+`Rng` for the candidates of a search. The crate has no dependency
+and no `unsafe`. `hc-tls-provider` takes its ChaCha20-Poly1305 cipher suites,
+its X25519 key exchange, the points of its Ed25519 checks, and its random
+bytes from the crate, `hc-crack` takes its random indices from it, and
 `hc-internal` re-exports it as `hc_internal::noise`.
 
 ```mermaid
@@ -23,6 +26,9 @@ flowchart TD
     tls["hc-tls-provider"] --> aead
     tls --> x25519
     tls --> edwards
+    tls --> random
+    crack["hc-crack"] --> random
+    random --> chacha
     internal["hc-internal::noise"] --> noise
 ```
 
@@ -146,6 +152,48 @@ clamped scalar with `mul_base` and maps the point to u = (Z + Y)/(Z − Y),
 which takes about a third of the time of the ladder. `shared_secret` returns
 `None` for an all-zero result.
 
+## Random numbers
+
+`random::fill` reads bytes from `/dev/urandom`, which it opens once and keeps
+in a `OnceLock`. `Keypair::generate` draws its secret with it.
+
+`Secret` is a generator for secrets. It holds a key of 32 bytes, which
+`Secret::new` reads with `fill` and `Secret::from_key` takes from the caller.
+`Secret::fill` computes the ChaCha20 keystream under that key with a nonce
+of 0, keeps the first 32 bytes of block 0 as the key of the next call, and
+hands out the other 32 bytes of that block and then the blocks from 1 on.
+The bytes of a call so come from a key that the generator no longer holds
+after the call. A buffer above a mebibyte takes a new key for each
+mebibyte, and an empty buffer leaves the key as it is. `Secret::reseed`
+reads 32 bytes with `fill` and combines them into the key with XOR.
+
+`random::secret` fills a buffer from the `Secret` of the calling thread. It
+creates that `Secret` on the first call of the thread and reseeds it after
+every 1024 calls, so it reads `/dev/urandom` once in 1024 calls. The
+`SecureRandom` and the key exchange groups of `hc-tls-provider` draw their
+bytes with it.
+
+`Rng` is a generator for values that are no secrets, such as the candidates
+of a password search. `Rng::new` reads a key of 32 bytes with `fill` on Unix
+and builds it from 4 hashes of `std::hash::RandomState` on other systems,
+and `Rng::from_key` takes the key from the caller. The generator encrypts
+zeros with ChaCha20 under that key, 16 blocks at a time, and hands the
+keystream out as little-endian `u64` words through `next_u64` and as bytes
+through `fill`. The nonce starts at 0 and counts up when the block counter
+wraps. `fork` reads 32 bytes of the stream as the key of a new `Rng`, so
+each job of a parallel search owns a generator.
+
+`Below::new(bound)` prepares the draw of indices under `bound`. Its span is
+the largest power of `bound` that is at most 2^57, or `bound` itself above
+that, and its count is the exponent of that power, at most 64.
+`Below::fill` takes one word of the `Rng` for every `count` indices. It
+refuses the word when the low 64 bits of the word times the span are under
+2^64 modulo the span, which leaves every value under the span equally
+likely. It then multiplies the word by `bound` once for each index, each
+time taking the high 64 bits of the product as the index and keeping the
+low 64 bits as the word of the next index. For a bound up to 2^57 a word is
+refused less than once in 128 draws. A bound of 0 counts as 1.
+
 ## Speed
 
 The numbers come from one process that ran snow 0.10.3, curve25519-dalek
@@ -179,6 +227,14 @@ the one-block ChaCha20, the crate is 1.3 to 1.7 times faster for Poly1305
 and 1.1 to 2 times faster for ChaCha20 from 64 bytes to 64 KiB, its X25519
 ladder about twice as fast, and its X25519 public key about 5 times as fast.
 
+Against `rand` 0.10.5, with which `hc-crack` drew its indices before,
+`wordgen random` writes 2,000,000 lines 1.5 to 3.1 times as fast with `Rng`
+and `Below`, and `zipcrack random` tries 2,000,000 passwords 1.08 to 1.09
+times as fast. `secret` fills 32 bytes in 96 ns, and the `SysRng` of `rand`,
+from which `hc-tls-provider` took its bytes before, in 202 ns. 5000 requests
+of `httpload`, each on a new TLS connection to a server on the same machine,
+take 2.1 to 3.2 s with either.
+
 ## Tests
 
 `crates/crypto/noise/tests` holds one file for each module. The vectors come
@@ -188,5 +244,9 @@ with its 1 and 1000 iterations, and from RFC 8032 for the public keys of
 derived Ed25519 scalars come from the `cryptography` package and `hashlib`
 of Python, and `noise_test.rs` pins the three handshake messages, the
 handshake hash, and two transport messages that snow 0.10.3 wrote with the
-same keys and payloads. `hc-encoding` is the dev-dependency that turns the
-hex of the vectors into bytes.
+same keys and payloads. `random_test.rs` compares the bytes and the words of
+`Rng` with the keystream of `ChaCha20` under the same key, checks which bytes
+`fork` takes, counts how often `Below` draws each index and each pair of
+neighbours under a bound of 3, and compares the bytes of `Secret` and the
+key of its next call with the blocks of `ChaCha20` under the same key. `hc-encoding` is the dev-dependency that turns
+the hex of the vectors into bytes.
