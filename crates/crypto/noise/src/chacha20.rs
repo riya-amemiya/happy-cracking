@@ -1,6 +1,7 @@
 const CONSTANTS: [u32; 4] = [0x6170_7865, 0x3320_646e, 0x7962_2d32, 0x6b20_6574];
 const LANES: usize = 16;
 pub const BATCH: usize = 64 * LANES;
+const GROUP: usize = 4;
 
 macro_rules! quarter {
     ($x:ident, $a:literal, $b:literal, $c:literal, $d:literal) => {
@@ -79,7 +80,26 @@ impl ChaCha20 {
 
     #[inline(never)]
     fn stream(&self, counter: u32, count: usize, keys: &mut [[u32; LANES]; 16]) {
-        for lane in 0..count.min(LANES) {
+        let count = count.min(LANES);
+        let grouped = if cfg!(target_arch = "aarch64") {
+            count / GROUP * GROUP
+        } else {
+            0
+        };
+        for at in (0..grouped).step_by(GROUP) {
+            let first = counter.wrapping_add(at as u32);
+            let mut group = [[0; GROUP]; 16];
+            for lane in 0..GROUP {
+                let words = permute!(self.state, first.wrapping_add(lane as u32));
+                for (row, word) in group.iter_mut().zip(words) {
+                    row[lane] = word;
+                }
+            }
+            for (row, group) in keys.iter_mut().zip(group) {
+                row[at..at + GROUP].copy_from_slice(&group);
+            }
+        }
+        for lane in grouped..count {
             let words = permute!(self.state, counter.wrapping_add(lane as u32));
             for (row, word) in keys.iter_mut().zip(words) {
                 row[lane] = word;
