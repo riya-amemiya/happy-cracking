@@ -31,7 +31,7 @@ let config = ClientConfig::builder_with_provider(Arc::new(hc_tls_provider::provi
 | Signature checks      | ECDSA P-256 and P-384 with SHA-256 or SHA-384, Ed25519, RSA PKCS#1 v1.5 and PSS with SHA-256, SHA-384, or SHA-512 on 2048 to 8192 bit keys |
 | Hashes and HMAC       | SHA-256, SHA-384, SHA-512                                                    |
 
-AES-GCM, ChaCha20, Poly1305, the X25519 and Ed25519 field, the P-256 and P-384 curves, DER parsing, and RSA and ECDSA verification are implemented in this crate. The AES block cipher comes from `aes`, the SHA-2 family from `sha2`, big integer arithmetic for signature verification from `num-bigint`, and randomness from the operating system through `rand`.
+AES-GCM, ChaCha20, Poly1305, the X25519 and Ed25519 field, the P-256 and P-384 curves, DER parsing, and RSA and ECDSA verification are implemented in this crate. The AES block cipher comes from `aes`, the SHA-2 family from `sha2`, big integer arithmetic for signature verification from `num-bigint`, and randomness from the ChaCha20 generator of `hc-noise`, whose key comes from `/dev/urandom`.
 
 The provider verifies servers only. `KeyProvider::load_private_key` returns an error, so it cannot load a client certificate key or run a TLS server.
 
