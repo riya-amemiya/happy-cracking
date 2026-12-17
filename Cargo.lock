@@ -504,6 +504,7 @@ version = "1.8.0"
 dependencies = [
  "aes",
  "hc-digest",
+ "hc-encoding",
  "hc-hash",
  "hc-inflate",
  "zip",

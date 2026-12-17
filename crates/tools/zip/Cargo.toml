@@ -13,6 +13,7 @@ hc-hash.workspace = true
 hc-inflate.workspace = true
 
 [dev-dependencies]
+hc-encoding.workspace = true
 zip = { version = "9.9.0", default-features = false, features = [
     "aes-crypto",
     "deflate",
