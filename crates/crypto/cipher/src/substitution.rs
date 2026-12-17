@@ -1,5 +1,5 @@
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 use std::fmt::Write as _;
 
 #[derive(Subcommand)]
@@ -59,7 +59,7 @@ fn validate_alphabet(alphabet: &str) -> Result<[u8; 26]> {
     let upper: String = alphabet.to_uppercase();
     let chars: Vec<char> = upper.chars().collect();
     if chars.len() != 26 {
-        anyhow::bail!(
+        hc_error::bail!(
             "Alphabet must be exactly 26 characters, got {}",
             chars.len()
         );
@@ -68,11 +68,11 @@ fn validate_alphabet(alphabet: &str) -> Result<[u8; 26]> {
     let mut mapping = [0u8; 26];
     for (i, c) in chars.iter().enumerate() {
         if !c.is_ascii_uppercase() {
-            anyhow::bail!("Alphabet must contain only letters");
+            hc_error::bail!("Alphabet must contain only letters");
         }
         let idx = (*c as u8 - b'A') as usize;
         if seen[idx] {
-            anyhow::bail!("Alphabet must not contain duplicate letters");
+            hc_error::bail!("Alphabet must not contain duplicate letters");
         }
         seen[idx] = true;
         mapping[i] = *c as u8;
@@ -276,7 +276,7 @@ pub fn display_substitution_text(text: &str) -> String {
 pub fn check_solve_input_len(input: &str, max_bytes: usize) -> Result<()> {
     let max_bytes = max_bytes.min(MAX_SOLVE_BYTES);
     if input.len() > max_bytes {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
@@ -287,7 +287,7 @@ pub const MAX_SOLVE_ITERATIONS: usize = 1_000_000;
 
 pub fn check_solve_iterations(iterations: usize) -> Result<()> {
     if iterations > MAX_SOLVE_ITERATIONS {
-        anyhow::bail!(
+        hc_error::bail!(
             "Hill-climbing iterations {iterations} exceeds the maximum allowed limit of {MAX_SOLVE_ITERATIONS} to prevent Denial of Service"
         );
     }

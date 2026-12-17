@@ -1,5 +1,5 @@
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 
 #[derive(Subcommand)]
 pub enum UrlAction {
@@ -56,7 +56,7 @@ pub fn decode(input: &str) -> Result<String> {
             tail
         };
     }
-    String::from_utf8(out).map_err(|e| anyhow::anyhow!("Failed to decode URL: {e}"))
+    String::from_utf8(out).map_err(|e| hc_error::err!("Failed to decode URL: {e}"))
 }
 
 fn escaped(byte: u8, tail: &[u8]) -> Option<u8> {

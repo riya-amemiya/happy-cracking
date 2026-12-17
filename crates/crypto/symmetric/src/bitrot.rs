@@ -1,6 +1,6 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
 use hc_encoding::hex as hc_hex;
+use hc_error::{Context, Result};
 
 #[derive(Subcommand)]
 pub enum BitrotAction {
@@ -31,7 +31,7 @@ pub fn decode_bitrot_hex_with_limit(hex_str: &str, max_bytes: usize) -> Result<V
     let max_bytes = max_bytes.min(MAX_BITROT_BYTES);
     let max_chars = max_bytes.saturating_mul(2);
     if hex_str.len() > max_chars {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
@@ -67,7 +67,7 @@ pub fn rotate_left(data: &[u8], bits: u32, width: u32) -> Result<Vec<u8>> {
         8 => Ok(rotate_left_8(data, bits)),
         16 => rotate_left_16(data, bits),
         32 => rotate_left_32(data, bits),
-        _ => anyhow::bail!("Unsupported bit width: {width} (must be 8, 16, or 32)"),
+        _ => hc_error::bail!("Unsupported bit width: {width} (must be 8, 16, or 32)"),
     }
 }
 
@@ -76,7 +76,7 @@ pub fn rotate_right(data: &[u8], bits: u32, width: u32) -> Result<Vec<u8>> {
         8 => Ok(rotate_right_8(data, bits)),
         16 => rotate_right_16(data, bits),
         32 => rotate_right_32(data, bits),
-        _ => anyhow::bail!("Unsupported bit width: {width} (must be 8, 16, or 32)"),
+        _ => hc_error::bail!("Unsupported bit width: {width} (must be 8, 16, or 32)"),
     }
 }
 
@@ -90,7 +90,7 @@ fn rotate_right_8(data: &[u8], bits: u32) -> Vec<u8> {
 
 fn rotate_left_16(data: &[u8], bits: u32) -> Result<Vec<u8>> {
     if !data.len().is_multiple_of(2) {
-        anyhow::bail!("Data length must be a multiple of 2 for 16-bit rotation");
+        hc_error::bail!("Data length must be a multiple of 2 for 16-bit rotation");
     }
     let mut result = Vec::with_capacity(data.len());
     for chunk in data.chunks(2) {
@@ -103,7 +103,7 @@ fn rotate_left_16(data: &[u8], bits: u32) -> Result<Vec<u8>> {
 
 fn rotate_right_16(data: &[u8], bits: u32) -> Result<Vec<u8>> {
     if !data.len().is_multiple_of(2) {
-        anyhow::bail!("Data length must be a multiple of 2 for 16-bit rotation");
+        hc_error::bail!("Data length must be a multiple of 2 for 16-bit rotation");
     }
     let mut result = Vec::with_capacity(data.len());
     for chunk in data.chunks(2) {
@@ -116,7 +116,7 @@ fn rotate_right_16(data: &[u8], bits: u32) -> Result<Vec<u8>> {
 
 fn rotate_left_32(data: &[u8], bits: u32) -> Result<Vec<u8>> {
     if !data.len().is_multiple_of(4) {
-        anyhow::bail!("Data length must be a multiple of 4 for 32-bit rotation");
+        hc_error::bail!("Data length must be a multiple of 4 for 32-bit rotation");
     }
     let shift = bits % 32;
     let mut result = Vec::with_capacity(data.len());
@@ -130,7 +130,7 @@ fn rotate_left_32(data: &[u8], bits: u32) -> Result<Vec<u8>> {
 
 fn rotate_right_32(data: &[u8], bits: u32) -> Result<Vec<u8>> {
     if !data.len().is_multiple_of(4) {
-        anyhow::bail!("Data length must be a multiple of 4 for 32-bit rotation");
+        hc_error::bail!("Data length must be a multiple of 4 for 32-bit rotation");
     }
     let shift = bits % 32;
     let mut result = Vec::with_capacity(data.len());

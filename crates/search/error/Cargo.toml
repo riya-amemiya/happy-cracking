@@ -1,0 +1,12 @@
+[package]
+edition.workspace = true
+name = "hc-error"
+version.workspace = true
+description = "Error type one pointer wide that holds a message or a source error under context messages, with the bail and err macros, behind the commands of happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

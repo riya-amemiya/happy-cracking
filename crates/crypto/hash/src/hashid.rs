@@ -1,5 +1,5 @@
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 
 pub const MAX_HASHID_LEN: usize = 4096;
 
@@ -16,7 +16,7 @@ pub fn run(action: HashIdAction) -> Result<()> {
     match action {
         HashIdAction::Identify { input } => {
             if input.trim().len() > MAX_HASHID_LEN {
-                anyhow::bail!("Hash exceeds maximum length of {MAX_HASHID_LEN}");
+                hc_error::bail!("Hash exceeds maximum length of {MAX_HASHID_LEN}");
             }
             let results = identify(&input);
             if results.is_empty() {

@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 
 #[derive(Subcommand)]
 pub enum NatoAction {

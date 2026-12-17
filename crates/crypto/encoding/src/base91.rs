@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 use std::sync::LazyLock;
 
 const ALPHABET: &[u8] =
@@ -92,7 +92,7 @@ pub fn decode(input: &str) -> Result<String> {
     for &byte in input.as_bytes() {
         let d = DECODE_TABLE[byte as usize];
         if d == 255 {
-            anyhow::bail!("Invalid Base91 character: {}", byte as char);
+            hc_error::bail!("Invalid Base91 character: {}", byte as char);
         }
         if v < 0 {
             v = i32::from(d);

@@ -1,6 +1,6 @@
 use crate::rot;
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 use std::fmt::Write as _;
 
 #[derive(Subcommand)]
@@ -70,7 +70,7 @@ pub fn display_caesar_text(text: &str) -> String {
 pub fn check_bruteforce_input_len(input: &str, max_bytes: usize) -> Result<()> {
     let max_bytes = max_bytes.min(MAX_BRUTEFORCE_BYTES);
     if input.len() > max_bytes {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }

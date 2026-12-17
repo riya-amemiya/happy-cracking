@@ -3,7 +3,6 @@
 | Crate | Purpose |
 | ----- | --------- |
 | `aes` | AES block cipher |
-| `anyhow` | Error handling with context |
 | `clap` | CLI argument parsing with derive macros |
 | `num-bigint` | Big integer arithmetic (math, primes, Base58, Base62) |
 | `rand` | Random sampling for `wordgen` and `zipcrack` |
@@ -16,3 +15,5 @@
 | `zip` | ZIP archives for `zipcrack` |
 
 Each crate under `crates/` lists only the crates it uses in its own `Cargo.toml`. The crates under `crates/search/`, `hrg`, and `hfd` also use `memchr`, `memmap2`, and `rustix` (Unix), and they search with `hc-re`. `hc-net` uses `rustix` with its `net` feature on Linux and Android to set `TCP_QUICKACK` for `httpload`. `hc-encoding` writes Base64, base64url, hexadecimal, and URL percent-encoding itself, the other crates encode and decode hexadecimal with `hc_encoding::hex`, `hc-digest` computes MD4 and MD5 itself for `hc-hash` and `hc-crack`, `hc-noise` computes ChaCha20, Poly1305, BLAKE2s, X25519, and the Noise XX handshake itself with no dependency for `hc-tls-provider` and `hc-internal`, `hc-net` parses HTTP response heads and keeps latency histograms itself for `httpload`, `hc-symmetric` computes DES and Triple-DES itself, and `hc-math` computes the GCD, the extended GCD, parity, and division with remainder of big integers itself. `hc-pcre` searches with `hc-re` for the literals that a match starts with, and both read their Unicode data from `hc-ucd`, whose `nfc` `hc-fs` calls for the NFC form of file names on macOS. `regex` is only a dev-dependency of `hc-re`, whose tests and benchmark compare with it. Versions shared by several crates live in `[workspace.dependencies]` in the root `Cargo.toml`.
+
+`hc-error` holds the error type that the commands return, and depends on no crate.

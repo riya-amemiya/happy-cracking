@@ -1,8 +1,8 @@
 use crate::wordgen;
-use anyhow::{Context, Result};
 use clap::{Subcommand, ValueEnum};
 use hc_digest::{Digest, LANES, Md4, Md5, Sha1, Sha256, Sha512};
 use hc_encoding::hex::encode_bytes;
+use hc_error::{Context, Result};
 use rayon::prelude::*;
 use std::io::{BufRead, Read};
 use std::ops::Range;
@@ -38,7 +38,7 @@ pub const MAX_WORD_LEN: usize = 64 * 1024;
 
 pub fn check_rules_len(count: usize) -> Result<()> {
     if count > MAX_RULES {
-        anyhow::bail!(
+        hc_error::bail!(
             "Rules file exceeds maximum of {MAX_RULES} rules to prevent Denial of Service"
         );
     }
@@ -47,7 +47,7 @@ pub fn check_rules_len(count: usize) -> Result<()> {
 
 pub fn check_rule_len(rule: &str) -> Result<()> {
     if rule.len() > MAX_RULE_LEN {
-        anyhow::bail!(
+        hc_error::bail!(
             "Rule exceeds maximum length of {MAX_RULE_LEN} bytes to prevent Denial of Service"
         );
     }
@@ -56,7 +56,7 @@ pub fn check_rule_len(rule: &str) -> Result<()> {
 
 pub fn check_word_len(word: &str) -> Result<()> {
     if word.len() > MAX_WORD_LEN {
-        anyhow::bail!(
+        hc_error::bail!(
             "Wordlist entry exceeds maximum length of {MAX_WORD_LEN} bytes to prevent Denial of Service"
         );
     }
@@ -292,14 +292,14 @@ fn require_salt_len(salt: Option<&str>) -> Result<()> {
     if let Some(s) = salt
         && s.len() > MAX_SALT_LEN
     {
-        anyhow::bail!("Salt exceeds maximum length of {MAX_SALT_LEN}");
+        hc_error::bail!("Salt exceeds maximum length of {MAX_SALT_LEN}");
     }
     Ok(())
 }
 
 fn require_target_hash_len(hash: &str) -> Result<()> {
     if hash.trim().len() > MAX_TARGET_HASH_HEX_LEN {
-        anyhow::bail!("Target hash exceeds maximum length of {MAX_TARGET_HASH_HEX_LEN}");
+        hc_error::bail!("Target hash exceeds maximum length of {MAX_TARGET_HASH_HEX_LEN}");
     }
     Ok(())
 }
@@ -322,7 +322,7 @@ fn run_dict(
         None => algos_for_hex_len(target.len()),
     };
     if algos.is_empty() {
-        anyhow::bail!(
+        hc_error::bail!(
             "Could not auto-detect an algorithm for a {}-character hash; pass --algo explicitly",
             target.len()
         );
@@ -539,7 +539,7 @@ fn read_capped_text_file(path: &Path, max_bytes: usize, label: &str) -> Result<S
         .read_to_end(&mut buf)
         .with_context(|| format!("Failed to read {label}: {}", path.display()))?;
     if buf.len() > max_bytes {
-        anyhow::bail!(
+        hc_error::bail!(
             "{label} exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
@@ -593,13 +593,13 @@ pub fn brute_force(
     require_salt_len(salt)?;
     let chars = wordgen::normalize_charset(charset)?;
     if min_len == 0 {
-        anyhow::bail!("--min-len must be at least 1");
+        hc_error::bail!("--min-len must be at least 1");
     }
     if max_len < min_len {
-        anyhow::bail!("--max-len ({max_len}) must be >= --min-len ({min_len})");
+        hc_error::bail!("--max-len ({max_len}) must be >= --min-len ({min_len})");
     }
     if max_len > MAX_BRUTE_LEN {
-        anyhow::bail!("Maximum candidate length {max_len} exceeds the limit of {MAX_BRUTE_LEN}");
+        hc_error::bail!("Maximum candidate length {max_len} exceeds the limit of {MAX_BRUTE_LEN}");
     }
 
     let base = chars.len() as u128;
@@ -612,7 +612,7 @@ pub fn brute_force(
             .checked_add(count)
             .context("Brute-force search space overflowed")?;
         if total > MAX_BRUTE_SPACE {
-            anyhow::bail!(
+            hc_error::bail!(
                 "Search space exceeds the limit of {MAX_BRUTE_SPACE} candidates; narrow the charset or length range"
             );
         }
@@ -791,13 +791,13 @@ pub fn lookup_in_table_file_with_limit(
         let content = line.strip_suffix('\n').unwrap_or(&line);
         let content = content.strip_suffix('\r').unwrap_or(content);
         if content.len() > MAX_WORD_LEN {
-            anyhow::bail!(
+            hc_error::bail!(
                 "Table entry exceeds maximum length of {MAX_WORD_LEN} bytes to prevent Denial of Service"
             );
         }
         consumed = consumed.saturating_add(line.len());
         if consumed > max_bytes {
-            anyhow::bail!(
+            hc_error::bail!(
                 "Table exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
             );
         }
@@ -860,7 +860,7 @@ fn run_rule(
         None => algos_for_hex_len(target.len()),
     };
     if algos.is_empty() {
-        anyhow::bail!(
+        hc_error::bail!(
             "Could not auto-detect an algorithm for a {}-character hash; pass --algo explicitly",
             target.len()
         );
@@ -902,7 +902,7 @@ fn run_hybrid(
         None => algos_for_hex_len(target.len()),
     };
     if algos.is_empty() {
-        anyhow::bail!(
+        hc_error::bail!(
             "Could not auto-detect an algorithm for a {}-character hash; pass --algo explicitly",
             target.len()
         );
@@ -1026,7 +1026,7 @@ pub fn expand_mask(mask: &str) -> Result<Vec<Vec<char>>> {
     let mut i = 0usize;
     while i < chars.len() {
         if positions.len() >= MAX_BRUTE_LEN {
-            anyhow::bail!(
+            hc_error::bail!(
                 "Maximum candidate length {} exceeds the limit of {MAX_BRUTE_LEN}",
                 MAX_BRUTE_LEN + 1
             );
@@ -1034,7 +1034,7 @@ pub fn expand_mask(mask: &str) -> Result<Vec<Vec<char>>> {
         if chars[i] == '?' {
             i += 1;
             if i >= chars.len() {
-                anyhow::bail!("Mask ends with dangling '?'");
+                hc_error::bail!("Mask ends with dangling '?'");
             }
             let class = match chars[i] {
                 'l' => "abcdefghijklmnopqrstuvwxyz".chars().collect(),
@@ -1044,7 +1044,7 @@ pub fn expand_mask(mask: &str) -> Result<Vec<Vec<char>>> {
                 'a' => (0x20u8..=0x7eu8).map(|b| b as char).collect(),
                 'h' => "0123456789abcdef".chars().collect(),
                 '?' => vec!['?'],
-                other => anyhow::bail!("Unknown mask class '?{other}'"),
+                other => hc_error::bail!("Unknown mask class '?{other}'"),
             };
             positions.push(class);
         } else {
@@ -1053,7 +1053,7 @@ pub fn expand_mask(mask: &str) -> Result<Vec<Vec<char>>> {
         i += 1;
     }
     if positions.is_empty() {
-        anyhow::bail!("Mask is empty");
+        hc_error::bail!("Mask is empty");
     }
     Ok(positions)
 }
@@ -1066,7 +1066,7 @@ pub fn mask_attack(target: &str, algo: HashAlgo, mask: &str) -> Result<Option<St
             .checked_mul(pos.len() as u128)
             .context("Mask search space overflowed")?;
         if total > MAX_BRUTE_SPACE {
-            anyhow::bail!("Mask search space exceeds the limit of {MAX_BRUTE_SPACE} candidates");
+            hc_error::bail!("Mask search space exceeds the limit of {MAX_BRUTE_SPACE} candidates");
         }
     }
 
@@ -1091,10 +1091,10 @@ pub fn hybrid_attack<S: AsRef<str> + Sync>(
     also_prefix: bool,
 ) -> Result<Option<String>> {
     if max_digits > 6 {
-        anyhow::bail!("--max-digits must be <= 6 (got {max_digits})");
+        hc_error::bail!("--max-digits must be <= 6 (got {max_digits})");
     }
     if min_digits > max_digits {
-        anyhow::bail!("--min-digits must be <= --max-digits");
+        hc_error::bail!("--min-digits must be <= --max-digits");
     }
 
     let mut total: u128 = 0;
@@ -1111,7 +1111,9 @@ pub fn hybrid_attack<S: AsRef<str> + Sync>(
             )
             .context("Hybrid search space overflowed")?;
         if total > MAX_BRUTE_SPACE {
-            anyhow::bail!("Hybrid search space exceeds the limit of {MAX_BRUTE_SPACE} candidates");
+            hc_error::bail!(
+                "Hybrid search space exceeds the limit of {MAX_BRUTE_SPACE} candidates"
+            );
         }
     }
 

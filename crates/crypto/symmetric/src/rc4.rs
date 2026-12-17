@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 use std::fmt::Write as _;
 
 #[derive(Subcommand)]
@@ -43,7 +43,7 @@ fn bounded_rc4_hex(hex_str: &str, max_bytes: usize) -> Result<&str> {
     let max_bytes = max_bytes.min(MAX_RC4_BYTES);
     let max_chars = max_bytes.saturating_mul(2);
     if hex_str.len() > max_chars {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
@@ -53,7 +53,7 @@ fn bounded_rc4_hex(hex_str: &str, max_bytes: usize) -> Result<&str> {
 fn invalid_rc4_hex<T>(hex_str: &str) -> Result<T> {
     match hc_encoding::hex::decode_hex(hex_str) {
         Err(err) => Err(err.context("Failed to decode hex input")),
-        Ok(_) => Err(anyhow::anyhow!("Failed to decode hex input")),
+        Ok(_) => Err(hc_error::err!("Failed to decode hex input")),
     }
 }
 
@@ -72,7 +72,7 @@ pub fn rc4_hex_with_limit(
     max_bytes: usize,
 ) -> Result<(String, Vec<u8>)> {
     if key.is_empty() {
-        anyhow::bail!("RC4 key must not be empty");
+        hc_error::bail!("RC4 key must not be empty");
     }
 
     let hex_str = bounded_rc4_hex(input_hex, max_bytes)?;
@@ -115,7 +115,7 @@ pub fn rc4_hex_with_limit(
 pub fn cipher_ascii_with_limit(input: &str, key: &str, max_bytes: usize) -> Result<Vec<u8>> {
     let max_bytes = max_bytes.min(MAX_RC4_BYTES);
     if input.len() > max_bytes || key.len() > max_bytes {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
@@ -188,7 +188,7 @@ fn ksa(key: &[u8]) -> [u8; 256] {
 
 pub fn rc4(data: &[u8], key: &[u8]) -> Result<Vec<u8>> {
     if key.is_empty() {
-        anyhow::bail!("RC4 key must not be empty");
+        hc_error::bail!("RC4 key must not be empty");
     }
     let mut s = ksa(key);
 
@@ -209,7 +209,7 @@ pub fn rc4(data: &[u8], key: &[u8]) -> Result<Vec<u8>> {
 
 pub fn rc4_sbox(key: &[u8]) -> Result<[u8; 256]> {
     if key.is_empty() {
-        anyhow::bail!("RC4 key must not be empty");
+        hc_error::bail!("RC4 key must not be empty");
     }
     Ok(ksa(key))
 }

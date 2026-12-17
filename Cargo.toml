@@ -12,6 +12,7 @@ members = [
     "crates/crypto/symmetric",
     "crates/search/args",
     "crates/search/charset",
+    "crates/search/error",
     "crates/search/find",
     "crates/search/fs",
     "crates/search/gnu",
@@ -43,6 +44,7 @@ hc-cipher = { path = "crates/crypto/cipher", version = "=1.8.0" }
 hc-crack = { path = "crates/tools/crack", version = "=1.8.0" }
 hc-digest = { path = "crates/crypto/digest", version = "=1.8.0" }
 hc-encoding = { path = "crates/crypto/encoding", version = "=1.8.0" }
+hc-error = { path = "crates/search/error", version = "=1.8.0" }
 hc-find = { path = "crates/search/find", version = "=1.8.0" }
 hc-fs = { path = "crates/search/fs", version = "=1.8.0" }
 hc-gnu = { path = "crates/search/gnu", version = "=1.8.0" }
@@ -60,7 +62,6 @@ hc-tls-provider = { path = "crates/tools/tls-provider", version = "=1.8.0" }
 hc-ucd = { path = "crates/search/ucd", version = "=1.8.0" }
 hc-walker = { path = "crates/search/walker", version = "=1.8.0" }
 aes = "0.9.4"
-anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
 memchr = "2.8.4"
 memmap2 = "0.9.12"

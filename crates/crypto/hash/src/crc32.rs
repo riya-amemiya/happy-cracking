@@ -1,5 +1,5 @@
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 use std::sync::LazyLock;
 
 #[derive(Subcommand)]
@@ -45,7 +45,7 @@ pub const MAX_CRC32_BYTES: usize = 16 * 1024 * 1024;
 pub fn check_crc32_input_len(input: &str, max_bytes: usize) -> Result<()> {
     let max_bytes = max_bytes.min(MAX_CRC32_BYTES);
     if input.len() > max_bytes {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
@@ -56,7 +56,7 @@ pub const MAX_CRC32_CHECKSUM_HEX_LEN: usize = 8;
 
 pub fn normalize_crc32_checksum(checksum: &str) -> Result<String> {
     if checksum.len() > MAX_CRC32_CHECKSUM_HEX_LEN {
-        anyhow::bail!("Checksum exceeds maximum length of {MAX_CRC32_CHECKSUM_HEX_LEN}");
+        hc_error::bail!("Checksum exceeds maximum length of {MAX_CRC32_CHECKSUM_HEX_LEN}");
     }
     Ok(checksum.to_ascii_lowercase())
 }

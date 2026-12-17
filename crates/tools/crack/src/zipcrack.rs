@@ -1,6 +1,6 @@
 use crate::wordgen;
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 use rayon::prelude::*;
 use std::fmt::Write as _;
 use std::io::{self, Cursor, Read};
@@ -22,7 +22,7 @@ pub const MAX_WORD_LEN: usize = 64 * 1024;
 
 pub fn check_word_len(word: &str) -> Result<()> {
     if word.len() > MAX_WORD_LEN {
-        anyhow::bail!(
+        hc_error::bail!(
             "Wordlist entry exceeds maximum length of {MAX_WORD_LEN} bytes to prevent Denial of Service"
         );
     }
@@ -283,18 +283,18 @@ pub fn brute_attack(
 ) -> Result<Option<String>> {
     let chars = wordgen::normalize_charset(charset)?;
     if min_len == 0 {
-        anyhow::bail!("min-len must be at least 1");
+        hc_error::bail!("min-len must be at least 1");
     }
     if max_len < min_len {
-        anyhow::bail!("max-len ({max_len}) must be >= min-len ({min_len})");
+        hc_error::bail!("max-len ({max_len}) must be >= min-len ({min_len})");
     }
     if max_len > MAX_BRUTE_LEN {
-        anyhow::bail!("Maximum password length {max_len} exceeds the limit of {MAX_BRUTE_LEN}");
+        hc_error::bail!("Maximum password length {max_len} exceeds the limit of {MAX_BRUTE_LEN}");
     }
 
     let total = wordgen::enumerated_total(&chars, min_len, max_len)?;
     if !force && total > MAX_BRUTE_SPACE {
-        anyhow::bail!(
+        hc_error::bail!(
             "Brute-force keyspace ({total}) exceeds the limit of {MAX_BRUTE_SPACE}; pass --force to run anyway"
         );
     }
@@ -315,14 +315,14 @@ pub fn brute_attack(
 pub fn mask_attack(zip_bytes: &[u8], mask: &str, charset: &str) -> Result<Option<String>> {
     let plan = wordgen::mask_plan(mask, charset)?;
     if plan.output_len() > MAX_BRUTE_LEN {
-        anyhow::bail!(
+        hc_error::bail!(
             "Maximum password length {} exceeds the limit of {MAX_BRUTE_LEN}",
             plan.output_len()
         );
     }
     let total = plan.total()?;
     if total > MAX_BRUTE_SPACE {
-        anyhow::bail!("Mask keyspace ({total}) exceeds the limit of {MAX_BRUTE_SPACE}");
+        hc_error::bail!("Mask keyspace ({total}) exceeds the limit of {MAX_BRUTE_SPACE}");
     }
     Ok(search_indexed(zip_bytes, total, |index| {
         plan.candidate(index)
@@ -337,16 +337,16 @@ pub fn random_attack(
 ) -> Result<Option<String>> {
     let chars = wordgen::normalize_charset(charset)?;
     if length == 0 {
-        anyhow::bail!("length must be at least 1");
+        hc_error::bail!("length must be at least 1");
     }
     if length > MAX_BRUTE_LEN {
-        anyhow::bail!("Maximum password length {length} exceeds the limit of {MAX_BRUTE_LEN}");
+        hc_error::bail!("Maximum password length {length} exceeds the limit of {MAX_BRUTE_LEN}");
     }
     if count == 0 {
-        anyhow::bail!("count must be at least 1");
+        hc_error::bail!("count must be at least 1");
     }
     if u128::from(count) > MAX_BRUTE_SPACE {
-        anyhow::bail!("Random attempt count ({count}) exceeds the limit of {MAX_BRUTE_SPACE}");
+        hc_error::bail!("Random attempt count ({count}) exceeds the limit of {MAX_BRUTE_SPACE}");
     }
 
     let found = (0..count).into_par_iter().find_map_any(|_| {
@@ -386,7 +386,9 @@ pub fn list_entries_with_limit(zip_bytes: &[u8], max_entries: usize) -> Result<V
         zip::ZipArchive::new(Cursor::new(zip_bytes)).context("Failed to open zip archive")?;
 
     if archive.len() > max_entries {
-        anyhow::bail!("Zip exceeds maximum of {max_entries} entries to prevent Denial of Service");
+        hc_error::bail!(
+            "Zip exceeds maximum of {max_entries} entries to prevent Denial of Service"
+        );
     }
 
     let mut entries = Vec::with_capacity(archive.len());
@@ -413,7 +415,7 @@ pub fn read_zipcrack_bytes_with_limit(path: &Path, max_bytes: usize) -> Result<V
         .read_to_end(&mut buf)
         .with_context(|| format!("Failed to read file: {}", path.display()))?;
     if buf.len() > max_bytes {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }

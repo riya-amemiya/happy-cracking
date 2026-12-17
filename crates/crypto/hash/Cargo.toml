@@ -7,10 +7,10 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-anyhow.workspace = true
 clap.workspace = true
 hc-digest.workspace = true
 hc-encoding.workspace = true
+hc-error.workspace = true
 rayon.workspace = true
 serde_json.workspace = true
 

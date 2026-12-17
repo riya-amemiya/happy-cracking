@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 
 #[derive(Subcommand)]
 pub enum BaudotAction {
@@ -149,7 +149,7 @@ pub fn decode(input: &str) -> Result<String> {
 
     for code_str in input.split_whitespace() {
         if code_str.len() != 5 || !code_str.chars().all(|c| c == '0' || c == '1') {
-            anyhow::bail!("Invalid Baudot code: {code_str}");
+            hc_error::bail!("Invalid Baudot code: {code_str}");
         }
 
         let code = u8::from_str_radix(code_str, 2)
@@ -170,7 +170,7 @@ pub fn decode(input: &str) -> Result<String> {
                 result.push(ch);
             }
         } else {
-            anyhow::bail!("Baudot code out of range: {code}");
+            hc_error::bail!("Baudot code out of range: {code}");
         }
     }
 

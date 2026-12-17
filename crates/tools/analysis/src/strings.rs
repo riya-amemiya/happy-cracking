@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::{Subcommand, ValueEnum};
+use hc_error::{Context, Result};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -38,10 +38,10 @@ pub fn run(action: StringsAction) -> Result<()> {
             encoding,
         } => match (input, file) {
             (Some(_), Some(_)) => {
-                anyhow::bail!("Provide exactly one of <input> or --file, not both")
+                hc_error::bail!("Provide exactly one of <input> or --file, not both")
             }
             (None, None) => {
-                anyhow::bail!("Provide exactly one of <input> or --file")
+                hc_error::bail!("Provide exactly one of <input> or --file")
             }
             (Some(hex_str), None) => match encoding {
                 StringEncoding::Ascii => {
@@ -101,7 +101,7 @@ pub fn read_strings_bytes_with_limit(path: &Path, max_bytes: usize) -> Result<Ve
         .read_to_end(&mut buf)
         .with_context(|| format!("Failed to read file: {}", path.display()))?;
     if buf.len() > max_bytes {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
@@ -111,7 +111,7 @@ pub fn read_strings_bytes_with_limit(path: &Path, max_bytes: usize) -> Result<Ve
 pub fn check_extracted_count(count: usize, max_count: usize) -> Result<()> {
     let max_count = max_count.min(MAX_EXTRACTED_STRINGS);
     if count > max_count {
-        anyhow::bail!(
+        hc_error::bail!(
             "Extracted string count exceeds maximum of {max_count} to prevent Denial of Service"
         );
     }
@@ -129,7 +129,7 @@ fn bounded_strings_hex(hex_str: &str, max_bytes: usize) -> Result<&str> {
     let max_bytes = max_bytes.min(MAX_STRINGS_BYTES);
     let max_chars = max_bytes.saturating_mul(2);
     if hex_str.len() > max_chars {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
@@ -139,7 +139,7 @@ fn bounded_strings_hex(hex_str: &str, max_bytes: usize) -> Result<&str> {
 fn invalid_strings_hex<T>(hex_str: &str) -> Result<T> {
     match hc_encoding::hex::decode_hex(hex_str) {
         Err(err) => Err(err.context("Failed to decode input as hex")),
-        Ok(_) => Err(anyhow::anyhow!("Failed to decode input as hex")),
+        Ok(_) => Err(hc_error::err!("Failed to decode input as hex")),
     }
 }
 
@@ -267,7 +267,7 @@ pub fn extract_ascii_with_count_limit(
     max_count: usize,
 ) -> Result<Vec<String>> {
     if min_len == 0 {
-        anyhow::bail!("min_len must be at least 1");
+        hc_error::bail!("min_len must be at least 1");
     }
 
     let mut results = Vec::new();
@@ -437,7 +437,7 @@ pub fn extract_utf16le_with_count_limit(
     max_count: usize,
 ) -> Result<Vec<String>> {
     if min_len == 0 {
-        anyhow::bail!("min_len must be at least 1");
+        hc_error::bail!("min_len must be at least 1");
     }
 
     let mut results = Vec::new();

@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 
 #[derive(Subcommand)]
 pub enum Base85Action {
@@ -93,7 +93,7 @@ pub fn decode(input: &str) -> Result<String> {
             let block_len = remaining.min(5);
 
             if block_len < 2 {
-                anyhow::bail!("Invalid Base85 input: incomplete block");
+                hc_error::bail!("Invalid Base85 input: incomplete block");
             }
 
             // Pad short blocks with 'u' (ASCII 117, the highest value char)
@@ -101,7 +101,7 @@ pub fn decode(input: &str) -> Result<String> {
             for j in 0..block_len {
                 let c = chars[i + j];
                 if !(b'!'..=b'u').contains(&c) {
-                    anyhow::bail!("Invalid Base85 character: {}", c as char);
+                    hc_error::bail!("Invalid Base85 character: {}", c as char);
                 }
                 block[j] = c;
             }
@@ -112,7 +112,7 @@ pub fn decode(input: &str) -> Result<String> {
             }
 
             if value > u64::from(u32::MAX) {
-                anyhow::bail!("Invalid Base85 input: block value overflow");
+                hc_error::bail!("Invalid Base85 input: block value overflow");
             }
 
             let decoded = (value as u32).to_be_bytes();

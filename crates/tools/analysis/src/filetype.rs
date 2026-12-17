@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -49,10 +49,10 @@ pub fn run(action: FiletypeAction) -> Result<()> {
         FiletypeAction::Identify { input, file } => {
             let data = match (input, file) {
                 (Some(_), Some(_)) => {
-                    anyhow::bail!("Provide exactly one of <input> or --file, not both")
+                    hc_error::bail!("Provide exactly one of <input> or --file, not both")
                 }
                 (None, None) => {
-                    anyhow::bail!("Provide exactly one of <input> or --file")
+                    hc_error::bail!("Provide exactly one of <input> or --file")
                 }
                 (Some(hex_str), None) => decode_identify_hex(&hex_str)?,
                 (None, Some(path)) => read_identify_prefix(&path)?,

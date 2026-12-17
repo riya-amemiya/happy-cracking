@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 
 #[derive(Subcommand)]
 pub enum UuencodeAction {
@@ -41,19 +41,19 @@ pub const MAX_UUENCODE_FILENAME_LEN: usize = 255;
 
 pub fn validate_uuencode_filename(filename: &str) -> Result<()> {
     if filename.is_empty() {
-        anyhow::bail!("uuencode filename must not be empty");
+        hc_error::bail!("uuencode filename must not be empty");
     }
     if filename.len() > MAX_UUENCODE_FILENAME_LEN {
-        anyhow::bail!("uuencode filename exceeds maximum length of {MAX_UUENCODE_FILENAME_LEN}");
+        hc_error::bail!("uuencode filename exceeds maximum length of {MAX_UUENCODE_FILENAME_LEN}");
     }
     if filename == "." || filename == ".." {
-        anyhow::bail!("uuencode filename must not be '.' or '..'");
+        hc_error::bail!("uuencode filename must not be '.' or '..'");
     }
     let valid = filename
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
     if !valid {
-        anyhow::bail!("uuencode filename contains invalid characters");
+        hc_error::bail!("uuencode filename contains invalid characters");
     }
     Ok(())
 }
@@ -88,7 +88,7 @@ fn uu_value(c: u8) -> Result<u8> {
     match c {
         b'`' | b' ' => Ok(0),
         0x21..=0x60 => Ok(c - 0x20),
-        _ => anyhow::bail!("Invalid uuencode character: {:?}", c as char),
+        _ => hc_error::bail!("Invalid uuencode character: {:?}", c as char),
     }
 }
 
@@ -103,7 +103,7 @@ pub fn decode(s: &str) -> Result<Vec<u8>> {
         }
     }
     if !started {
-        anyhow::bail!("Missing uuencode 'begin' header");
+        hc_error::bail!("Missing uuencode 'begin' header");
     }
 
     let mut result = Vec::with_capacity(s.len().saturating_mul(3) / 4);
@@ -138,10 +138,10 @@ pub fn decode(s: &str) -> Result<Vec<u8>> {
         }
 
         if count > result.len() - start {
-            anyhow::bail!("uuencode line declares more bytes than it contains");
+            hc_error::bail!("uuencode line declares more bytes than it contains");
         }
         result.truncate(start + count);
     }
 
-    anyhow::bail!("Missing uuencode 'end' footer");
+    hc_error::bail!("Missing uuencode 'end' footer");
 }

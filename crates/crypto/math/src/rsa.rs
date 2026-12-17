@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 use num_bigint::{BigInt, BigUint, ToBigInt};
 
 use crate::euclid::{extended_gcd, gcd};
@@ -155,7 +155,7 @@ pub fn run(action: RsaAction) -> Result<()> {
             let e: u32 = e.parse().context("Invalid number for e")?;
 
             if e == 0 {
-                anyhow::bail!("Exponent e must be non-zero");
+                hc_error::bail!("Exponent e must be non-zero");
             }
             check_max_bits(&c, "Ciphertext")?;
 
@@ -272,10 +272,10 @@ pub fn auto_attack(
     fermat_iters: u64,
 ) -> Result<RsaAutoResult> {
     if *n == BigUint::ZERO {
-        anyhow::bail!("Modulus must be non-zero");
+        hc_error::bail!("Modulus must be non-zero");
     }
     if *e == BigUint::ZERO {
-        anyhow::bail!("Exponent e must be non-zero");
+        hc_error::bail!("Exponent e must be non-zero");
     }
     check_max_bits(n, "Modulus n")?;
     check_max_bits(e, "Exponent e")?;
@@ -325,7 +325,7 @@ pub fn auto_attack(
         return finish_with_factors("pollard-rho", n, e, c, p, q);
     }
 
-    anyhow::bail!("All automatic RSA attacks failed")
+    hc_error::bail!("All automatic RSA attacks failed")
 }
 
 fn finish_with_factors(
@@ -358,10 +358,10 @@ pub const MAX_HASTAD_E: u32 = 64;
 
 pub fn check_hastad_e(e: u32) -> Result<()> {
     if e == 0 {
-        anyhow::bail!("Exponent e must be non-zero");
+        hc_error::bail!("Exponent e must be non-zero");
     }
     if e > MAX_HASTAD_E {
-        anyhow::bail!(
+        hc_error::bail!(
             "Exponent e {e} exceeds the maximum allowed of {MAX_HASTAD_E} to prevent Denial of Service"
         );
     }
@@ -372,7 +372,7 @@ fn parse_hastad_integers(s: &str, label: &str) -> Result<Vec<BigUint>> {
     let mut values = Vec::new();
     for part in s.split(',') {
         if values.len() >= MAX_HASTAD_E as usize {
-            anyhow::bail!(
+            hc_error::bail!(
                 "Hastad {label} list exceeds maximum of {MAX_HASTAD_E} values to prevent Denial of Service"
             );
         }
@@ -383,7 +383,7 @@ fn parse_hastad_integers(s: &str, label: &str) -> Result<Vec<BigUint>> {
 
 fn check_max_bits(n: &BigUint, name: &str) -> Result<()> {
     if n.bits() > MAX_RSA_BITS {
-        anyhow::bail!(
+        hc_error::bail!(
             "{name} exceeds the maximum allowed size of {MAX_RSA_BITS} bits to prevent Denial of Service"
         );
     }
@@ -393,7 +393,7 @@ fn check_max_bits(n: &BigUint, name: &str) -> Result<()> {
 pub fn parse_rsa_int(s: &str, name: &str) -> Result<BigUint> {
     let s = s.trim();
     if s.len() > MAX_RSA_DEC_LEN {
-        anyhow::bail!(
+        hc_error::bail!(
             "{name} exceeds the maximum allowed size of {MAX_RSA_BITS} bits to prevent Denial of Service"
         );
     }
@@ -405,7 +405,7 @@ pub fn parse_rsa_int(s: &str, name: &str) -> Result<BigUint> {
 // resulting negative intermediate.
 pub fn compute_d(p: &BigUint, q: &BigUint, e: &BigUint) -> Result<BigUint> {
     if *p == BigUint::ZERO || *q == BigUint::ZERO {
-        anyhow::bail!("RSA primes p and q must be non-zero");
+        hc_error::bail!("RSA primes p and q must be non-zero");
     }
     check_max_bits(p, "Prime p")?;
     check_max_bits(q, "Prime q")?;
@@ -416,7 +416,7 @@ pub fn compute_d(p: &BigUint, q: &BigUint, e: &BigUint) -> Result<BigUint> {
 
 pub fn big_modinv(a: &BigUint, m: &BigUint) -> Result<BigUint> {
     if *m == BigUint::ZERO {
-        anyhow::bail!("Modulus must be non-zero");
+        hc_error::bail!("Modulus must be non-zero");
     }
     if *m == BigUint::ONE {
         return Ok(BigUint::ZERO);
@@ -439,7 +439,7 @@ pub fn big_modinv(a: &BigUint, m: &BigUint) -> Result<BigUint> {
     }
 
     if old_r != BigInt::ONE {
-        anyhow::bail!("Modular inverse does not exist (gcd is {old_r})");
+        hc_error::bail!("Modular inverse does not exist (gcd is {old_r})");
     }
 
     let result = ((old_s % &m_int) + &m_int) % &m_int;
@@ -448,7 +448,7 @@ pub fn big_modinv(a: &BigUint, m: &BigUint) -> Result<BigUint> {
 
 pub fn big_modpow(base: &BigUint, exp: &BigUint, modulus: &BigUint) -> Result<BigUint> {
     if *modulus == BigUint::ZERO {
-        anyhow::bail!("Modulus must be non-zero");
+        hc_error::bail!("Modulus must be non-zero");
     }
     check_max_bits(base, "Base")?;
     check_max_bits(exp, "Exponent")?;
@@ -469,14 +469,14 @@ pub const MAX_FERMAT_ITERS: u64 = 10_000_000;
 
 pub fn fermat_factor(n: &BigUint, max_iter: u64) -> Result<(BigUint, BigUint)> {
     if max_iter > MAX_FERMAT_ITERS {
-        anyhow::bail!(
+        hc_error::bail!(
             "Fermat iteration limit exceeds the maximum allowed of {MAX_FERMAT_ITERS} to prevent DoS"
         );
     }
     check_max_bits(n, "Modulus n")?;
 
     if n <= &BigUint::ONE {
-        anyhow::bail!("Cannot factorize n <= 1");
+        hc_error::bail!("Cannot factorize n <= 1");
     }
 
     if !n.bit(0) {
@@ -508,12 +508,12 @@ pub fn fermat_factor(n: &BigUint, max_iter: u64) -> Result<(BigUint, BigUint)> {
         a += BigUint::ONE;
     }
 
-    anyhow::bail!("Fermat factorization failed after {max_iter} iterations")
+    hc_error::bail!("Fermat factorization failed after {max_iter} iterations")
 }
 
 pub fn wiener_attack(e: &BigUint, n: &BigUint) -> Result<BigUint> {
     if *n == BigUint::ZERO {
-        anyhow::bail!("Modulus must be non-zero");
+        hc_error::bail!("Modulus must be non-zero");
     }
     check_max_bits(e, "Exponent e")?;
     check_max_bits(n, "Modulus n")?;
@@ -567,7 +567,7 @@ pub fn wiener_attack(e: &BigUint, n: &BigUint) -> Result<BigUint> {
         }
     }
 
-    anyhow::bail!("Wiener's attack failed to recover d")
+    hc_error::bail!("Wiener's attack failed to recover d")
 }
 
 fn continued_fraction_convergents(a: &BigUint, b: &BigUint) -> Vec<(BigUint, BigUint)> {
@@ -615,14 +615,14 @@ pub fn hastad_broadcast(ciphertexts: &[BigUint], moduli: &[BigUint], e: u32) -> 
     check_hastad_e(e)?;
     let e_usize = e as usize;
     if ciphertexts.len() < e_usize || moduli.len() < e_usize {
-        anyhow::bail!("Hastad's attack requires at least e={e} pairs of (ciphertext, modulus)");
+        hc_error::bail!("Hastad's attack requires at least e={e} pairs of (ciphertext, modulus)");
     }
 
     let cs = &ciphertexts[..e_usize];
     let ns = &moduli[..e_usize];
 
     if ns.contains(&BigUint::ZERO) {
-        anyhow::bail!("All moduli must be non-zero");
+        hc_error::bail!("All moduli must be non-zero");
     }
     for c in cs {
         check_max_bits(c, "Ciphertext")?;
@@ -644,7 +644,7 @@ pub fn hastad_broadcast(ciphertexts: &[BigUint], moduli: &[BigUint], e: u32) -> 
     let m = me.nth_root(e);
 
     if m.pow(e) != me {
-        anyhow::bail!("Hastad's attack failed: e-th root is not exact");
+        hc_error::bail!("Hastad's attack failed: e-th root is not exact");
     }
 
     Ok(m)
@@ -659,7 +659,7 @@ pub fn common_modulus_attack(
     c2: &BigUint,
 ) -> Result<BigUint> {
     if *n == BigUint::ZERO {
-        anyhow::bail!("Modulus must be non-zero");
+        hc_error::bail!("Modulus must be non-zero");
     }
     check_max_bits(n, "Modulus n")?;
     check_max_bits(e1, "Exponent e1")?;
@@ -673,7 +673,7 @@ pub fn common_modulus_attack(
     let (g, s, t) = extended_gcd(&e1_int, &e2_int);
 
     if g != BigInt::ONE {
-        anyhow::bail!("Common modulus attack requires gcd(e1, e2) = 1, got {g}");
+        hc_error::bail!("Common modulus attack requires gcd(e1, e2) = 1, got {g}");
     }
 
     let n_int = n.to_bigint().unwrap();
@@ -704,14 +704,14 @@ pub fn common_modulus_attack(
 fn big_modinv_signed(a: &BigInt, m: &BigInt) -> Result<BigInt> {
     let (g, x, _) = extended_gcd(a, m);
     if g != BigInt::ONE && g != -BigInt::ONE {
-        anyhow::bail!("Modular inverse does not exist");
+        hc_error::bail!("Modular inverse does not exist");
     }
     Ok(((x % m) + m) % m)
 }
 
 fn mod_pow_bigint(base: &BigInt, exp: &BigInt, modulus: &BigInt) -> Result<BigInt> {
     if *modulus == BigInt::ZERO {
-        anyhow::bail!("Modulus must be non-zero");
+        hc_error::bail!("Modulus must be non-zero");
     }
     let base_uint = ((base % modulus) + modulus) % modulus;
     let exp_uint = exp.to_biguint().unwrap();
@@ -725,14 +725,14 @@ pub const MAX_POLLARD_P1_BOUND: u64 = 10_000_000;
 
 pub fn pollard_p1(n: &BigUint, b: u64) -> Result<(BigUint, BigUint)> {
     if b > MAX_POLLARD_P1_BOUND {
-        anyhow::bail!(
+        hc_error::bail!(
             "Smoothness bound B exceeds the maximum allowed limit of {MAX_POLLARD_P1_BOUND} to prevent DoS"
         );
     }
     check_max_bits(n, "Modulus n")?;
 
     if n <= &BigUint::ONE {
-        anyhow::bail!("Cannot factorize n <= 1");
+        hc_error::bail!("Cannot factorize n <= 1");
     }
 
     if !n.bit(0) {
@@ -759,7 +759,7 @@ pub fn pollard_p1(n: &BigUint, b: u64) -> Result<(BigUint, BigUint)> {
             return Ok((g, q));
         }
         if &g == n {
-            anyhow::bail!("Pollard p-1 failed: GCD equals n (try smaller bound)");
+            hc_error::bail!("Pollard p-1 failed: GCD equals n (try smaller bound)");
         }
     }
 
@@ -772,7 +772,7 @@ pub fn pollard_p1(n: &BigUint, b: u64) -> Result<(BigUint, BigUint)> {
         }
     }
 
-    anyhow::bail!("Pollard p-1 failed to factor n with bound B={b}")
+    hc_error::bail!("Pollard p-1 failed to factor n with bound B={b}")
 }
 
 #[must_use]

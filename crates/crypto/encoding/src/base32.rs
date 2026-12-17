@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 
 const ALPHABET: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
@@ -85,7 +85,7 @@ fn decode_bytes(input: &str) -> Result<Vec<u8>> {
         }
         let value = DECODE_LUT[b as usize];
         if value == 255 {
-            anyhow::bail!("Invalid base32 character: {}", b as char);
+            hc_error::bail!("Invalid base32 character: {}", b as char);
         }
         buffer = (buffer << 5) | u32::from(value);
         buffer_length += 5;

@@ -1,6 +1,6 @@
 #![allow(clippy::manual_is_multiple_of)]
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 use num_bigint::BigUint;
 
 use crate::euclid::gcd;
@@ -23,12 +23,12 @@ pub enum PrimesAction {
 pub fn run(action: PrimesAction) -> Result<()> {
     match action {
         PrimesAction::Factorize { n } => {
-            let n: u128 = n.parse().map_err(|_| anyhow::anyhow!("Invalid number"))?;
+            let n: u128 = n.parse().map_err(|_| hc_error::err!("Invalid number"))?;
             let factors = factorize(n);
             println!("{}", format_factors(&factors));
         }
         PrimesAction::Isprime { n } => {
-            let n: u128 = n.parse().map_err(|_| anyhow::anyhow!("Invalid number"))?;
+            let n: u128 = n.parse().map_err(|_| hc_error::err!("Invalid number"))?;
             if is_prime(n) {
                 println!("{n} is prime");
             } else {
@@ -512,7 +512,7 @@ fn factor_recursive_biguint(n: BigUint, factors: &mut Vec<BigUint>) {
 
 pub fn pollard_rho_biguint(n: &BigUint) -> Result<(BigUint, BigUint)> {
     if n <= &BigUint::ONE {
-        anyhow::bail!("Cannot factorize n <= 1");
+        hc_error::bail!("Cannot factorize n <= 1");
     }
 
     if !n.bit(0) {
@@ -524,7 +524,7 @@ pub fn pollard_rho_biguint(n: &BigUint) -> Result<(BigUint, BigUint)> {
     if let Ok(n_u128) = u128::try_from(n) {
         let factor = pollard_rho(n_u128);
         if factor == n_u128 || factor == 1 {
-            anyhow::bail!("Pollard's Rho failed to factor n");
+            hc_error::bail!("Pollard's Rho failed to factor n");
         }
         let d = BigUint::from(factor);
         let q = n / &d;
@@ -542,7 +542,7 @@ pub fn pollard_rho_biguint(n: &BigUint) -> Result<(BigUint, BigUint)> {
         }
     }
 
-    anyhow::bail!("Pollard's Rho failed to factor n")
+    hc_error::bail!("Pollard's Rho failed to factor n")
 }
 
 fn pollard_rho_brent(n: &BigUint, c: &BigUint) -> Option<BigUint> {

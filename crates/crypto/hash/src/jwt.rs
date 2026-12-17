@@ -1,7 +1,7 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
 use hc_digest::{Digest, Sha256, Sha384, Sha512};
 use hc_encoding::base64::{decode_url_safe, encode_url_safe};
+use hc_error::{Context, Result};
 use rayon::prelude::*;
 use std::fmt::Write as _;
 use std::io::Read;
@@ -95,7 +95,7 @@ pub fn run(action: JwtAction) -> Result<()> {
             } else if let Some(t) = token {
                 decode(&t)?.payload
             } else {
-                anyhow::bail!("Provide a token or --payload");
+                hc_error::bail!("Provide a token or --payload");
             };
             let forged = forge_none(&payload_json)?;
             println!("{forged}");
@@ -141,7 +141,7 @@ pub const MAX_JWT_KEY_BYTES: usize = 1024 * 1024;
 fn split_jwt(token: &str) -> Result<[&str; 3]> {
     let token = token.trim();
     if token.len() > MAX_JWT_LEN {
-        anyhow::bail!(
+        hc_error::bail!(
             "JWT exceeds maximum length of {MAX_JWT_LEN} bytes to prevent Denial of Service"
         );
     }
@@ -149,7 +149,7 @@ fn split_jwt(token: &str) -> Result<[&str; 3]> {
     let mut parts = token.splitn(4, '.');
     match (parts.next(), parts.next(), parts.next(), parts.next()) {
         (Some(header), Some(payload), Some(signature), None) => Ok([header, payload, signature]),
-        _ => anyhow::bail!("Invalid JWT format: expected 3 dot-separated parts"),
+        _ => hc_error::bail!("Invalid JWT format: expected 3 dot-separated parts"),
     }
 }
 
@@ -249,7 +249,7 @@ fn hs_mac(alg: &str, secret: &[u8], message: &[u8]) -> Result<Vec<u8>> {
         "HS256" => Ok(hmac_digest::<Sha256>(secret, message, 64)),
         "HS384" => Ok(hmac_digest::<Sha384>(secret, message, 128)),
         "HS512" => Ok(hmac_digest::<Sha512>(secret, message, 128)),
-        other => anyhow::bail!("Unsupported or non-HMAC algorithm for crack: {other}"),
+        other => hc_error::bail!("Unsupported or non-HMAC algorithm for crack: {other}"),
     }
 }
 
@@ -257,7 +257,7 @@ fn prepare_hs_crack(token: &str) -> Result<(String, String, Vec<u8>)> {
     let parts = decode(token)?;
     let alg = extract_algorithm(&parts.header).to_ascii_uppercase();
     if !matches!(alg.as_str(), "HS256" | "HS384" | "HS512") {
-        anyhow::bail!("Token algorithm is {alg} (need HS256/HS384/HS512 for dictionary crack)");
+        hc_error::bail!("Token algorithm is {alg} (need HS256/HS384/HS512 for dictionary crack)");
     }
     let msg = signing_input(token)?;
     let expected = signature_bytes(token)?;
@@ -316,7 +316,7 @@ pub fn read_jwt_bytes_with_limit(path: &Path, max_bytes: usize) -> Result<Vec<u8
         .read_to_end(&mut buf)
         .with_context(|| format!("Failed to read file: {}", path.display()))?;
     if buf.len() > max_bytes {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
@@ -426,7 +426,7 @@ pub fn crack_hmac_secret(token: &str, wordlist: &Path) -> Result<Option<String>>
 /// Forge alg=none token (header with none + given payload + empty signature).
 pub fn forge_none(payload_json: &str) -> Result<String> {
     if payload_json.len() > MAX_JWT_LEN {
-        anyhow::bail!(
+        hc_error::bail!(
             "JWT payload exceeds maximum length of {MAX_JWT_LEN} bytes to prevent Denial of Service"
         );
     }
@@ -444,7 +444,7 @@ pub fn forge_alg_confusion(token: &str, key: &[u8], alg: &str) -> Result<String>
     let parts = decode(token)?;
     let alg_up = alg.to_ascii_uppercase();
     if !matches!(alg_up.as_str(), "HS256" | "HS384" | "HS512") {
-        anyhow::bail!("Forge algorithm must be HS256, HS384, or HS512");
+        hc_error::bail!("Forge algorithm must be HS256, HS384, or HS512");
     }
 
     let mut header_val: serde_json::Value =

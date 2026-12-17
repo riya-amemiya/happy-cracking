@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 
 #[derive(Subcommand)]
 pub enum BeaufortAction {
@@ -33,7 +33,7 @@ pub fn run(action: BeaufortAction) -> Result<()> {
 pub fn cipher(input: &str, key: &str) -> Result<String> {
     let key_bytes = key.as_bytes();
     if key_bytes.is_empty() || !key_bytes.iter().all(u8::is_ascii_alphabetic) {
-        anyhow::bail!("Key must be non-empty and contain only alphabetic characters");
+        hc_error::bail!("Key must be non-empty and contain only alphabetic characters");
     }
 
     let shifts: Vec<u8> = key_bytes.iter().map(|&kb| (kb | 0x20) - b'a').collect();

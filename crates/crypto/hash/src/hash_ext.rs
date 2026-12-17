@@ -1,6 +1,6 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
 use hc_digest::sha256::compress256;
+use hc_error::{Context, Result};
 
 #[derive(Subcommand)]
 pub enum HashExtAction {
@@ -49,14 +49,14 @@ pub fn sha256_extend(
     append: &[u8],
 ) -> Result<ExtensionResult> {
     if append.len() > MAX_APPEND_LEN {
-        anyhow::bail!(
+        hc_error::bail!(
             "Append data exceeds maximum length of {MAX_APPEND_LEN} bytes to prevent Denial of Service"
         );
     }
 
     let original_hash_hex = original_hash_hex.trim();
     if original_hash_hex.len() > MAX_ORIGINAL_HASH_HEX_LEN {
-        anyhow::bail!(
+        hc_error::bail!(
             "Original hash exceeds maximum length of {MAX_ORIGINAL_HASH_HEX_LEN} hex characters to prevent Denial of Service"
         );
     }
@@ -64,7 +64,7 @@ pub fn sha256_extend(
     let hash_bytes =
         hc_encoding::hex::decode_hex(original_hash_hex).context("Invalid hex in original hash")?;
     if hash_bytes.len() != 32 {
-        anyhow::bail!(
+        hc_error::bail!(
             "SHA-256 hash must be 32 bytes (64 hex chars), got {}",
             hash_bytes.len()
         );

@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 use num_bigint::{BigInt, BigUint, ToBigInt};
 use std::collections::HashMap;
 
@@ -85,7 +85,7 @@ pub fn run(action: EcAction) -> Result<()> {
             let b = parse_ec_int(&b, "b")?;
             let p = parse_ec_int(&p, "p")?;
             if p == BigInt::ZERO {
-                anyhow::bail!("Modulus p must be non-zero");
+                hc_error::bail!("Modulus p must be non-zero");
             }
             validate_point_on_curve(&p1, &a, &b, &p)?;
             validate_point_on_curve(&p2, &a, &b, &p)?;
@@ -99,7 +99,7 @@ pub fn run(action: EcAction) -> Result<()> {
             let b = parse_ec_int(&b, "b")?;
             let p = parse_ec_int(&p, "p")?;
             if p == BigInt::ZERO {
-                anyhow::bail!("Modulus p must be non-zero");
+                hc_error::bail!("Modulus p must be non-zero");
             }
             validate_point_on_curve(&pt, &a, &b, &p)?;
             let result = scalar_multiply(&pt, &n, &a, &p)?;
@@ -111,7 +111,7 @@ pub fn run(action: EcAction) -> Result<()> {
             let b = parse_ec_int(&b, "b")?;
             let p = parse_ec_int(&p, "p")?;
             if p == BigInt::ZERO {
-                anyhow::bail!("Modulus p must be non-zero");
+                hc_error::bail!("Modulus p must be non-zero");
             }
             validate_point_on_curve(&pt, &a, &b, &p)?;
             let ord = point_order(&pt, &a, &p)?;
@@ -131,7 +131,7 @@ pub fn run(action: EcAction) -> Result<()> {
             let b = parse_ec_int(&b, "b")?;
             let p = parse_ec_int(&p, "p")?;
             if p == BigInt::ZERO {
-                anyhow::bail!("Modulus p must be non-zero");
+                hc_error::bail!("Modulus p must be non-zero");
             }
             let order = parse_ec_uint(&order, "order")?;
             validate_point_on_curve(&generator_pt, &a, &b, &p)?;
@@ -155,7 +155,7 @@ pub const MAX_EC_DEC_LEN: usize = 4_933;
 
 fn check_max_bits(bits: u64, name: &str) -> Result<()> {
     if bits > MAX_EC_BITS {
-        anyhow::bail!(
+        hc_error::bail!(
             "{name} exceeds the maximum allowed size of {MAX_EC_BITS} bits to prevent Denial of Service"
         );
     }
@@ -177,7 +177,7 @@ pub fn parse_ec_int(s: &str, name: &str) -> Result<BigInt> {
         _ => s,
     };
     if digits.len() > MAX_EC_DEC_LEN {
-        anyhow::bail!(
+        hc_error::bail!(
             "{name} exceeds the maximum allowed size of {MAX_EC_BITS} bits to prevent Denial of Service"
         );
     }
@@ -188,7 +188,7 @@ pub fn parse_ec_int(s: &str, name: &str) -> Result<BigInt> {
 pub fn parse_ec_uint(s: &str, name: &str) -> Result<BigUint> {
     let s = s.trim();
     if s.len() > MAX_EC_DEC_LEN {
-        anyhow::bail!(
+        hc_error::bail!(
             "{name} exceeds the maximum allowed size of {MAX_EC_BITS} bits to prevent Denial of Service"
         );
     }
@@ -203,7 +203,7 @@ pub fn parse_point(s: &str) -> Result<ECPoint> {
     }
     let parts: Vec<&str> = s.split(',').collect();
     if parts.len() != 2 {
-        anyhow::bail!("Point must be 'x,y' or 'inf', got '{s}'");
+        hc_error::bail!("Point must be 'x,y' or 'inf', got '{s}'");
     }
     let x = parse_ec_int(parts[0], "Point x coordinate")?;
     let y = parse_ec_int(parts[1], "Point y coordinate")?;
@@ -241,7 +241,7 @@ fn validate_point_on_curve(point: &ECPoint, a: &BigInt, b: &BigInt, p: &BigInt) 
     check_max_bits(p.bits(), "Modulus p")?;
     check_point_bits(point)?;
     if !is_on_curve(point, a, b, p) {
-        anyhow::bail!(
+        hc_error::bail!(
             "Point {} is not on the curve y^2 = x^3 + {}x + {} (mod {})",
             format_point(point),
             a,
@@ -255,7 +255,7 @@ fn validate_point_on_curve(point: &ECPoint, a: &BigInt, b: &BigInt, p: &BigInt) 
 fn mod_inverse(a: &BigInt, p: &BigInt) -> Result<BigInt> {
     let (gcd, x, _) = extended_gcd(a, p);
     if gcd != BigInt::ONE {
-        anyhow::bail!("Modular inverse does not exist");
+        hc_error::bail!("Modular inverse does not exist");
     }
     Ok(((x % p) + p) % p)
 }
@@ -266,7 +266,7 @@ fn modp(a: &BigInt, p: &BigInt) -> BigInt {
 
 pub fn point_add(p1: &ECPoint, p2: &ECPoint, a: &BigInt, p: &BigInt) -> Result<ECPoint> {
     if *p == BigInt::ZERO {
-        anyhow::bail!("Modulus p must be non-zero");
+        hc_error::bail!("Modulus p must be non-zero");
     }
     check_max_bits(a.bits(), "Curve parameter a")?;
     check_max_bits(p.bits(), "Modulus p")?;
@@ -312,7 +312,7 @@ pub fn point_add(p1: &ECPoint, p2: &ECPoint, a: &BigInt, p: &BigInt) -> Result<E
 
 pub fn scalar_multiply(point: &ECPoint, n: &BigUint, a: &BigInt, p: &BigInt) -> Result<ECPoint> {
     if *p == BigInt::ZERO {
-        anyhow::bail!("Modulus p must be non-zero");
+        hc_error::bail!("Modulus p must be non-zero");
     }
     check_max_bits(a.bits(), "Curve parameter a")?;
     check_max_bits(p.bits(), "Modulus p")?;
@@ -339,7 +339,7 @@ pub fn scalar_multiply(point: &ECPoint, n: &BigUint, a: &BigInt, p: &BigInt) -> 
 
 pub fn point_order(point: &ECPoint, a: &BigInt, p: &BigInt) -> Result<BigUint> {
     if *p == BigInt::ZERO {
-        anyhow::bail!("Modulus p must be non-zero");
+        hc_error::bail!("Modulus p must be non-zero");
     }
     check_max_bits(a.bits(), "Curve parameter a")?;
     check_max_bits(p.bits(), "Modulus p")?;
@@ -358,10 +358,10 @@ pub fn point_order(point: &ECPoint, a: &BigInt, p: &BigInt) -> Result<BigUint> {
 
     loop {
         if n > max_order {
-            anyhow::bail!("Could not find point order within Hasse bound");
+            hc_error::bail!("Could not find point order within Hasse bound");
         }
         if iterations > MAX_POINT_ORDER_ITERATIONS {
-            anyhow::bail!(
+            hc_error::bail!(
                 "Point order calculation limit exceeded (limit: {MAX_POINT_ORDER_ITERATIONS})"
             );
         }
@@ -384,7 +384,7 @@ fn bsgs_ecdlp(
     let m_val = order.sqrt() + BigUint::ONE;
 
     if m_val > BigUint::from(MAX_BSGS_ITERATIONS) {
-        anyhow::bail!(
+        hc_error::bail!(
             "Order too large for BSGS algorithm (limit: sqrt(order) <= {MAX_BSGS_ITERATIONS})"
         );
     }
@@ -414,7 +414,7 @@ fn bsgs_ecdlp(
         i += BigUint::ONE;
     }
 
-    anyhow::bail!("BSGS failed to find discrete log");
+    hc_error::bail!("BSGS failed to find discrete log");
 }
 
 // -(x, y) = (x, -y mod p).
@@ -436,7 +436,7 @@ pub fn pohlig_hellman(
     order: &BigUint,
 ) -> Result<BigUint> {
     if *p == BigInt::ZERO {
-        anyhow::bail!("Modulus p must be non-zero");
+        hc_error::bail!("Modulus p must be non-zero");
     }
     check_max_bits(a.bits(), "Curve parameter a")?;
     check_max_bits(p.bits(), "Modulus p")?;
@@ -446,7 +446,7 @@ pub fn pohlig_hellman(
     let factors = factor_biguint(order);
 
     if factors.is_empty() {
-        anyhow::bail!("Order must be > 1");
+        hc_error::bail!("Order must be > 1");
     }
 
     let mut residues: Vec<BigUint> = Vec::new();
@@ -511,7 +511,7 @@ fn factor_biguint(n: &BigUint) -> Vec<(BigUint, u32)> {
 
 fn crt(residues: &[BigUint], moduli: &[BigUint]) -> Result<BigUint> {
     if residues.is_empty() {
-        anyhow::bail!("CRT requires at least one congruence");
+        hc_error::bail!("CRT requires at least one congruence");
     }
 
     let big_m: BigUint = moduli.iter().fold(BigUint::ONE, |acc, m| acc * m);
@@ -527,7 +527,7 @@ fn crt(residues: &[BigUint], moduli: &[BigUint]) -> Result<BigUint> {
 
         let (gcd, yi, _) = extended_gcd(&cofactor, &modulus_int);
         if gcd != BigInt::ONE {
-            anyhow::bail!("Moduli must be pairwise coprime for CRT");
+            hc_error::bail!("Moduli must be pairwise coprime for CRT");
         }
 
         x = (x + residue_int * cofactor * yi) % &big_m_int;

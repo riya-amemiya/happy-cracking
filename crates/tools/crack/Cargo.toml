@@ -7,10 +7,10 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-anyhow.workspace = true
 clap.workspace = true
 hc-digest.workspace = true
 hc-encoding.workspace = true
+hc-error.workspace = true
 rand.workspace = true
 rayon.workspace = true
 zip = { version = "9.9.0", default-features = false, features = [

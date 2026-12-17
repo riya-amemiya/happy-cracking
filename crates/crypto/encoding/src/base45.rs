@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 
 const ALPHABET: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
 
@@ -73,7 +73,7 @@ pub fn encode(data: &[u8]) -> String {
 fn decode_digit(byte: u8) -> Result<u32> {
     let v = DECODE_TABLE[byte as usize];
     if v == 255 {
-        anyhow::bail!("Invalid Base45 character: {}", byte as char);
+        hc_error::bail!("Invalid Base45 character: {}", byte as char);
     }
     Ok(u32::from(v))
 }
@@ -92,7 +92,7 @@ pub fn decode(s: &str) -> Result<Vec<u8>> {
             + decode_digit(chunk[1])? * 45
             + decode_digit(chunk[2])? * 45 * 45;
         if n > 0xFFFF {
-            anyhow::bail!("Invalid Base45 group: value {n} exceeds 0xFFFF");
+            hc_error::bail!("Invalid Base45 group: value {n} exceeds 0xFFFF");
         }
         result.push((n / 256) as u8);
         result.push((n % 256) as u8);
@@ -103,12 +103,12 @@ pub fn decode(s: &str) -> Result<Vec<u8>> {
         [x, y] => {
             let n = decode_digit(*x)? + decode_digit(*y)? * 45;
             if n > 0xFF {
-                anyhow::bail!("Invalid Base45 group: value {n} exceeds 0xFF");
+                hc_error::bail!("Invalid Base45 group: value {n} exceeds 0xFF");
             }
             result.push(n as u8);
         }
         _ => {
-            anyhow::bail!("Invalid Base45 length: trailing group must be 2 characters");
+            hc_error::bail!("Invalid Base45 length: trailing group must be 2 characters");
         }
     }
 

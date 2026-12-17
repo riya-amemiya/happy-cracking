@@ -1,6 +1,6 @@
-use anyhow::Result;
 use clap::Subcommand;
 use hc_encoding::hex as hc_hex;
+use hc_error::Result;
 use std::fmt::Write as _;
 
 #[derive(Subcommand)]
@@ -87,7 +87,7 @@ pub const MAX_CRACK_TOP: usize = 32;
 
 pub fn check_crib_len(crib: &str) -> Result<()> {
     if crib.len() > MAX_CRIB_LEN {
-        anyhow::bail!(
+        hc_error::bail!(
             "Crib exceeds maximum length of {MAX_CRIB_LEN} bytes to prevent Denial of Service"
         );
     }
@@ -96,7 +96,7 @@ pub fn check_crib_len(crib: &str) -> Result<()> {
 
 pub fn check_crib_hit_limit(limit: usize) -> Result<()> {
     if limit > MAX_CRIB_HITS {
-        anyhow::bail!(
+        hc_error::bail!(
             "Crib hit limit {limit} exceeds the maximum allowed of {MAX_CRIB_HITS} to prevent Denial of Service"
         );
     }
@@ -105,7 +105,7 @@ pub fn check_crib_hit_limit(limit: usize) -> Result<()> {
 
 pub fn check_crack_top(top: usize) -> Result<()> {
     if top > MAX_CRACK_TOP {
-        anyhow::bail!(
+        hc_error::bail!(
             "Crack candidate limit {top} exceeds the maximum allowed of {MAX_CRACK_TOP} to prevent Denial of Service"
         );
     }
@@ -117,7 +117,7 @@ fn bounded_xor_hex(hex_str: &str, max_bytes: usize) -> Result<&str> {
     let max_bytes = max_bytes.min(MAX_XOR_BYTES);
     let max_chars = max_bytes.saturating_mul(2);
     if hex_str.len() > max_chars {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
@@ -127,7 +127,7 @@ fn bounded_xor_hex(hex_str: &str, max_bytes: usize) -> Result<&str> {
 fn invalid_xor_hex<T>(hex_str: &str) -> Result<T> {
     match hc_hex::decode_hex(hex_str) {
         Err(err) => Err(err.context("Failed to decode input hex")),
-        Ok(_) => Err(anyhow::anyhow!("Failed to decode input hex")),
+        Ok(_) => Err(hc_error::err!("Failed to decode input hex")),
     }
 }
 
@@ -173,7 +173,7 @@ pub fn xor_hex_with_limit(
 pub fn ascii_key_bytes_with_limit(key: &str, max_bytes: usize) -> Result<Vec<u8>> {
     let max_bytes = max_bytes.min(MAX_XOR_BYTES);
     if key.len() > max_bytes {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
@@ -315,10 +315,10 @@ const KEYLEN_HAMMING_SAMPLE_BYTES: usize = 4096;
 
 pub fn check_key_length(len: usize) -> Result<()> {
     if len == 0 {
-        anyhow::bail!("Key length must be at least 1");
+        hc_error::bail!("Key length must be at least 1");
     }
     if len > MAX_KEY_LENGTH {
-        anyhow::bail!(
+        hc_error::bail!(
             "Key length {len} exceeds the maximum allowed of {MAX_KEY_LENGTH} to prevent Denial of Service"
         );
     }
@@ -367,7 +367,7 @@ fn run_crack(input: &str, max_len: usize, top: usize, key_length: Option<usize>)
     }
     let input_bytes = decode_xor_hex_with_limit(input, MAX_XOR_BYTES)?;
     if input_bytes.is_empty() {
-        anyhow::bail!("Input is empty");
+        hc_error::bail!("Input is empty");
     }
 
     let candidates = crack_repeating_key(&input_bytes, max_len, top, key_length);
@@ -405,10 +405,10 @@ fn run_crib(input: &str, crib: &str, limit: usize) -> Result<()> {
     let input_bytes = decode_xor_hex_with_limit(input, MAX_XOR_BYTES)?;
     let crib_bytes = crib.as_bytes();
     if crib_bytes.is_empty() {
-        anyhow::bail!("Crib must not be empty");
+        hc_error::bail!("Crib must not be empty");
     }
     if crib_bytes.len() > input_bytes.len() {
-        anyhow::bail!("Crib longer than ciphertext");
+        hc_error::bail!("Crib longer than ciphertext");
     }
 
     let hits = crib_drag_with_limit(&input_bytes, crib_bytes, limit.saturating_add(1));

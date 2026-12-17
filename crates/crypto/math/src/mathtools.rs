@@ -1,6 +1,6 @@
 #![allow(clippy::manual_is_multiple_of)]
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 use num_bigint::{BigInt, BigUint};
 
 use crate::euclid::extended_gcd;
@@ -83,12 +83,12 @@ pub fn lcm(a: u128, b: u128) -> Result<u128> {
     let g = gcd(a, b);
     (a / g)
         .checked_mul(b)
-        .ok_or_else(|| anyhow::anyhow!("LCM overflow"))
+        .ok_or_else(|| hc_error::err!("LCM overflow"))
 }
 
 pub fn modinv(a: u128, m: u128) -> Result<u128> {
     if m == 0 {
-        anyhow::bail!("Modulus must be non-zero");
+        hc_error::bail!("Modulus must be non-zero");
     }
     if m == 1 {
         return Ok(0);
@@ -102,7 +102,7 @@ pub fn modinv(a: u128, m: u128) -> Result<u128> {
     let (gcd, x, _) = extended_gcd(&a_big, &m_big);
 
     if gcd != BigInt::ONE {
-        anyhow::bail!("Modular inverse does not exist (gcd({a}, {m}) = {gcd})");
+        hc_error::bail!("Modular inverse does not exist (gcd({a}, {m}) = {gcd})");
     }
 
     // x might be negative, ensure positive result in [0, m)
@@ -113,7 +113,7 @@ pub fn modinv(a: u128, m: u128) -> Result<u128> {
 
 pub fn modpow(base: u128, exp: u128, m: u128) -> Result<u128> {
     if m == 0 {
-        anyhow::bail!("Modulus must be non-zero");
+        hc_error::bail!("Modulus must be non-zero");
     }
     if m == 1 {
         return Ok(0);
@@ -176,7 +176,7 @@ pub struct Montgomery64 {
 impl Montgomery64 {
     pub fn new(m: u64) -> Result<Self> {
         if m % 2 == 0 {
-            anyhow::bail!("Modulus must be odd");
+            hc_error::bail!("Modulus must be odd");
         }
 
         // Calculate -m^-1 mod 2^64 using Newton's method
@@ -287,7 +287,7 @@ pub struct Montgomery {
 impl Montgomery {
     pub fn new(m: u128) -> Result<Self> {
         if m % 2 == 0 {
-            anyhow::bail!("Modulus must be odd for Montgomery arithmetic");
+            hc_error::bail!("Modulus must be odd for Montgomery arithmetic");
         }
 
         // Calculate -m^-1 mod 2^128 using Newton's method

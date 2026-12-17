@@ -1,5 +1,5 @@
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 
 #[derive(Subcommand)]
 pub enum A1z26Action {
@@ -19,7 +19,7 @@ pub const MAX_A1Z26_DIGITS: usize = 2;
 
 pub fn check_a1z26_digits(digits: &str) -> Result<()> {
     if digits.len() > MAX_A1Z26_DIGITS {
-        anyhow::bail!(
+        hc_error::bail!(
             "A1Z26 number exceeds maximum of {MAX_A1Z26_DIGITS} digits to prevent Denial of Service"
         );
     }
@@ -71,7 +71,7 @@ pub fn encode(input: &str) -> String {
 
 fn letter_from_a1z26(n: u8) -> Result<char> {
     if !(1..=26).contains(&n) {
-        anyhow::bail!("Number {n} is out of range (1-26)");
+        hc_error::bail!("Number {n} is out of range (1-26)");
     }
     Ok((b'A' + n - 1) as char)
 }
@@ -94,7 +94,7 @@ pub fn decode(input: &str) -> Result<String> {
             if b.is_ascii_digit() {
                 digits += 1;
                 if usize::from(digits) > MAX_A1Z26_DIGITS {
-                    anyhow::bail!(
+                    hc_error::bail!(
                         "A1Z26 number exceeds maximum of {MAX_A1Z26_DIGITS} digits to prevent Denial of Service"
                     );
                 }

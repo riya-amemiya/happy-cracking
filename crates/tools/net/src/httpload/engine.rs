@@ -1,6 +1,6 @@
 use super::histogram::Histogram;
 use super::{LoadReport, MAX_URL_LEN, Prepared, build_request, head, new_histogram};
-use anyhow::{Context, Result};
+use hc_error::{Context, Result};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{
