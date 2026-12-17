@@ -558,11 +558,7 @@ fn zsh_positionals(doc: &Doc) -> String {
             .replace(']', "\\]")
             .replace('\'', "'\\''")
             .replace(':', "\\:");
-        ret.push(format!(
-            "':{}{help}:{}' \\",
-            arg.id,
-            zsh_values(arg)
-        ));
+        ret.push(format!("':{}{help}:{}' \\", arg.id, zsh_values(arg)));
     }
     ret.join("\n")
 }

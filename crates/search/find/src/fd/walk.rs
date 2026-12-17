@@ -607,11 +607,7 @@ fn build_walker(paths: &[PathBuf], config: &Config) -> Result<WalkBuilder, Strin
     Ok(builder)
 }
 
-pub(super) fn scan(
-    paths: &[PathBuf],
-    patterns: &[Regex],
-    config: &Config,
-) -> Result<Exit, String> {
+pub(super) fn scan(paths: &[PathBuf], patterns: &[Regex], config: &Config) -> Result<Exit, String> {
     let builder = build_walker(paths, config)?;
     let cwd = if config.is(Set::FullPath) {
         Some(std::env::current_dir().map_err(|e| e.to_string())?)

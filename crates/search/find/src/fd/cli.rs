@@ -984,7 +984,8 @@ pub(super) enum ColorWhen {
     Never,
 }
 
-pub(super) const COLOR_VALUES: [ColorWhen; 3] = [ColorWhen::Auto, ColorWhen::Always, ColorWhen::Never];
+pub(super) const COLOR_VALUES: [ColorWhen; 3] =
+    [ColorWhen::Auto, ColorWhen::Always, ColorWhen::Never];
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub(super) enum StripCwdWhen {

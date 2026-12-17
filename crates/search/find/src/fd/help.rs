@@ -463,8 +463,8 @@ fn section(out: &mut String, specs: &[&Spec], name: &str, long: bool, term: usiz
     let taken = longest + 4;
     let next_line = long
         || specs.iter().any(|spec| {
-            let width = display_width(&about(spec, name, false))
-                + display_width(&spec_vals(spec, false));
+            let width =
+                display_width(&about(spec, name, false)) + display_width(&spec_vals(spec, false));
             term >= taken && (taken as f32 / term as f32) > 0.40 && width > term - taken
         });
     let rows = Rows {
@@ -491,8 +491,16 @@ pub(super) fn render(name: &str, long: bool, width: usize, paint: Paint) -> Stri
         .iter()
         .filter(|spec| !spec.has(HIDE) && (long || !spec.has(HIDE_SHORT)))
         .collect();
-    let positionals: Vec<&Spec> = shown.iter().copied().filter(|s| s.is_positional()).collect();
-    let options: Vec<&Spec> = shown.iter().copied().filter(|s| !s.is_positional()).collect();
+    let positionals: Vec<&Spec> = shown
+        .iter()
+        .copied()
+        .filter(|s| s.is_positional())
+        .collect();
+    let options: Vec<&Spec> = shown
+        .iter()
+        .copied()
+        .filter(|s| !s.is_positional())
+        .collect();
     let mut out = format!(
         "A program to find entries in your filesystem\n\n{}Usage:{} {}\n\n",
         paint.header,
