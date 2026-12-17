@@ -7,10 +7,11 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-aes.workspace = true
+hc-aes.workspace = true
 hc-digest.workspace = true
 hc-hash.workspace = true
 hc-inflate.workspace = true
+hc-par.workspace = true
 
 [dev-dependencies]
 hc-encoding.workspace = true

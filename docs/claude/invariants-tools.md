@@ -42,7 +42,10 @@
   of WinZip AES, which stores no CRC-32. A ZipCrypto entry with Deflate is
   decrypted in steps of `PROBES`, 256 bytes, 4 KiB, and 64 KiB, and a start
   that `hc_inflate::inflate_prefix` finds invalid ends the decryption, so a
-  wrong password that passes the check byte costs no full decryption.
+  wrong password that passes the check byte costs no full decryption. A
+  WinZip AES entry returns nothing unless its HMAC-SHA1 matches, also when
+  `winzip::inflate` decompresses the pieces while the HMAC runs on another
+  thread.
   `zip_test.rs` compares its results with archives that the `zip` crate
   writes.
 - `auto --recursive` refuses a depth above `MAX_DECODE_DEPTH`, 12, and stops

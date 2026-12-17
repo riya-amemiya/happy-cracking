@@ -1,4 +1,4 @@
-# Invariants of the Encodings, the Ciphers, the Hashes, the Math, the Big Integers, and Noise
+# Invariants of the Encodings, the Ciphers, the Hashes, the Math, the Big Integers, AES, and Noise
 
 ## Limits and their order
 
@@ -127,6 +127,27 @@
   lints refuse `#[inline(always)]`, and the 26-bit lanes of `poly1305`
   only under `cfg!(target_feature = "avx2")` from 1024 bytes and on aarch64
   from 4096 bytes, where they beat the 44-bit limbs.
+
+## AES
+
+- `hc-aes` has no `unsafe` and no dependency. `Aes` reads no memory at an
+  address that depends on the key or the data and takes no branch on them.
+  `TableAes` and the table blocks of `HybridAes` index their tables with
+  bytes of the state, so their timing depends on the cache, and only the
+  WinZip AES entries of `hc-zip`, which `zipcrack` decrypts with passwords
+  that it tries itself, run on `HybridAes`.
+- `Aes::new`, `TableAes::new`, and `HybridAes::new` return `None` for a key of
+  any length other than 16, 24, or 32 bytes.
+- `table_test.rs` pins the examples of appendix C of FIPS-197 for the three
+  key lengths, and `aes_test.rs` pins the ECB vectors of NIST. `aes_test.rs`
+  compares `Aes` with `TableAes` on runs of 1 to 20 blocks and
+  `table_test.rs` compares `HybridAes` with `TableAes` on runs of 0 to 60
+  blocks, so a change to a round, the key schedule, a table, or the split of
+  `HybridAes` keeps all three types equal. `table_test.rs` also compares
+  `apply_ctr_le` with `TableAes` on each counter, including counters that
+  change more than their low byte and that wrap, so a change to the
+  precomputed first two rounds or to the bitsliced placement of the second
+  round keeps the counter mode equal to the block cipher.
 
 ## Output and pinned results
 

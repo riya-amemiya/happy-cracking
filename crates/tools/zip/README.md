@@ -43,7 +43,11 @@ fn main() -> Result<(), hc_zip::Error> {
 
 `Entry::decrypt` returns the data only when everything holds: the WinZip authentication code, the Deflate stream, the output limit, and the CRC-32, which AE-2 entries leave out. A ZipCrypto entry in Deflate is decrypted up to 256 bytes first, then up to 4 KiB and 64 KiB, and each of those starts is decoded with `hc_inflate::inflate_prefix`, so a wrong password that passes the header check is refused after a few hundred bytes instead of after the whole entry, and a stream that ends inside a start is not decrypted further.
 
+A WinZip AES entry is decrypted with `HybridAes` of `hc-aes`. When `hc-par` allows more than one thread, the PBKDF2 blocks of the keys are derived on separate threads. A Stored entry then runs the HMAC-SHA1 of the data on its own thread while the AES-CTR runs over pieces of 16 KiB on the others. A Deflate entry runs the AES-CTR over the pieces and then the HMAC-SHA1 on one thread, and is decoded with `hc_inflate::inflate_pieces` from each piece as soon as it is decrypted. The output is returned only when the HMAC-SHA1 matches.
+
 ## Related crates
+
+- [`hc-aes`](https://crates.io/crates/hc-aes): the AES of the WinZip AES entries of this crate
 
 - [`hc-crack`](https://crates.io/crates/hc-crack): password cracking whose `zipcrack` module reads archives with this crate
 - [`hc-inflate`](https://crates.io/crates/hc-inflate): the Deflate decoder of this crate

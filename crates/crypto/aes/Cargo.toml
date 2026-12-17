@@ -1,0 +1,13 @@
+[package]
+edition.workspace = true
+name = "hc-aes"
+version.workspace = true
+description = "AES-128, AES-192, and AES-256 block ciphers in safe Rust written for happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dev-dependencies]
+hc-encoding.workspace = true
+
+[lints]
+workspace = true

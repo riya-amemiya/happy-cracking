@@ -33,8 +33,9 @@ fn main() {
 | `inflate`                  | Decodes a raw DEFLATE stream whose output fits in a limit                                                  |
 | `zlib`                     | Decodes a zlib stream and checks its Adler-32                                                              |
 | `inflate_prefix`, `Prefix` | Decodes the start of a raw DEFLATE stream into its whole output, or reports it as truncated or invalid     |
+| `inflate_pieces`           | Decodes a raw DEFLATE stream that arrives as an iterator of slices, taking each slice only when it needs it |
 
-Every function takes the largest output it accepts and refuses a stream whose output would pass it. The bytes after the final block of a stream are ignored. `inflate_prefix` also takes the expected size of the output and allocates that much up front, never more than the limit, so a caller that knows the size, such as a ZIP reader with the size of an entry, writes the output without growing it.
+Every function takes the largest output it accepts and refuses a stream whose output would pass it. The bytes after the final block of a stream are ignored. `inflate_prefix` and `inflate_pieces` also take the expected size of the output and allocate that much up front, never more than the limit, so a caller that knows the size, such as a ZIP reader with the size of an entry, writes the output without growing it. `inflate_pieces` asks its iterator for the next slice only when it has decoded every bit of the current one, so a caller can decrypt or receive the input on another thread and hand over each piece as soon as it is ready.
 
 `inflate_prefix` reports `Prefix::Invalid` only when decoding fails before it has read the last byte it was given, so a valid stream cut at any point is `Prefix::Truncated` or `Prefix::Complete`. A reader of encrypted data can decrypt a few hundred bytes, decode them, and stop at once when the result is invalid, which is the common case for a wrong password.
 

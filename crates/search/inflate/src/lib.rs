@@ -1,3 +1,6 @@
+use std::iter::{self, Empty};
+use std::mem;
+
 #[cfg(test)]
 mod tests;
 
@@ -32,14 +35,27 @@ const VALUE: u32 = 1 << 5;
 const END: u32 = 1 << 6;
 const LINK: u32 = 1 << 7;
 
-struct Bits<'a> {
+struct Bits<'a, R> {
     data: &'a [u8],
     at: usize,
     hold: u64,
     count: u32,
+    rest: R,
 }
 
-impl Bits<'_> {
+impl<'a> Bits<'a, Empty<&'a [u8]>> {
+    fn new(data: &'a [u8]) -> Self {
+        Self {
+            data,
+            at: 0,
+            hold: 0,
+            count: 0,
+            rest: iter::empty(),
+        }
+    }
+}
+
+impl<'a, R: Iterator<Item = &'a [u8]>> Bits<'a, R> {
     #[inline]
     fn refill(&mut self) {
         if let Some(word) = self.data.get(self.at..).and_then(<[u8]>::first_chunk::<8>) {
@@ -55,7 +71,12 @@ impl Bits<'_> {
     fn tail(&mut self) {
         while self.count < 56 {
             let Some(&byte) = self.data.get(self.at) else {
-                break;
+                let Some(next) = self.rest.next() else {
+                    break;
+                };
+                self.data = next;
+                self.at = 0;
+                continue;
             };
             self.hold |= u64::from(byte) << self.count;
             self.at += 1;
@@ -83,6 +104,48 @@ impl Bits<'_> {
 
     fn used(&self) -> usize {
         self.at - (self.count / 8) as usize
+    }
+
+    fn view(&self) -> Bits<'a, Empty<&'a [u8]>> {
+        Bits {
+            data: self.data,
+            at: self.at,
+            hold: self.hold,
+            count: self.count,
+            rest: iter::empty(),
+        }
+    }
+
+    fn resume(&mut self, view: &Bits<'a, Empty<&'a [u8]>>) {
+        self.at = view.at;
+        self.hold = view.hold;
+        self.count = view.count;
+    }
+
+    fn read(&mut self, mut into: &mut [u8]) -> bool {
+        while self.count >= 8
+            && let Some((first, rest)) = mem::take(&mut into).split_first_mut()
+        {
+            *first = self.hold as u8;
+            self.hold >>= 8;
+            self.count -= 8;
+            into = rest;
+        }
+        loop {
+            let ready = (self.data.len() - self.at).min(into.len());
+            let (now, later) = mem::take(&mut into).split_at_mut(ready);
+            now.copy_from_slice(&self.data[self.at..self.at + ready]);
+            self.at += ready;
+            into = later;
+            if into.is_empty() {
+                return true;
+            }
+            let Some(next) = self.rest.next() else {
+                return false;
+            };
+            self.data = next;
+            self.at = 0;
+        }
     }
 }
 
@@ -168,7 +231,7 @@ impl Table {
         self.entries[index]
     }
 
-    fn decode(&self, bits: &mut Bits<'_>) -> Option<usize> {
+    fn decode<'a, R: Iterator<Item = &'a [u8]>>(&self, bits: &mut Bits<'a, R>) -> Option<usize> {
         bits.refill();
         let entry = self.find(bits.hold);
         bits.consume::<true>(entry & 15)?;
@@ -176,33 +239,42 @@ impl Table {
     }
 }
 
-fn stored(bits: &mut Bits<'_>, out: &mut Vec<u8>, at: &mut usize, limit: usize) -> Option<()> {
-    bits.at = bits.used();
-    bits.hold = 0;
-    bits.count = 0;
-    let Some((header, rest)) = bits
-        .data
-        .get(bits.at..)
-        .and_then(<[u8]>::split_first_chunk::<4>)
-    else {
-        bits.at = bits.data.len();
+fn stored<'a, R: Iterator<Item = &'a [u8]>>(
+    bits: &mut Bits<'a, R>,
+    out: &mut Vec<u8>,
+    at: &mut usize,
+    limit: usize,
+) -> Option<()> {
+    bits.hold >>= bits.count % 8;
+    bits.count -= bits.count % 8;
+    if let Some(start) = bits.at.checked_sub((bits.count / 8) as usize) {
+        bits.at = start;
+        bits.hold = 0;
+        bits.count = 0;
+    }
+    let start = bits.at;
+    let mut header = [0; 4];
+    if !bits.read(&mut header) {
         return None;
-    };
+    }
     if header[0] != !header[2] || header[1] != !header[3] {
+        bits.at = start;
         return None;
     }
     let length = usize::from(u16::from_le_bytes([header[0], header[1]]));
-    let Some(body) = rest.get(..length) else {
+    let ready = (bits.count / 8) as usize + bits.data.len() - bits.at;
+    if ready < length && bits.rest.size_hint().1 == Some(0) {
         bits.at = bits.data.len();
         return None;
-    };
+    }
     if *at + length > limit {
         return None;
     }
     grow(out, *at + length, limit);
-    out[*at..*at + length].copy_from_slice(body);
+    if !bits.read(&mut out[*at..*at + length]) {
+        return None;
+    }
     *at += length;
-    bits.at += 4 + length;
     Some(())
 }
 
@@ -256,8 +328,8 @@ fn copy(out: &mut [u8], from: usize, to: usize, length: usize) {
 }
 
 #[inline]
-fn step<const SAFE: bool>(
-    bits: &mut Bits<'_>,
+fn step<'a, const SAFE: bool, R: Iterator<Item = &'a [u8]>>(
+    bits: &mut Bits<'a, R>,
     out: &mut [u8],
     at: &mut usize,
     limit: usize,
@@ -296,8 +368,9 @@ fn step<const SAFE: bool>(
     Some(Symbol::Match(length, distance))
 }
 
+#[inline]
 fn fast(
-    bits: &mut Bits<'_>,
+    bits: &mut Bits<'_, Empty<&[u8]>>,
     out: &mut [u8],
     at: &mut usize,
     limit: usize,
@@ -309,6 +382,7 @@ fn fast(
         at: bits.at,
         hold: bits.hold,
         count: bits.count,
+        rest: iter::empty(),
     };
     let mut position = *at;
     let room = limit.min(out.len());
@@ -316,7 +390,7 @@ fn fast(
         if local.at + 8 > local.data.len() || position + ROOM > room {
             break Some(false);
         }
-        match step::<false>(&mut local, out, &mut position, limit, literals, distances) {
+        match step::<false, _>(&mut local, out, &mut position, limit, literals, distances) {
             Some(Symbol::Literal) => {}
             Some(Symbol::Match(length, distance)) if distance <= position => {
                 copy(out, position - distance, position, length);
@@ -333,8 +407,8 @@ fn fast(
     result
 }
 
-fn block(
-    bits: &mut Bits<'_>,
+fn block<'a, R: Iterator<Item = &'a [u8]>>(
+    bits: &mut Bits<'a, R>,
     out: &mut Vec<u8>,
     at: &mut usize,
     limit: usize,
@@ -343,11 +417,14 @@ fn block(
 ) -> Option<()> {
     loop {
         grow(out, *at + ROOM, limit);
-        if fast(bits, out, at, limit, literals, distances)? {
+        let mut view = bits.view();
+        let done = fast(&mut view, out, at, limit, literals, distances);
+        bits.resume(&view);
+        if done? {
             return Some(());
         }
         grow(out, *at + ROOM, limit);
-        match step::<true>(bits, out, at, limit, literals, distances)? {
+        match step::<true, _>(bits, out, at, limit, literals, distances)? {
             Symbol::Literal => {}
             Symbol::Match(length, distance) => {
                 if distance > *at || *at + length > limit {
@@ -392,7 +469,7 @@ fn fixed() -> Option<(Table, Table)> {
     ))
 }
 
-fn dynamic(bits: &mut Bits<'_>) -> Option<(Table, Table)> {
+fn dynamic<'a, R: Iterator<Item = &'a [u8]>>(bits: &mut Bits<'a, R>) -> Option<(Table, Table)> {
     let literals = bits.take(5)? + 257;
     let distances = bits.take(5)? + 1;
     let codes = bits.take(4)? + 4;
@@ -428,7 +505,12 @@ fn dynamic(bits: &mut Bits<'_>) -> Option<(Table, Table)> {
     ))
 }
 
-fn blocks(bits: &mut Bits<'_>, out: &mut Vec<u8>, at: &mut usize, limit: usize) -> Option<()> {
+fn blocks<'a, R: Iterator<Item = &'a [u8]>>(
+    bits: &mut Bits<'a, R>,
+    out: &mut Vec<u8>,
+    at: &mut usize,
+    limit: usize,
+) -> Option<()> {
     loop {
         let last = bits.take(1)? == 1;
         match bits.take(2)? {
@@ -450,12 +532,7 @@ fn blocks(bits: &mut Bits<'_>, out: &mut Vec<u8>, at: &mut usize, limit: usize) 
 }
 
 fn raw(data: &[u8], limit: usize, initial: usize) -> Option<(Vec<u8>, usize)> {
-    let mut bits = Bits {
-        data,
-        at: 0,
-        hold: 0,
-        count: 0,
-    };
+    let mut bits = Bits::new(data);
     let mut out = vec![0; limit.min(initial) + ROOM];
     let mut at = 0;
     blocks(&mut bits, &mut out, &mut at, limit)?;
@@ -519,12 +596,7 @@ pub enum Prefix {
 
 #[must_use]
 pub fn inflate_prefix(data: &[u8], limit: usize, size: usize) -> Prefix {
-    let mut bits = Bits {
-        data,
-        at: 0,
-        hold: 0,
-        count: 0,
-    };
+    let mut bits = Bits::new(data);
     let mut out = vec![0; limit.min(size) + ROOM];
     let mut at = 0;
     if blocks(&mut bits, &mut out, &mut at, limit).is_some() {
@@ -535,6 +607,27 @@ pub fn inflate_prefix(data: &[u8], limit: usize, size: usize) -> Prefix {
     } else {
         Prefix::Invalid
     }
+}
+
+#[must_use]
+pub fn inflate_pieces<'a>(
+    pieces: impl IntoIterator<Item = &'a [u8]>,
+    limit: usize,
+    size: usize,
+) -> Option<Vec<u8>> {
+    let mut rest = pieces.into_iter();
+    let mut bits = Bits {
+        data: rest.next().unwrap_or_default(),
+        at: 0,
+        hold: 0,
+        count: 0,
+        rest,
+    };
+    let mut out = vec![0; limit.min(size) + ROOM];
+    let mut at = 0;
+    blocks(&mut bits, &mut out, &mut at, limit)?;
+    out.truncate(at);
+    Some(out)
 }
 
 #[must_use]
