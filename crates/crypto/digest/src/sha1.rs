@@ -1,14 +1,18 @@
 use crate::Digest;
 use crate::buffer::{Buffer, bit_length, oneshot};
-use sha1::block_api::compress;
+use sha1::block_api;
 
-const INIT: [u32; 5] = [
+pub const INIT: [u32; 5] = [
     0x6745_2301,
     0xefcd_ab89,
     0x98ba_dcfe,
     0x1032_5476,
     0xc3d2_e1f0,
 ];
+
+pub fn compress(state: &mut [u32; 5], blocks: &[[u8; 64]]) {
+    block_api::compress(state, blocks);
+}
 
 #[derive(Clone)]
 pub struct Sha1 {

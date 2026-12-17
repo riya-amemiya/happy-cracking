@@ -18,6 +18,7 @@ members = [
     "crates/search/fs",
     "crates/search/gnu",
     "crates/search/grep",
+    "crates/search/inflate",
     "crates/search/internal",
     "crates/search/json",
     "crates/search/par",
@@ -32,6 +33,7 @@ members = [
     "crates/tools/roots",
     "crates/tools/solve",
     "crates/tools/tls-provider",
+    "crates/tools/zip",
 ]
 resolver = "3"
 
@@ -56,6 +58,7 @@ hc-fs = { path = "crates/search/fs", version = "=1.8.0" }
 hc-gnu = { path = "crates/search/gnu", version = "=1.8.0" }
 hc-grep = { path = "crates/search/grep", version = "=1.8.0" }
 hc-hash = { path = "crates/crypto/hash", version = "=1.8.0" }
+hc-inflate = { path = "crates/search/inflate", version = "=1.8.0" }
 hc-internal = { path = "crates/search/internal", version = "=1.8.0" }
 hc-json = { path = "crates/search/json", version = "=1.8.0" }
 hc-math = { path = "crates/crypto/math", version = "=1.8.0" }
@@ -71,6 +74,7 @@ hc-tls-provider = { path = "crates/tools/tls-provider", version = "=1.8.0" }
 hc-ucd = { path = "crates/search/ucd", version = "=1.8.0" }
 hc-url = { path = "crates/search/url", version = "=1.8.0" }
 hc-walker = { path = "crates/search/walker", version = "=1.8.0" }
+hc-zip = { path = "crates/tools/zip", version = "=1.8.0" }
 aes = "0.9.4"
 memchr = "2.8.4"
 memmap2 = "0.9.12"

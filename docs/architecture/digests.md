@@ -9,7 +9,9 @@ the `sha1` and `sha2` crates, `sha1::block_api::compress`,
 check the CPU at run time through `cpufeatures` and compress with its SHA
 instructions when it has them, or with AVX2 for SHA-512 on x86-64. `hc-hash` takes the digests of `hash`,
 `hmac`, and `jwt` from the crate, and the SHA-256 compression function of
-`hash_ext`, and `hc-crack` takes the digests of `hashcrack`. `hc-encoding`
+`hash_ext`, `hc-crack` takes the digests of `hashcrack`, and `hc-zip` takes
+`sha1::INIT` and `sha1::compress`, the public start state and compression
+function of SHA-1, for its PBKDF2-HMAC-SHA1, and `Sha1` for its HMAC. `hc-encoding`
 is its dev-dependency for the hex of the test vectors.
 
 ## The Digest trait
