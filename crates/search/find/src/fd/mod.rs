@@ -184,11 +184,18 @@ pub(crate) fn run(args: Vec<OsString>) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let shell = match shell {
+        parse::Completions::Off => None,
+        parse::Completions::Detect => {
+            let Some(shell) = Shell::from_env() else {
+                eprintln!("[{name} error]: Unable to get shell from environment");
+                return ExitCode::from(1);
+            };
+            Some(shell)
+        }
+        parse::Completions::For(shell) => Some(shell),
+    };
     if let Some(shell) = shell {
-        let Some(shell) = shell.or_else(Shell::from_env) else {
-            eprintln!("[{name} error]: Unable to get shell from environment");
-            return ExitCode::from(1);
-        };
         let stem = Path::new(name).file_stem().and_then(|s| s.to_str());
         let script = complete::generate(shell, name, stem.unwrap_or("fd"));
         let _ = io::stdout().write_all(script.as_bytes());

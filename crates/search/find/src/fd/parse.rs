@@ -23,6 +23,12 @@ pub(super) enum Stop {
     Error(String),
 }
 
+pub(super) enum Completions {
+    Off,
+    Detect,
+    For(Shell),
+}
+
 enum Value {
     Flag,
     Count(u8),
@@ -145,7 +151,7 @@ struct Parser<'a> {
 pub(super) fn parse(
     name: &str,
     args: Vec<OsString>,
-) -> Result<(Opts, Option<Option<Shell>>), Stop> {
+) -> Result<(Opts, Completions), Stop> {
     let mut parser = Parser {
         name,
         entries: Vec::new(),
@@ -242,6 +248,45 @@ fn did_you_mean<'c>(value: &str, candidates: impl Iterator<Item = &'c str>) -> O
         }
     }
     best.map(|(_, candidate)| candidate)
+}
+
+fn invalid_value(bad: &str, i: usize) -> Stop {
+    let paint = paint();
+    let display = help::display(&SPECS[i]);
+    let mut text = start_error(paint);
+    if bad.is_empty() {
+        let _ = write!(
+            text,
+            "a value is required for '{}{display}{}' but none was supplied",
+            paint.invalid, paint.reset
+        );
+    } else {
+        let _ = write!(
+            text,
+            "invalid value '{}{bad}{}' for '{}{display}{}'",
+            paint.invalid, paint.reset, paint.literal, paint.reset
+        );
+    }
+    let names: Vec<&str> = SPECS[i]
+        .choices()
+        .iter()
+        .map(|choice| choice.name)
+        .collect();
+    if !names.is_empty() {
+        let listed: Vec<String> = names
+            .iter()
+            .map(|name| format!("{}{name}{}", paint.valid, paint.reset))
+            .collect();
+        let _ = write!(text, "\n  [possible values: {}]", listed.join(", "));
+    }
+    if let Some(similar) = did_you_mean(bad, names.into_iter()) {
+        let _ = write!(
+            text,
+            "\n\n  {}tip:{} a similar value exists: '{}{similar}{}'",
+            paint.valid, paint.reset, paint.valid, paint.reset
+        );
+    }
+    finish_error(paint, text, None)
 }
 
 fn direct(key: Key) -> Vec<Key> {
@@ -539,7 +584,7 @@ impl Parser<'_> {
         self.resolve()?;
         let spec = &SPECS[i];
         if spec.min > 0 && raw.is_empty() {
-            return Err(self.invalid_value(String::new(), i));
+            return Err(invalid_value("", i));
         }
         let raw = match spec.missing {
             Some(missing) if raw.is_empty() => vec![OsString::from(missing)],
@@ -584,7 +629,7 @@ impl Parser<'_> {
         let kind = SPECS[i].kind;
         if let Kind::Path = kind {
             return if raw.is_empty() {
-                Err(self.invalid_value(String::new(), i))
+                Err(invalid_value("", i))
             } else {
                 Ok(Value::Path(PathBuf::from(raw)))
             };
@@ -592,12 +637,12 @@ impl Parser<'_> {
         if let Kind::Choice(choices) = kind {
             let text = raw
                 .into_string()
-                .map_err(|raw| self.invalid_value(raw.to_string_lossy().into_owned(), i))?;
+                .map_err(|raw| invalid_value(&raw.to_string_lossy(), i))?;
             return choices
                 .iter()
                 .position(|choice| choice.name == text || choice.aliases.contains(&text.as_str()))
                 .map(Value::Choice)
-                .ok_or_else(|| self.invalid_value(text, i));
+                .ok_or_else(|| invalid_value(&text, i));
         }
         let text = raw.into_string().map_err(|_| self.invalid_utf8())?;
         let number = |e: ParseIntError| e.to_string();
@@ -702,45 +747,6 @@ impl Parser<'_> {
             .filter(|&i| !SPECS[i].has(HIDE))
             .map(Key::Arg)
             .collect()
-    }
-
-    fn invalid_value(&self, bad: String, i: usize) -> Stop {
-        let paint = paint();
-        let display = help::display(&SPECS[i]);
-        let mut text = start_error(paint);
-        if bad.is_empty() {
-            let _ = write!(
-                text,
-                "a value is required for '{}{display}{}' but none was supplied",
-                paint.invalid, paint.reset
-            );
-        } else {
-            let _ = write!(
-                text,
-                "invalid value '{}{bad}{}' for '{}{display}{}'",
-                paint.invalid, paint.reset, paint.literal, paint.reset
-            );
-        }
-        let names: Vec<&str> = SPECS[i]
-            .choices()
-            .iter()
-            .map(|choice| choice.name)
-            .collect();
-        if !names.is_empty() {
-            let listed: Vec<String> = names
-                .iter()
-                .map(|name| format!("{}{name}{}", paint.valid, paint.reset))
-                .collect();
-            let _ = write!(text, "\n  [possible values: {}]", listed.join(", "));
-        }
-        if let Some(similar) = did_you_mean(&bad, names.into_iter()) {
-            let _ = write!(
-                text,
-                "\n\n  {}tip:{} a similar value exists: '{}{similar}{}'",
-                paint.valid, paint.reset, paint.valid, paint.reset
-            );
-        }
-        finish_error(paint, text, None)
     }
 
     fn invalid_utf8(&self) -> Stop {
@@ -878,7 +884,7 @@ impl Parser<'_> {
             .filter(|&r| {
                 !exclusive
                     && gather(&potential, Key::Arg(r)).is_empty()
-                    && !(EXECS.contains(&SPECS[r].id) && !gather(&potential, Key::Group).is_empty())
+                    && (!EXECS.contains(&SPECS[r].id) || gather(&potential, Key::Group).is_empty())
             })
             .collect();
         if missing.is_empty() {
@@ -963,19 +969,20 @@ impl Parser<'_> {
         )
     }
 
-    fn finish(mut self) -> Result<(Opts, Option<Option<Shell>>), Stop> {
+    fn finish(mut self) -> Result<(Opts, Completions), Stop> {
         let flags = FLAG_IDS
             .iter()
             .enumerate()
             .filter(|(_, id)| self.has(Key::Arg(cli::find(id))))
             .fold(0, |acc, (bit, _)| acc | 1 << bit);
-        let shell = self.take("gen_completions").map(|values| {
-            values
+        let shell = match self.take("gen_completions") {
+            None => Completions::Off,
+            Some(values) => values
                 .into_iter()
                 .next()
                 .and_then(Value::choice)
-                .map(|c| SHELL_VALUES[c])
-        });
+                .map_or(Completions::Detect, |c| Completions::For(SHELL_VALUES[c])),
+        };
         let command = match self.occurrences("exec") {
             Some(commands) => Some(CommandSet::new(commands)),
             None => self.occurrences("exec_batch").map(CommandSet::new_batch),
