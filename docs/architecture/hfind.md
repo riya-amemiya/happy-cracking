@@ -10,8 +10,8 @@ the name with `args::positionals`, and calls `run`. `run` takes the
 arguments, the name, and that reading as its parameters, decides whether the
 command line is find syntax or fd syntax, and hands it to one of two front
 ends. Find syntax is parsed in `args.rs` and `expr.rs` and walked by the
-walker in `walk.rs`. Fd syntax is parsed by clap in `fd/cli.rs` and walked by
-`hc-walker` in `fd/walk.rs`. These paths are under `crates/search/find/src`.
+walker in `walk.rs`. Fd syntax is parsed in `fd/parse.rs` from the option
+table of `fd/cli.rs` and walked by `hc-walker` in `fd/walk.rs`. These paths are under `crates/search/find/src`.
 `README.md` of `hfd` describes the two names as accepting find expressions
 and fd 10.4.2 command lines.
 
@@ -23,7 +23,7 @@ flowchart TD
     parse --> expr["expr::parse into Expr"]
     expr --> exec["lib::execute"]
     exec --> fw["walk::for_each evaluates Expr per entry"]
-    mode -- "Mode::Fd" --> fd["fd::run: clap parses Opts"]
+    mode -- "Mode::Fd" --> fd["fd::run: parse::parse builds Opts"]
     fd --> cfg["construct_config into Config"]
     cfg --> scan["fd::walk::scan on hc-walker"]
 ```
@@ -203,13 +203,19 @@ error.
 
 ### Parsing
 
-`fd::run` builds the clap `Command` with `cli::command(bin())`. `Opts` in
-`fd/cli.rs` derives `clap::Parser`, and `command` renames it to the program
-and passes each help text through `cli::rename`, which replaces the word
-`fd` with the program name. `Exec` adds `--exec` and `--exec-batch` by hand
-with `;` as the value terminator, and `command` adds the hidden
-`--gen-completions`. `Flags::from_matches` packs the switches of `FLAG_IDS`
-into a bit set. The width of the help is the terminal width that
+`fd::run` calls `parse::parse(bin(), args)`, which reads the command line
+against `SPECS`, the table of every option and positional argument in
+`fd/cli.rs`. A `Spec` holds the names, the value kind, the action, the
+choices, the conflicts and requirements, and the help texts of one argument,
+and `--exec` and `--exec-batch` take `;` as their value terminator. The
+parser walks the arguments, then checks conflicts and requirements, and
+`finish` builds `Opts` and packs the switches of `FLAG_IDS` into `Flags`.
+A refused command line, `--help`, and `--version` come back as `Stop`, and
+the error text, the usage line, and the tips follow the layout and colors of
+clap 4. `help::render` builds the help from `SPECS`, passing each help text
+through `cli::rename`, which replaces the word `fd` with the program name,
+and `complete::generate` writes the completion scripts of the hidden
+`--gen-completions` from the same table. The width of the help is the terminal width that
 `terminal_width` reads with `ioctl` from standard output, standard error, or
 standard input, then `COLUMNS`, then 100, and never more than 98.
 `help::print` lays out and wraps the help text to that width.
@@ -336,5 +342,5 @@ interrupt raises it at once.
 | 1 | a command of `--exec` or `--exec-batch` failed to start or exited with a status other than 0 |
 | 1 | stdout could not be written |
 | 1 | `--gen-completions` without a value and no known shell in `SHELL` |
-| 2 | clap refused the command line, such as an unknown option, an invalid `--size`, or `--quiet` with `--exec` |
+| 2 | `fd/parse.rs` refused the command line, such as an unknown option, an invalid `--size`, or `--quiet` with `--exec` |
 | SIGINT | an interrupt during colored output ends the process by the signal |
