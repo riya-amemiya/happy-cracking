@@ -19,8 +19,6 @@ pub fn run(action: AtbashAction) -> Result<()> {
     Ok(())
 }
 
-// 符号付き比較と分岐なしの選択に揃えると、LLVM が SSE2 などのベクトル命令へ自動ベクトル化する。
-// `&&` にすると自動ベクトル化の結果が遅くなるため、ビット演算の `&` を使う
 #[allow(clippy::needless_bitwise_bool)]
 fn atbash_bytes(bytes: &mut [u8]) {
     for b in bytes {

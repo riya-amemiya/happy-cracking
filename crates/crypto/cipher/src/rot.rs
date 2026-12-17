@@ -10,7 +10,6 @@ pub fn rot47(input: &str) -> String {
     String::from_utf8(bytes).expect("rot47: only ASCII bytes were modified")
 }
 
-// 符号付き比較と分岐なしの選択に揃えると、LLVM が SSE2 などのベクトル命令へ自動ベクトル化する
 fn rot47_bytes(bytes: &mut [u8]) {
     for b in bytes {
         let c = *b;

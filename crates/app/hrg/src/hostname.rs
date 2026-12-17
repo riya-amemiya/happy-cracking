@@ -25,7 +25,6 @@ fn read_hostname_output_with_limit<R: Read>(reader: R, max_bytes: usize) -> io::
 
 #[cfg(unix)]
 fn platform_hostname() -> Option<String> {
-    // gethostname の代わりに rustix の uname を使う。nodename は gethostname と同じ名前を返す
     rustix::system::uname()
         .nodename()
         .to_str()

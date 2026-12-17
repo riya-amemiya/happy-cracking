@@ -397,7 +397,6 @@ fn host() -> &'static str {
     use std::sync::OnceLock;
     static HOSTNAME: OnceLock<String> = OnceLock::new();
     HOSTNAME.get_or_init(|| {
-        // gethostname の代わりに rustix の uname を使う。nodename は gethostname と同じ名前を返す
         rustix::system::uname()
             .nodename()
             .to_str()

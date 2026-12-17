@@ -73,7 +73,6 @@ fn read_command_stderr_with_limit<R: Read>(reader: R, max_bytes: usize) -> io::R
 #[cfg(unix)]
 fn kill_child_pid(pid: u32) {
     use rustix::process::{Pid, Signal, kill_process};
-    // 0 や負の値を渡すとプロセスグループ全体へ送るため、正の PID だけを通す
     if let Some(pid) = i32::try_from(pid).ok().and_then(Pid::from_raw) {
         let _ = kill_process(pid, Signal::KILL);
     }

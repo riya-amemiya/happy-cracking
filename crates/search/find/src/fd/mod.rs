@@ -125,7 +125,6 @@ impl Config {
 #[cfg(unix)]
 fn terminal_width() -> Option<usize> {
     use rustix::termios::{Winsize, tcgetwinsize};
-    // ioctl(TIOCGWINSZ) は rustix の tcgetwinsize で安全に呼べる。標準出力、標準エラー、標準入力の順に問い合わせる
     let width = |ws: Winsize| (ws.ws_col > 0 && ws.ws_row > 0).then_some(usize::from(ws.ws_col));
     tcgetwinsize(std::io::stdout())
         .ok()

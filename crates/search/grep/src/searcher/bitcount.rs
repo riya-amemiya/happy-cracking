@@ -82,7 +82,6 @@ fn masks(block: &[u8; BLOCK], keys: &[u8], out: &mut [u64]) {
 
 #[cfg(target_arch = "x86_64")]
 fn masks(block: &[u8; BLOCK], keys: &[u8], out: &mut [u64]) {
-    // x86_64 は SSE2 を必ず持つが、#[target_feature] 関数を属性のない関数から呼ぶには unsafe が要る
     unsafe {
         masks_sse2(block, keys, out);
     }
@@ -92,7 +91,6 @@ fn masks(block: &[u8; BLOCK], keys: &[u8], out: &mut [u64]) {
 #[target_feature(enable = "sse2")]
 fn masks_sse2(block: &[u8; BLOCK], keys: &[u8], out: &mut [u64]) {
     use std::arch::x86_64::{_mm_cmpeq_epi8, _mm_movemask_epi8, _mm_set_epi64x, _mm_set1_epi8};
-    // transmute の代わりに整数経由で 16 バイトずつレジスタへ移す。LLVM はこれを movdqu にまとめる
     let lanes: [_; 4] = std::array::from_fn(|i| {
         let x = u128::from_le_bytes(block[i * 16..i * 16 + 16].try_into().expect("16 bytes"));
         _mm_set_epi64x((x >> 64) as i64, x as i64)

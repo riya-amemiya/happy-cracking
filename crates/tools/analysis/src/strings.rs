@@ -222,8 +222,6 @@ fn printable_mask16(bytes: &[u8; 16]) -> u16 {
     _mm_movemask_epi8(printable) as u16
 }
 
-// unsafe なポインタ読み出しの代わりに、整数経由で 16 バイトをレジスタへ移す。
-// LLVM はこれを movdqu 1 命令にまとめる
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "sse2")]
 #[inline]

@@ -183,8 +183,6 @@ fn pack_nibbles(nibbles: std::arch::x86_64::__m128i) -> [u8; 8] {
     _mm_cvtsi128_si64(packed8).to_le_bytes()
 }
 
-// unsafe な transmute やポインタ読み書きの代わりに、整数経由で 16 バイトとレジスタを移す。
-// LLVM はこれを movdqu 1 命令にまとめる
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "sse2")]
 #[inline]
