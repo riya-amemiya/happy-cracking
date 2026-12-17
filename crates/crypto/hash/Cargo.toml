@@ -11,8 +11,8 @@ hc-args = { workspace = true, features = ["derive"] }
 hc-digest.workspace = true
 hc-encoding.workspace = true
 hc-error.workspace = true
+hc-json.workspace = true
 rayon.workspace = true
-serde_json.workspace = true
 
 [lints]
 workspace = true

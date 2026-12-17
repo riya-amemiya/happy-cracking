@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-use serde::ser::{Serialize, SerializeStruct, Serializer};
+use hc_json::{Out, ToJson};
 
 use super::super::matcher::{Match, Matcher};
 use super::super::searcher::{Searcher, Sink, SinkContext, SinkFinish, SinkMatch};
@@ -35,6 +35,7 @@ impl JSONBuilder {
             config: self.config.clone(),
             wtr: CounterWriter::new(wtr),
             matches: vec![],
+            line: vec![],
         }
     }
 
@@ -59,6 +60,7 @@ pub struct Json<W> {
     config: Config,
     wtr: CounterWriter<W>,
     matches: Vec<Match>,
+    line: Vec<u8>,
 }
 
 impl<W: io::Write> Json<W> {
@@ -100,12 +102,14 @@ impl<W: io::Write> Json<W> {
     }
 
     fn write_message(&mut self, message: &Message<'_>) -> io::Result<()> {
+        self.line.clear();
         if self.config.pretty {
-            serde_json::to_writer_pretty(&mut self.wtr, message)?;
+            hc_json::append_pretty(&mut self.line, message);
         } else {
-            serde_json::to_writer(&mut self.wtr, message)?;
+            hc_json::append(&mut self.line, message);
         }
-        self.wtr.write_all(b"\n")
+        self.line.push(b'\n');
+        self.wtr.write_all(&self.line)
     }
 }
 
@@ -292,28 +296,15 @@ enum Message<'a> {
     Context(Payload<'a>),
 }
 
-impl Serialize for Message<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let mut state = s.serialize_struct("Message", 2)?;
-        match *self {
-            Message::Begin(ref msg) => {
-                state.serialize_field("type", &"begin")?;
-                state.serialize_field("data", msg)?;
-            }
-            Message::End(ref msg) => {
-                state.serialize_field("type", &"end")?;
-                state.serialize_field("data", msg)?;
-            }
-            Message::Match(ref msg) => {
-                state.serialize_field("type", &"match")?;
-                state.serialize_field("data", msg)?;
-            }
-            Message::Context(ref msg) => {
-                state.serialize_field("type", &"context")?;
-                state.serialize_field("data", msg)?;
-            }
-        }
-        state.end()
+impl ToJson for Message<'_> {
+    fn to_json(&self, out: &mut Out<'_>) {
+        let mut object = out.object();
+        match self {
+            Message::Begin(msg) => object.field("type", "begin").field("data", msg),
+            Message::End(msg) => object.field("type", "end").field("data", msg),
+            Message::Match(msg) => object.field("type", "match").field("data", msg),
+            Message::Context(msg) => object.field("type", "context").field("data", msg),
+        };
     }
 }
 
@@ -321,11 +312,9 @@ struct Begin<'a> {
     path: Option<&'a Path>,
 }
 
-impl Serialize for Begin<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let mut state = s.serialize_struct("Begin", 1)?;
-        state.serialize_field("path", &self.path.map(Data::from_path))?;
-        state.end()
+impl ToJson for Begin<'_> {
+    fn to_json(&self, out: &mut Out<'_>) {
+        out.object().field("path", &self.path.map(Data::from_path));
     }
 }
 
@@ -335,13 +324,12 @@ struct End<'a> {
     stats: Stats,
 }
 
-impl Serialize for End<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let mut state = s.serialize_struct("End", 3)?;
-        state.serialize_field("path", &self.path.map(Data::from_path))?;
-        state.serialize_field("binary_offset", &self.binary_offset)?;
-        state.serialize_field("stats", &self.stats)?;
-        state.end()
+impl ToJson for End<'_> {
+    fn to_json(&self, out: &mut Out<'_>) {
+        out.object()
+            .field("path", &self.path.map(Data::from_path))
+            .field("binary_offset", &self.binary_offset)
+            .field("stats", &self.stats);
     }
 }
 
@@ -353,15 +341,14 @@ struct Payload<'a> {
     submatches: &'a [SubMatch<'a>],
 }
 
-impl Serialize for Payload<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let mut state = s.serialize_struct("Lines", 5)?;
-        state.serialize_field("path", &self.path.map(Data::from_path))?;
-        state.serialize_field("lines", &Data::from_bytes(self.lines))?;
-        state.serialize_field("line_number", &self.line_number)?;
-        state.serialize_field("absolute_offset", &self.absolute_offset)?;
-        state.serialize_field("submatches", &self.submatches)?;
-        state.end()
+impl ToJson for Payload<'_> {
+    fn to_json(&self, out: &mut Out<'_>) {
+        out.object()
+            .field("path", &self.path.map(Data::from_path))
+            .field("lines", &Data::from_bytes(self.lines))
+            .field("line_number", &self.line_number)
+            .field("absolute_offset", &self.absolute_offset)
+            .field("submatches", self.submatches);
     }
 }
 
@@ -372,16 +359,14 @@ struct SubMatch<'a> {
     end: usize,
 }
 
-impl Serialize for SubMatch<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let mut state = s.serialize_struct("SubMatch", 3)?;
-        state.serialize_field("match", &Data::from_bytes(self.m))?;
+impl ToJson for SubMatch<'_> {
+    fn to_json(&self, out: &mut Out<'_>) {
+        let mut object = out.object();
+        object.field("match", &Data::from_bytes(self.m));
         if let Some(r) = self.replacement {
-            state.serialize_field("replacement", &Data::from_bytes(r))?;
+            object.field("replacement", &Data::from_bytes(r));
         }
-        state.serialize_field("start", &self.start)?;
-        state.serialize_field("end", &self.end)?;
-        state.end()
+        object.field("start", &self.start).field("end", &self.end);
     }
 }
 
@@ -421,14 +406,13 @@ impl<'a> Data<'a> {
     }
 }
 
-impl Serialize for Data<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let mut state = s.serialize_struct("Data", 1)?;
-        match *self {
-            Data::Text { ref text } => state.serialize_field("text", text)?,
-            Data::Bytes { bytes } => state.serialize_field("bytes", &base64_standard(bytes))?,
-        }
-        state.end()
+impl ToJson for Data<'_> {
+    fn to_json(&self, out: &mut Out<'_>) {
+        let mut object = out.object();
+        match self {
+            Data::Text { text } => object.field("text", text),
+            Data::Bytes { bytes } => object.field("bytes", &base64_standard(bytes)),
+        };
     }
 }
 

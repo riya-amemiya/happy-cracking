@@ -4,9 +4,9 @@ pub mod histogram;
 
 use hc_args::{Subcommand, ValueEnum};
 use hc_error::{Context, Result, bail};
+use hc_json::{Out, ToJson};
 use hc_url::Url;
 use histogram::Histogram;
-use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs::File;
@@ -199,7 +199,7 @@ pub fn run(action: HttpLoadAction) -> Result<()> {
             let report = run_load(&req)?;
             match output_format {
                 OutputFormat::Text => print!("{}", format_text(&report)),
-                OutputFormat::Json => println!("{}", format_json(&report)?),
+                OutputFormat::Json => println!("{}", format_json(&report)),
             }
         }
     }
@@ -258,7 +258,8 @@ pub fn format_text(report: &LoadReport) -> String {
     out
 }
 
-pub fn format_json(report: &LoadReport) -> Result<String> {
+#[must_use]
+pub fn format_json(report: &LoadReport) -> String {
     let elapsed_s = duration_secs(report.elapsed);
     let rps = if elapsed_s > 0.0 {
         report.total as f64 / elapsed_s
@@ -294,7 +295,7 @@ pub fn format_json(report: &LoadReport) -> Result<String> {
         status_codes: &report.status_codes,
         error_kinds: &report.error_kinds,
     };
-    Ok(serde_json::to_string_pretty(&body)?)
+    hc_json::to_string_pretty(&body)
 }
 
 pub fn parse_duration(input: &str) -> Result<Duration> {
@@ -604,7 +605,6 @@ fn fmt_ns_f(ns: f64) -> String {
     }
 }
 
-#[derive(Serialize)]
 struct JsonReport<'a> {
     url: &'a str,
     method: &'a str,
@@ -620,7 +620,24 @@ struct JsonReport<'a> {
     error_kinds: &'a BTreeMap<String, u64>,
 }
 
-#[derive(Serialize)]
+impl ToJson for JsonReport<'_> {
+    fn to_json(&self, out: &mut Out<'_>) {
+        out.object()
+            .field("url", self.url)
+            .field("method", self.method)
+            .field("total", &self.total)
+            .field("success", &self.success)
+            .field("errors", &self.errors)
+            .field("duration_ms", &self.duration_ms)
+            .field("requests_per_sec", &self.requests_per_sec)
+            .field("bytes", &self.bytes)
+            .field("bytes_per_sec", &self.bytes_per_sec)
+            .field("latency_ms", &self.latency_ms)
+            .field("status_codes", self.status_codes)
+            .field("error_kinds", self.error_kinds);
+    }
+}
+
 struct JsonLatency {
     min: f64,
     mean: f64,
@@ -631,6 +648,21 @@ struct JsonLatency {
     p90: f64,
     p95: f64,
     p99: f64,
+}
+
+impl ToJson for JsonLatency {
+    fn to_json(&self, out: &mut Out<'_>) {
+        out.object()
+            .field("min", &self.min)
+            .field("mean", &self.mean)
+            .field("stdev", &self.stdev)
+            .field("max", &self.max)
+            .field("p50", &self.p50)
+            .field("p75", &self.p75)
+            .field("p90", &self.p90)
+            .field("p95", &self.p95)
+            .field("p99", &self.p99);
+    }
 }
 
 #[cfg(test)]

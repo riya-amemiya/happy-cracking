@@ -257,7 +257,7 @@ Every `jwt` subcommand that reads a token ignores white space around it and refu
 
 `jwt confuse TOKEN --key FILE [--alg ALG]` forges a token for an algorithm confusion attack. It sets the `alg` of the header of `TOKEN` to `ALG`, keeps the other fields of the header and the payload, and signs the result with HMAC, using the bytes of `FILE`, such as a PEM public key, as the secret. `-k` is the short form of `--key`. `ALG` is HS256, HS384, or HS512 in any case, and HS256 by default.
 
-- Another `ALG` is refused with `Forge algorithm must be HS256, HS384, or HS512`, and a header that is not JSON with `Invalid header JSON`.
+- Another `ALG` is refused with `Forge algorithm must be HS256, HS384, or HS512`, a header that is not JSON with `Invalid header JSON`, and a header that is JSON but neither an object nor `null` with `JWT header is not a JSON object`.
 - A `FILE` that cannot be opened or read is reported with `Failed to open file: FILE` or `Failed to read file: FILE`, and one longer than 1048576 bytes is refused with `Input exceeds maximum size of 1048576 bytes to prevent Denial of Service`.
 
 ```sh

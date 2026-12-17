@@ -8,7 +8,7 @@ and reports throughput and latency. It parses response heads with its own
 `head` module and keeps latencies in its own `histogram` module. The crate
 depends on `rustls` and `webpki-roots` for TLS, with the crypto of `hc-tls-provider`,
 `rustix` with its `net` feature on Linux and Android for `TCP_QUICKACK`,
-`hc-url` for URLs, `hc-encoding` for the Base64 of basic authentication, and `serde` and `serde_json` for the JSON summary. The
+`hc-url` for URLs, `hc-encoding` for the Base64 of basic authentication, and `hc-json` for the JSON summary. The
 options and messages of both commands are in the user guide
 [Attack and recon](../readme/attack-and-recon.md).
 
@@ -326,7 +326,7 @@ successes plus the errors, and the rate is the total divided by the time from
 the start of the workers to their end. `format_text` prints the counts, the
 duration, the rates, the latencies with a unit from `ns` to `s`, and the
 status codes and error kinds when there are any. `format_json` prints the
-same numbers with `serde_json::to_string_pretty` under the keys `url`,
+same numbers with `hc_json::to_string_pretty` under the keys `url`,
 `method`, `total`, `success`, `errors`, `duration_ms`, `requests_per_sec`,
 `bytes`, `bytes_per_sec`, `latency_ms`, `status_codes`, and `error_kinds`,
 with the latencies in milliseconds.

@@ -33,6 +33,17 @@
 - `hc-url` depends on `hc-ucd` only and has no `unsafe`. Its `Url` keeps
   the offsets of its components as `u32`, and `Draft::finish` and
   `Url::splice` refuse a text longer than `u32::MAX` bytes.
+- `hc-json` depends on no crate and has no `unsafe`. The lines of
+  `hrg --json` and the summary of `httpload --output-format json` are read
+  by other programs, so `float`, `quoted`, `escaped`, and `Out::line` in
+  `crates/search/json/src/write.rs` and `shortest` in `src/float.rs` keep
+  their layout: a whole float ends in `.0`, a float below 1e-5 or from
+  1e16 on takes an exponent, the digits of a float are the fewest that
+  read back as the same value and the closest to it among those, with the
+  even digit on a tie, only the quote, the backslash, and the bytes below
+  0x20 are escaped, and indented output steps by two spaces. `parse` in
+  `src/value.rs` refuses the 128th nested array or object, so its
+  recursion is bounded.
 - The range tables of `hc-ucd`, its `PROPERTY_NAMES`, `DECOMPOSITION` by
   code point, and `COMPOSITION` by pair stay sorted, because they are
   searched with a binary search.
