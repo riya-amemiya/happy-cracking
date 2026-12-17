@@ -163,14 +163,50 @@ pub enum Lookup {
 }
 
 #[cfg(unix)]
+const DIRECTORY_NONBLOCK: Option<i32> = {
+    let linux = cfg!(any(target_os = "linux", target_os = "android"));
+    if cfg!(target_vendor = "apple") {
+        Some(0x10_0000 | 0x4)
+    } else if cfg!(any(target_os = "freebsd", target_os = "openbsd")) {
+        Some(0x2_0000 | 0x4)
+    } else if cfg!(target_os = "netbsd") {
+        Some(0x20_0000 | 0x4)
+    } else if linux
+        && cfg!(any(
+            target_arch = "x86",
+            target_arch = "x86_64",
+            target_arch = "riscv32",
+            target_arch = "riscv64",
+            target_arch = "s390x",
+            target_arch = "loongarch64"
+        ))
+    {
+        Some(0x1_0000 | 0x800)
+    } else if linux
+        && cfg!(any(
+            target_arch = "arm",
+            target_arch = "aarch64",
+            target_arch = "powerpc",
+            target_arch = "powerpc64"
+        ))
+    {
+        Some(0x4000 | 0x800)
+    } else {
+        None
+    }
+};
+
+#[cfg(unix)]
 pub fn check_dir(path: &Path) -> io::Result<()> {
-    use rustix::fs::{Mode, OFlags};
-    rustix::fs::open(
-        path,
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC | OFlags::NONBLOCK,
-        Mode::empty(),
-    )?;
-    Ok(())
+    use std::os::unix::fs::OpenOptionsExt;
+    match DIRECTORY_NONBLOCK {
+        Some(flags) => std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(flags)
+            .open(path)
+            .map(drop),
+        None => std::fs::read_dir(path).map(drop),
+    }
 }
 
 #[cfg(not(unix))]
@@ -278,13 +314,10 @@ impl Handle {
 
     #[cfg(unix)]
     pub fn stdout() -> Option<Handle> {
-        let st = rustix::fs::fstat(std::io::stdout()).ok()?;
-        if rustix::fs::FileType::from_raw_mode(st.st_mode) != rustix::fs::FileType::RegularFile {
-            return None;
-        }
-        Some(Handle {
-            key: (st.st_dev as u64, st.st_ino as u64),
-        })
+        use std::os::fd::AsFd;
+        let stdout = std::io::stdout().as_fd().try_clone_to_owned().ok()?;
+        let md = std::fs::File::from(stdout).metadata().ok()?;
+        md.is_file().then(|| Handle { key: dev_ino(&md) })
     }
 
     #[cfg(not(unix))]

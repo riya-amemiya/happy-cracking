@@ -4,8 +4,8 @@
 `hfd`, and `hc-internal` re-exports it as `hc_internal::walker`. `hrg` builds
 its walker in `HiArgs::walk_builder_for` of `crates/app/hrg/src/hiargs.rs`,
 and the fd form of `hfd` builds its walker in `build_walker` of
-`crates/search/find/src/fd/walk.rs` in `hc-find`. The crate depends on `hc-re` for its globs,
-on `memchr`, and on Unix on `rustix`. [hgrep](hgrep.md) and [hfind](hfind.md)
+`crates/search/find/src/fd/walk.rs` in `hc-find`. The crate depends on `hc-re` for its globs
+and on `memchr`. [hgrep](hgrep.md) and [hfind](hfind.md)
 describe the commands, and [the regular expression engine](regex-engine.md)
 describes `hc-re`.
 [Why hgrep and hfind outrun ripgrep and fd](../hgrep-hfind-performance.md)
@@ -79,8 +79,13 @@ from the listing with a `Lookup` for each name.
 The `Unknown` cases leave the decision to the filesystem, which can fold case
 or normalize names. When a directory sits at `max_depth`, the parallel walk
 does not list it. On Unix `fsys::check_dir` opens it with
-`O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NONBLOCK` through `rustix`, so a
-directory that cannot be opened still reports its error.
+`O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NONBLOCK` through `OpenOptions` of
+the standard library, so a directory that cannot be opened still reports its
+error. `custom_flags` takes `O_DIRECTORY` and `O_NONBLOCK` from
+`DIRECTORY_NONBLOCK`, which holds their values for Apple systems, for
+FreeBSD, OpenBSD, and NetBSD, and for Linux and Android on x86, x86-64,
+RISC-V, s390x, LoongArch64, ARM, AArch64, and PowerPC. On another Unix
+system `check_dir` calls `std::fs::read_dir`, as it does outside Unix.
 
 ## Filtering an entry
 
@@ -112,7 +117,8 @@ walk runs the same checks in the same order, with one difference: when
 does not call the `filter_entry` closure for that file.
 
 `skip_stdout` keeps the `Handle` of stdout when stdout is a regular file,
-which `Handle::stdout` reads with `fstat` through `rustix`. An entry whose
+which `Handle::stdout` reads from the metadata of a duplicate of its file
+descriptor. An entry whose
 inode differs from it is kept without opening it, and an entry with the same
 inode is opened to compare the device and the inode. Outside Unix
 `Handle::stdout` returns `None`.
