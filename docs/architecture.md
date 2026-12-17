@@ -15,7 +15,7 @@ engines, their Unicode data, the directory walker, the filesystem helpers,
 the encoding decoders, the line searcher and printer, the GNU grep
 compatibility layer, the find and fd command lines behind `hfd`, and
 `hc-internal`, the public library that re-exports them for `hrg`, `hfd`,
-Dartel, and other crates.
+and other crates.
 The directory of a crate carries its package name without the `hc-` prefix,
 so `hc-cipher` is `crates/crypto/cipher` and `hc-tls-provider` is
 `crates/tools/tls-provider`. The fuzz targets under `fuzz/` form a nested
@@ -133,8 +133,8 @@ flowchart TD
 | `hc-grep` | `bytes`, `matcher`, `printer`, `regex`, `searcher` | Line searcher, regex matcher, and grep output printer |
 | `hc-gnu` | `colors`, `exclude`, `locale`, `output`, `regex`, `tables` | GNU grep compatible regular expressions, locale classes, colors, exclude patterns, and output |
 | `hc-args` | `complete`, `help`, `parse`, `spec` | A command line parser driven by a static table of options, groups, and subcommands, with the errors, the help, and the shell completions of clap 4, behind the fd command line of `hc-find` |
-| `hc-find` | `args`, `expr`, `walk`, `fd` | The command lines of `hfd`, `hfind`, and `dartel find`, read as a find expression evaluated on its own preorder walk, or as an fd command line run on `hc-walker`, with `run`, which takes the arguments, the program name, and the reading of bare positional arguments, and `main`, which takes them from the process |
-| `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{args, encoding, find, gitconfig, gnu, grep, ignore, nfc, pcre, re, ucd, unixhome, walker}`, and of `hc-noise` as `hc_internal::noise` for Dartel |
+| `hc-find` | `args`, `expr`, `walk`, `fd` | The command lines of `hfd` and `hfind`, read as a find expression evaluated on its own preorder walk, or as an fd command line run on `hc-walker`, with `run`, which takes the arguments, the program name, and the reading of bare positional arguments, and `main`, which takes them from the process |
+| `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{args, encoding, find, gitconfig, gnu, grep, ignore, nfc, pcre, re, ucd, unixhome, walker}`, and of `hc-noise` as `hc_internal::noise` |
 | `hrg` | `app`, `escape`, `flags`, `gitfilter`, `gnu_search`, `gnuwalk`, `haystack`, `hiargs`, `hostname`, `matchers`, `messages`, `ordered`, `out`, `patterns`, `process`, `queue`, `worker`, `doc`, `bin` | The `hrg`, `hgrep`, and `hg` binaries, which take the GNU grep or the ripgrep meaning of a flag from the program name, and search with the GNU printer in the order of the walk or with the printers of `hc-grep` in parallel |
 | `hfd` | `bin` | The `hfd` and `hfind` binaries, which call `hc_internal::find::main` |
 

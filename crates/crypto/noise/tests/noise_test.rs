@@ -2,11 +2,11 @@ use hc_encoding::hex::encode_bytes;
 use hc_noise::noise::{Error, Handshake, Keypair, MESSAGE, NAME, Role, TAG, Transport};
 use hc_noise::x25519;
 
-const PROLOGUE: &[u8] = b"dartel-remote 1";
+const PROLOGUE: &[u8] = b"hc-noise prologue";
 const FIRST: &str = "e0859617e50ec529c0f0f737ce6f11004e218b951ea6a89563cd7e7fd7f5851e";
-const SECOND: &str = "05036aed444517b8701ff7ba8ce4e8998f82e2b974a90d4b070661eac007c76b22b7765e1b31840a447961ea07009a3a56a060fb71877b60e6090ccdc6e1d1d744e6783d4a995564633029a947d64327f58aaea9687a34f4fdf1c257ed155cbf9ea7e2e096e5f20839fb45";
-const THIRD: &str = "d7cf2de21cdd397d0d66cbe7dc22ea7e207d34d898e43530f6a8cdb58d22ff30fb0e9e7a249ecb033278431e410f7ae808bb3f804d0df4f630471a5d1e330f6f3dd0c48e06";
-const HASH: &str = "fc9116a9881bce56a94bdacbc79954184d3ad69803e78a51128dd19e07f0d2c2";
+const SECOND: &str = "05036aed444517b8701ff7ba8ce4e8998f82e2b974a90d4b070661eac007c76b22b7765e1b31840a447961ea07009a3a56a060fb71877b60e6090ccdc6e1d1d7a815ce70fe596d7ccdb36e2b44ddbe13f58aaea9687a34f4fdf1c284ff5fc2141f8159f0f7865e191926b5";
+const THIRD: &str = "d7cf2de21cdd397d0d66cbe7dc22ea7e207d34d898e43530f6a8cdb58d22ff303bb7fb0eabed7d0f8cbd71bc2cf201cc08bb3f804d548811a1ebd103c689ea389cd835aca0";
+const HASH: &str = "f8acb8887371ac5df0d18844616c314cc417190e39c1774771339fb020da12f2";
 
 fn initiator_static() -> Keypair {
     Keypair::from_secret(std::array::from_fn(|i| i as u8 + 1))

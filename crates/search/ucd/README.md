@@ -1,6 +1,6 @@
 # hc-ucd
 
-Unicode character data and sets of code points from the [happy-cracking](https://github.com/riya-amemiya/happy-cracking) project. The regex engines `hc-re` and `hc-pcre` read their general categories, scripts, properties, and case folding from this crate, and the font shaping of Dartel reads the grapheme breaks and the canonical decomposition and composition of code points through `hc-internal`.
+Unicode character data and sets of code points from the [happy-cracking](https://github.com/riya-amemiya/happy-cracking) project. The regex engines `hc-re` and `hc-pcre` read their general categories, scripts, properties, and case folding from this crate, which also holds the grapheme breaks and the canonical decomposition and composition of code points.
 
 ## Installation
 

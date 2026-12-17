@@ -2,7 +2,7 @@
 edition.workspace = true
 name = "hc-internal"
 version.workspace = true
-description = "Shared command line parser, walker, search, printer, regex, encoding, and filesystem helpers for hrg and hfd, the find and fd command lines of hfd, and the Noise XX handshake and Unicode normalization data for Dartel"
+description = "Shared command line parser, walker, search, printer, regex, encoding, and filesystem helpers for hrg and hfd, the find and fd command lines of hfd, the Noise XX handshake, and Unicode normalization data"
 license.workspace = true
 repository.workspace = true
 

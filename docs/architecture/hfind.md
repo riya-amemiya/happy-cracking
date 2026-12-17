@@ -2,8 +2,7 @@
 
 The `hfd` package in `crates/app/hfd` installs `hfind` and `hfd` from one
 implementation, which lives in `hc-find` in `crates/search/find`.
-`hc-internal` re-exports `hc-find` as `hc_internal::find`, so Dartel runs the
-same code as `dartel find`. `src/bin/hfind.rs` and `src/bin/hfd.rs` of `hfd`
+`hc-internal` re-exports `hc-find` as `hc_internal::find`. `src/bin/hfind.rs` and `src/bin/hfd.rs` of `hfd`
 both call `hc_internal::find::main`, which reads the arguments and the
 program name from argv0, takes the reading of bare positional arguments from
 the name with `args::positionals`, and calls `run`. `run` takes the
@@ -32,7 +31,8 @@ flowchart TD
 `args::bin_name` takes the file name of argv0, or `hfd` when argv0 is
 missing or not UTF-8. `run` stores the name it is given in `PROG`, and every
 message, help text, and completion script names that program, so a link
-named `find` reports `find:`, and `dartel find` reports `dartel find`.
+named `find` reports `find:`, and a caller of `run` that passes another name
+reports that name.
 
 ## Choosing the syntax
 
@@ -59,7 +59,7 @@ named `find` reports `find:`, and `dartel find` reports `dartel find`.
    and anything else decides find syntax. `args::positionals` gives
    `Positionals::Pattern` to a program name that ends in `fd` after a
    trailing `.exe` is dropped, and `Positionals::Paths` to any other name,
-   and Dartel passes `Positionals::Pattern` for `dartel find`.
+   and a caller of `run` passes the reading itself.
 
 | Arguments | Program | Syntax | Why |
 | --- | --- | --- | --- |

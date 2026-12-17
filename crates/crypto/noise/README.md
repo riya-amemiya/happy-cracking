@@ -1,6 +1,6 @@
 # hc-noise
 
-ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points, and the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake from the [happy-cracking](https://github.com/riya-amemiya/happy-cracking) project, written in safe Rust with no dependencies. `hc-tls-provider` takes its ChaCha20-Poly1305, X25519, and Ed25519 points from this crate, and `hc-internal` re-exports it as `noise` for the remote sessions of Dartel.
+ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points, and the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake from the [happy-cracking](https://github.com/riya-amemiya/happy-cracking) project, written in safe Rust with no dependencies. `hc-tls-provider` takes its ChaCha20-Poly1305, X25519, and Ed25519 points from this crate, and `hc-internal` re-exports it as `noise`.
 
 ## Installation
 
