@@ -1105,15 +1105,21 @@ fn finalize_stdin(
     after_last_match: u64,
     bufoffset: u64,
 ) {
+    use std::io::{Seek, SeekFrom};
     use std::os::fd::AsFd;
-    let stdin = io::stdin();
-    let fd = stdin.as_fd();
-    let start = rustix::fs::seek(fd, rustix::fs::SeekFrom::Current(0)).ok();
+    if outleft && ineof {
+        return;
+    }
+    let mut stdin = io::stdin()
+        .as_fd()
+        .try_clone_to_owned()
+        .ok()
+        .map(std::fs::File::from)
+        .and_then(|mut file| Some((file.stream_position().ok()?, file)));
     if outleft {
-        if ineof {
-            return;
-        }
-        if start.is_some() && rustix::fs::seek(fd, rustix::fs::SeekFrom::End(0)).is_ok() {
+        if let Some((_, file)) = &mut stdin
+            && file.seek(SeekFrom::End(0)).is_ok()
+        {
             return;
         }
         let mut sink = vec![0u8; GOOD_READSIZE];
@@ -1122,10 +1128,10 @@ fn finalize_stdin(
                 break;
             }
         }
-    } else if let Some(cur) = start {
+    } else if let Some((cur, file)) = &mut stdin {
         let base = cur.saturating_sub(bufoffset);
         if bufoffset != after_last_match {
-            let _ = rustix::fs::seek(fd, rustix::fs::SeekFrom::Start(base + after_last_match));
+            let _ = file.seek(SeekFrom::Start(base + after_last_match));
         }
     }
 }
@@ -1156,13 +1162,14 @@ fn finalize_stdin(
     target_os = "freebsd"
 ))]
 pub(crate) fn has_hole_after(file: &std::fs::File, size: u64, read: u64) -> bool {
+    use std::io::Seek;
     if read >= size {
         return false;
     }
     let Ok(hole) = rustix::fs::seek(file, rustix::fs::SeekFrom::Hole(read)) else {
         return false;
     };
-    let _ = rustix::fs::seek(file, rustix::fs::SeekFrom::Start(read));
+    let _ = (&*file).seek(io::SeekFrom::Start(read));
     hole < size
 }
 
