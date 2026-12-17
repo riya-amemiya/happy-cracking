@@ -55,6 +55,15 @@ fn roundtrip() {
 }
 
 #[test]
+fn roundtrip_every_length_up_to_48() {
+    let alphabet: String = (0u8..=127).map(char::from).collect();
+    for len in 0..=48 {
+        let s = &alphabet[..len];
+        assert_eq!(base64::decode(&base64::encode(s)).unwrap(), s);
+    }
+}
+
+#[test]
 fn decode_invalid_base64() {
     assert!(base64::decode("!!!invalid!!!").is_err());
 }
