@@ -4,6 +4,7 @@ pub mod histogram;
 
 use clap::{Subcommand, ValueEnum};
 use hc_error::{Context, Result, bail};
+use hc_url::Url;
 use histogram::Histogram;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -11,7 +12,6 @@ use std::fmt::Write as _;
 use std::fs::File;
 use std::io::Read;
 use std::time::Duration;
-use url::Url;
 
 const DEFAULT_REQUESTS: u64 = 200;
 const DEFAULT_CONNECTIONS: usize = 50;
@@ -522,8 +522,8 @@ pub(crate) fn redacted_url(url: &Url) -> String {
         return url.to_string();
     }
     let mut redacted = url.clone();
-    let _ = redacted.set_password(None);
-    let _ = redacted.set_username("");
+    redacted.set_password(None);
+    redacted.set_username("");
     redacted.to_string()
 }
 
@@ -636,7 +636,7 @@ struct JsonLatency {
 #[cfg(test)]
 mod tests {
     use super::redacted_url;
-    use url::Url;
+    use hc_url::Url;
 
     #[test]
     fn redacted_url_strips_userinfo() {

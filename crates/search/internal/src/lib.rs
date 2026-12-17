@@ -12,6 +12,7 @@ pub use hc_noise as noise;
 pub use hc_pcre as pcre;
 pub use hc_re as re;
 pub use hc_ucd as ucd;
+pub use hc_url as url;
 
 #[cfg(unix)]
 pub use hc_fs::unixhome;

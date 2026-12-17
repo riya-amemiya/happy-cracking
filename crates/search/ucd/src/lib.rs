@@ -125,6 +125,7 @@ pub fn gentype(category: u8) -> u8 {
 
 pub const GT_C: u8 = 0;
 pub const GT_L: u8 = 1;
+pub const GT_M: u8 = 2;
 pub const GT_N: u8 = 3;
 pub const GT_P: u8 = 4;
 pub const GT_S: u8 = 5;
@@ -146,6 +147,87 @@ pub fn script_extensions(c: u32) -> &'static [u8] {
 #[must_use]
 pub fn grapheme_break(c: u32) -> u8 {
     lookup(t::GRAPHEME_BREAK, c).unwrap_or(GB_OTHER)
+}
+
+pub const BIDI_AL: u8 = 0;
+pub const BIDI_AN: u8 = 1;
+pub const BIDI_B: u8 = 2;
+pub const BIDI_BN: u8 = 3;
+pub const BIDI_CS: u8 = 4;
+pub const BIDI_EN: u8 = 5;
+pub const BIDI_ES: u8 = 6;
+pub const BIDI_ET: u8 = 7;
+pub const BIDI_FSI: u8 = 8;
+pub const BIDI_L: u8 = 9;
+pub const BIDI_LRE: u8 = 10;
+pub const BIDI_LRI: u8 = 11;
+pub const BIDI_LRO: u8 = 12;
+pub const BIDI_NSM: u8 = 13;
+pub const BIDI_ON: u8 = 14;
+pub const BIDI_PDF: u8 = 15;
+pub const BIDI_PDI: u8 = 16;
+pub const BIDI_R: u8 = 17;
+pub const BIDI_RLE: u8 = 18;
+pub const BIDI_RLI: u8 = 19;
+pub const BIDI_RLO: u8 = 20;
+pub const BIDI_S: u8 = 21;
+pub const BIDI_WS: u8 = 22;
+
+#[must_use]
+pub fn bidi_class(c: u32) -> u8 {
+    lookup(t::BIDI_CLASS, c).unwrap_or(BIDI_L)
+}
+
+pub const JT_U: u8 = 0;
+pub const JT_C: u8 = 1;
+pub const JT_D: u8 = 2;
+pub const JT_L: u8 = 3;
+pub const JT_R: u8 = 4;
+pub const JT_T: u8 = 5;
+
+#[must_use]
+pub fn joining_type(c: u32) -> u8 {
+    lookup(t::JOINING_TYPE, c).unwrap_or(JT_U)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Idna {
+    Valid,
+    Ignored,
+    Disallowed,
+    Deviation,
+    Mapped(&'static [u32]),
+}
+
+const IDNA_VALID: u16 = 0;
+const IDNA_IGNORED: u16 = 1;
+const IDNA_DISALLOWED: u16 = 2;
+const IDNA_DEVIATION: u16 = 3;
+const IDNA_MAPPED: u16 = 4;
+
+#[must_use]
+pub fn idna(c: u32) -> Idna {
+    match idna_value(c) {
+        IDNA_VALID => Idna::Valid,
+        IDNA_IGNORED => Idna::Ignored,
+        IDNA_DISALLOWED => Idna::Disallowed,
+        IDNA_DEVIATION => Idna::Deviation,
+        mapped => {
+            let id = usize::from(mapped - IDNA_MAPPED);
+            Idna::Mapped(
+                &t::IDNA_MAPPING[usize::from(t::IDNA_MAPPING_START[id])
+                    ..usize::from(t::IDNA_MAPPING_START[id + 1])],
+            )
+        }
+    }
+}
+
+fn idna_value(c: u32) -> u16 {
+    t::IDNA_INDEX
+        .get((c >> 8) as usize)
+        .map_or(IDNA_DISALLOWED, |&b| {
+            t::IDNA_BLOCKS[usize::from(b)][(c & 0xff) as usize]
+        })
 }
 
 const S_BASE: u32 = 0xac00;
@@ -299,6 +381,13 @@ pub fn nfc(s: &str) -> String {
     text.out
 }
 
+#[must_use]
+pub fn is_nfc(s: &str) -> bool {
+    s.chars()
+        .all(|c| matches!(nfc_class(u32::from(c)), 0 | NFC_SPLIT))
+        || nfc(s) == s
+}
+
 const NFC_JOINS: u8 = 253;
 const NFC_SPLIT: u8 = 254;
 const NFC_LOOKUP: u8 = 255;
@@ -310,6 +399,13 @@ fn nfc_class(c: u32) -> u8 {
     t::NFC_CLASS_INDEX.get((c >> 8) as usize).map_or(0, |&b| {
         t::NFC_CLASS_BLOCKS[usize::from(b)][(c & 0xff) as usize]
     })
+}
+
+const VIRAMA: u8 = 9;
+
+#[must_use]
+pub fn is_virama(c: u32) -> bool {
+    nfc_class(c) == VIRAMA
 }
 
 struct Composer {

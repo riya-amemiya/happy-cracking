@@ -8,7 +8,7 @@ and reports throughput and latency. It parses response heads with its own
 `head` module and keeps latencies in its own `histogram` module. The crate
 depends on `rustls` and `webpki-roots` for TLS, with the crypto of `hc-tls-provider`,
 `rustix` with its `net` feature on Linux and Android for `TCP_QUICKACK`,
-`url` for URLs, `hc-encoding` for the Base64 of basic authentication, and `serde` and `serde_json` for the JSON summary. The
+`hc-url` for URLs, `hc-encoding` for the Base64 of basic authentication, and `serde` and `serde_json` for the JSON summary. The
 options and messages of both commands are in the user guide
 [Attack and recon](../readme/attack-and-recon.md).
 

@@ -1,0 +1,13 @@
+[package]
+edition.workspace = true
+name = "hc-url"
+version.workspace = true
+description = "URL parser of the WHATWG URL Standard with relative resolution, IDNA hosts, Punycode, and percent-encoding, written for happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+hc-ucd.workspace = true
+
+[lints]
+workspace = true

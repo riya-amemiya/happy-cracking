@@ -231,6 +231,26 @@ fn nfc_does_not_join_a_starter_across_a_mark() {
 }
 
 #[test]
+fn is_nfc_is_true_for_text_that_nfc_returns_unchanged() {
+    assert!(is_nfc(""));
+    assert!(is_nfc("abc"));
+    assert!(is_nfc("b\u{fc}cher"));
+    assert!(is_nfc("\u{30d1}\u{30b9}"));
+    assert!(is_nfc("x\u{323}\u{301}y"));
+    assert!(is_nfc("\u{ac00}\u{11a7}"));
+}
+
+#[test]
+fn is_nfc_is_false_for_text_that_nfc_changes() {
+    assert!(!is_nfc("u\u{308}"));
+    assert!(!is_nfc("a\u{323}\u{301}\u{323}"));
+    assert!(!is_nfc("q\u{307}\u{323}"));
+    assert!(!is_nfc("\u{2126}"));
+    assert!(!is_nfc("\u{1100}\u{1161}"));
+    assert!(!is_nfc("\u{958}"));
+}
+
+#[test]
 fn nfc_class_is_zero_below_the_first_code_point_with_a_decomposition() {
     let block = &t::NFC_CLASS_BLOCKS[usize::from(t::NFC_CLASS_INDEX[0])];
     assert!(block[..0xc0].iter().all(|&v| v == 0));
@@ -292,4 +312,143 @@ fn nfc_of_one_code_point_that_it_holds_is_that_code_point() {
         text.write();
         assert_eq!(text.out, ch.to_string(), "{:#x}", u32::from(ch));
     }
+}
+
+#[test]
+fn bidi_class_constants_are_the_values_of_the_property_names() {
+    let names: [(&[u8], u8); 23] = [
+        (b"bidial", BIDI_AL),
+        (b"bidian", BIDI_AN),
+        (b"bidib", BIDI_B),
+        (b"bidibn", BIDI_BN),
+        (b"bidics", BIDI_CS),
+        (b"bidien", BIDI_EN),
+        (b"bidies", BIDI_ES),
+        (b"bidiet", BIDI_ET),
+        (b"bidifsi", BIDI_FSI),
+        (b"bidil", BIDI_L),
+        (b"bidilre", BIDI_LRE),
+        (b"bidilri", BIDI_LRI),
+        (b"bidilro", BIDI_LRO),
+        (b"bidinsm", BIDI_NSM),
+        (b"bidion", BIDI_ON),
+        (b"bidipdf", BIDI_PDF),
+        (b"bidipdi", BIDI_PDI),
+        (b"bidir", BIDI_R),
+        (b"bidirle", BIDI_RLE),
+        (b"bidirli", BIDI_RLI),
+        (b"bidirlo", BIDI_RLO),
+        (b"bidis", BIDI_S),
+        (b"bidiws", BIDI_WS),
+    ];
+    for (name, class) in names {
+        assert_eq!(
+            lookup_property_name(name),
+            Some((PropKind::Bidi, u16::from(class)))
+        );
+    }
+}
+
+#[test]
+fn bidi_class_returns_the_class_of_a_code_point() {
+    assert_eq!(bidi_class(0x61), BIDI_L);
+    assert_eq!(bidi_class(0x31), BIDI_EN);
+    assert_eq!(bidi_class(0x2d), BIDI_ES);
+    assert_eq!(bidi_class(0x5d0), BIDI_R);
+    assert_eq!(bidi_class(0x627), BIDI_AL);
+    assert_eq!(bidi_class(0x660), BIDI_AN);
+    assert_eq!(bidi_class(0x300), BIDI_NSM);
+    assert_eq!(bidi_class(MAX_UNICODE), BIDI_BN);
+    assert_eq!(bidi_class(MAX_UNICODE + 1), BIDI_L);
+}
+
+#[test]
+fn joining_type_returns_the_type_of_a_code_point() {
+    assert_eq!(joining_type(0x61), JT_U);
+    assert_eq!(joining_type(0x640), JT_C);
+    assert_eq!(joining_type(0x200d), JT_C);
+    assert_eq!(joining_type(0x628), JT_D);
+    assert_eq!(joining_type(0xa872), JT_L);
+    assert_eq!(joining_type(0x627), JT_R);
+    assert_eq!(joining_type(0x64b), JT_T);
+    assert_eq!(joining_type(0x200c), JT_U);
+    assert_eq!(joining_type(MAX_UNICODE + 1), JT_U);
+}
+
+#[test]
+fn joining_type_table_is_sorted_and_names_the_five_listed_types() {
+    assert!(t::JOINING_TYPE.windows(2).all(|w| w[0].1 < w[1].0));
+    assert!(
+        t::JOINING_TYPE
+            .iter()
+            .all(|r| r.0 <= r.1 && (JT_C..=JT_T).contains(&r.2))
+    );
+}
+
+#[test]
+fn idna_returns_the_status_of_a_code_point() {
+    assert_eq!(idna(0x61), Idna::Valid);
+    assert_eq!(idna(0x2d), Idna::Valid);
+    assert_eq!(idna(0xad), Idna::Ignored);
+    assert_eq!(idna(0x80), Idna::Disallowed);
+    assert_eq!(idna(0xdf), Idna::Deviation);
+    assert_eq!(idna(0x3c2), Idna::Deviation);
+    assert_eq!(idna(0x200c), Idna::Deviation);
+    assert_eq!(idna(0x200d), Idna::Deviation);
+}
+
+#[test]
+fn idna_returns_the_mapping_of_a_mapped_code_point() {
+    assert_eq!(idna(0x41), Idna::Mapped(&[0x61]));
+    assert_eq!(idna(0x3002), Idna::Mapped(&[0x2e]));
+    assert_eq!(idna(0xbd), Idna::Mapped(&[0x31, 0x2044, 0x32]));
+    assert_eq!(idna(0x2126), Idna::Mapped(&[0x3c9]));
+    assert_eq!(
+        idna(0xfdfa),
+        Idna::Mapped(&[
+            0x635, 0x644, 0x649, 0x20, 0x627, 0x644, 0x644, 0x647, 0x20, 0x639, 0x644, 0x64a,
+            0x647, 0x20, 0x648, 0x633, 0x644, 0x645
+        ])
+    );
+}
+
+#[test]
+fn idna_refuses_every_code_point_past_its_last_block() {
+    assert_eq!(idna(0xe01ef), Idna::Ignored);
+    assert_eq!(idna(0xe01f0), Idna::Disallowed);
+    assert_eq!(idna(0xe0200), Idna::Disallowed);
+    assert_eq!(idna(MAX_UNICODE), Idna::Disallowed);
+    assert_eq!(idna(MAX_UNICODE + 1), Idna::Disallowed);
+}
+
+#[test]
+fn every_idna_mapping_is_a_slice_of_the_mapping_table() {
+    assert!(t::IDNA_MAPPING_START.windows(2).all(|w| w[0] < w[1]));
+    assert_eq!(
+        t::IDNA_MAPPING_START.last().copied().map(usize::from),
+        Some(t::IDNA_MAPPING.len())
+    );
+    let ids = t::IDNA_MAPPING_START.len() - 1;
+    assert!(
+        t::IDNA_BLOCKS
+            .iter()
+            .flatten()
+            .all(|&value| usize::from(value) < usize::from(IDNA_MAPPED) + ids)
+    );
+    assert!(
+        t::IDNA_INDEX
+            .iter()
+            .all(|&block| usize::from(block) < t::IDNA_BLOCKS.len())
+    );
+}
+
+#[test]
+fn is_virama_is_true_for_the_marks_of_combining_class_9() {
+    assert!(is_virama(0x94d));
+    assert!(is_virama(0xd4d));
+    assert!(is_virama(0x1039));
+    assert!(!is_virama(0x61));
+    assert!(!is_virama(0x301));
+    assert!(!is_virama(0x93c));
+    assert_eq!((0..=MAX_UNICODE).filter(|&c| is_virama(c)).count(), 69);
 }

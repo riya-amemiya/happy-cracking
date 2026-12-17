@@ -14,7 +14,9 @@ and the primary composition of code points, which neither engine reads.
 together with the grapheme breaks.
 `nfc` builds Normalization Form C of a string from the decompositions and
 the compositions, and `hc-fs` calls it for the file names of macOS, as
-[filesystem-helpers.md](filesystem-helpers.md) describes.
+[filesystem-helpers.md](filesystem-helpers.md) describes. `hc-url` reads
+the IDNA mapping of UTS #46, the bidi classes, the joining types, and
+`nfc` for international domain names, as [url.md](url.md) describes.
 
 ```mermaid
 classDiagram
@@ -34,6 +36,11 @@ classDiagram
         COMPOSITION
         NFC_CLASS_INDEX
         NFC_CLASS_BLOCKS
+        JOINING_TYPE
+        IDNA_INDEX
+        IDNA_BLOCKS
+        IDNA_MAPPING_START
+        IDNA_MAPPING
     }
     class lookups {
         general_category(c) u8
@@ -47,6 +54,11 @@ classDiagram
         decompose(c) Decomposition
         compose(a, b) u32
         nfc(s) String
+        is_nfc(s) bool
+        bidi_class(c) u8
+        joining_type(c) u8
+        is_virama(c) bool
+        idna(c) Idna
     }
     class CharSet {
         ranges
@@ -88,7 +100,7 @@ binary search and no allocation.
 | `SCRIPT_EXTENSIONS`      | `(u32, u32, u16)`             | 176   | `script_extensions`, `property_ranges`          |
 | `SCRIPT_EXTENSION_LISTS` | `&[u8]`, script ids           | 119   | The `u16` of a `SCRIPT_EXTENSIONS` row indexes it |
 | `GRAPHEME_BREAK`         | `(u32, u32, u8)`              | 2041  | `grapheme_break`                                |
-| `BIDI_CLASS`             | `(u32, u32, u8)`              | 1267  | `property_ranges` for `PropKind::Bidi`          |
+| `BIDI_CLASS`             | `(u32, u32, u8)`              | 1267  | `bidi_class`, `property_ranges` for `PropKind::Bidi` |
 | `BOOL_PROPERTIES`        | `&[(u32, u32)]`, one property | 57    | `property_ranges` for `PropKind::Bool`          |
 | `CASE_FOLD_MAP`          | `(u32, u16)`                  | 2994  | `case_set`, `case_map_range`                    |
 | `CASE_FOLD_SETS`         | `&[u32]`, one set of cases    | 1482  | `case_set`, `case_set_by_id`                    |
@@ -98,6 +110,11 @@ binary search and no allocation.
 | `COMPOSITION`            | `(u32, u32, u32)`             | 961   | `compose`                                       |
 | `NFC_CLASS_INDEX`        | `u8`, one block of 256 code points | 763 | `nfc`, the `u8` indexes `NFC_CLASS_BLOCKS`   |
 | `NFC_CLASS_BLOCKS`       | `[u8; 256]`, one byte for each code point | 84 | `nfc`                                    |
+| `JOINING_TYPE`           | `(u32, u32, u8)`              | 529   | `joining_type`                                  |
+| `IDNA_INDEX`             | `u8`, one block of 256 code points | 3586 | `idna`, the `u8` indexes `IDNA_BLOCKS`        |
+| `IDNA_BLOCKS`            | `[u16; 256]`, one value for each code point | 156 | `idna`                                 |
+| `IDNA_MAPPING_START`     | `u16`, the start of one mapping | 3947 | `idna`, the `u16` indexes `IDNA_MAPPING`       |
+| `IDNA_MAPPING`           | `u32`, one code point         | 5492  | `idna`                                          |
 
 `SCRIPT_EXTENSIONS` lists only the code points that have an extension list,
 and `script_extensions` returns an empty list for the others. List 0 of
@@ -111,8 +128,8 @@ A general category is a number from 0 to 29. `CC`, `CF`, `CN`, `LL`, `LT`,
 `LU`, `MN`, `ND`, `PC`, `ZL`, and `ZP` name the ones that `lib.rs` and the
 engines test, and `gentype` maps each to its one-letter group: 0 to 4 to
 `C`, 5 to 9 to `L`, 10 to 12 to `M`, 13 to 15 to `N`, 16 to 22 to `P`, 23
-to 26 to `S`, and the rest to `Z`, with `GT_C`, `GT_L`, `GT_N`, `GT_P`,
-`GT_S`, and `GT_Z` as the group numbers.
+to 26 to `S`, and the rest to `Z`, with `GT_C`, `GT_L`, `GT_M`, `GT_N`,
+`GT_P`, `GT_S`, and `GT_Z` as the group numbers.
 
 ## Property names
 
@@ -321,6 +338,42 @@ code point itself without one, has the byte 0, is no second code point, and
 is no vowel or trailing jamo.
 `nfc_of_one_code_point_that_it_holds_is_that_code_point` checks that such a
 code point comes back unchanged from a `Composer`.
+
+## IDNA mapping, bidi classes, and joining types
+
+`hc-url` reads these lookups when it writes an international domain name
+in ASCII.
+
+`idna` returns the status of a code point in the IDNA mapping table of UTS
+#46 for Unicode 17.0.0 as an `Idna`: `Valid`, `Ignored`, `Disallowed`,
+`Deviation`, or `Mapped` with the code points that the code point maps to.
+`IDNA_INDEX` gives each block of 256 code points up to `0xE01FF` the index
+of its 256 values in `IDNA_BLOCKS`, which stores equal blocks once, and a
+code point past the last block is `Disallowed`. A value from 0 to 3 is a
+status, and a value of 4 or more is 4 plus the number of a mapping.
+`IDNA_MAPPING_START` gives the start of each of the 3946 mappings in
+`IDNA_MAPPING` and ends with the length of that table, so `idna` returns a
+mapping as a slice of the table without an allocation.
+`every_idna_mapping_is_a_slice_of_the_mapping_table` checks that the
+starts rise, that the last one is the length of `IDNA_MAPPING`, and that
+every value of `IDNA_BLOCKS` and every index of `IDNA_INDEX` stays inside
+its table.
+
+`bidi_class` returns the Bidi_Class of a code point from `BIDI_CLASS` as
+one of the 23 `BIDI_*` values, from `BIDI_AL`, 0, to `BIDI_WS`, 22.
+`bidi_class_constants_are_the_values_of_the_property_names` checks each
+constant against the value that `lookup_property_name` returns for the
+name of its class. `joining_type` returns the Joining_Type from
+`JOINING_TYPE` as `JT_C`, `JT_D`, `JT_L`, `JT_R`, or `JT_T`, and `JT_U`
+for a code point without a row.
+
+`is_virama` tells whether the canonical combining class of a code point is
+9, Virama. It reads the byte of `nfc_class`, which is the combining class
+of a mark without a row in `DECOMPOSITION`, and
+`is_virama_is_true_for_the_marks_of_combining_class_9` counts its 69 code
+points. `is_nfc` tells whether a string is in Normalization Form C. It
+returns `true` after one pass when every code point has the byte 0 or
+`NFC_SPLIT`, and compares the string with `nfc` of it otherwise.
 
 ## Calls from the engines
 
