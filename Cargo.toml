@@ -19,6 +19,7 @@ members = [
     "crates/search/gnu",
     "crates/search/grep",
     "crates/search/internal",
+    "crates/search/json",
     "crates/search/pcre",
     "crates/search/re",
     "crates/search/ucd",
@@ -54,6 +55,7 @@ hc-gnu = { path = "crates/search/gnu", version = "=1.8.0" }
 hc-grep = { path = "crates/search/grep", version = "=1.8.0" }
 hc-hash = { path = "crates/crypto/hash", version = "=1.8.0" }
 hc-internal = { path = "crates/search/internal", version = "=1.8.0" }
+hc-json = { path = "crates/search/json", version = "=1.8.0" }
 hc-math = { path = "crates/crypto/math", version = "=1.8.0" }
 hc-net = { path = "crates/tools/net", version = "=1.8.0" }
 hc-noise = { path = "crates/crypto/noise", version = "=1.8.0" }
@@ -74,8 +76,6 @@ regex = "1.13.2"
 rustix = { version = "1.1.6", features = ["fs"] }
 rustls = { version = "0.23.49", default-features = false, features = ["std", "tls12"] }
 sha2 = "0.11.3"
-serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
