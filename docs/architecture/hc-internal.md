@@ -63,7 +63,7 @@ also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
 | `gnu` | `hc-gnu`, `crates/search/gnu` | The `colors`, `exclude`, `locale`, `output`, and `regex` modules | [GNU grep compatibility](gnu-grep-compatibility.md) |
 | `grep` | `hc-grep`, `crates/search/grep` | The `bytes`, `matcher`, `regex`, `searcher`, and `printer` modules, and `Flags` | [Searcher and printer](searcher-and-printer.md) |
 | `ignore` | `hc-fs`, `crates/search/fs/src/ignore.rs` | `Ignore`, `load_ignore`, `glob_to_regex`, `read_ignore_file_with_limit`, and `MAX_IGNORE_FILE_BYTES` (16 MiB) | [Filesystem helpers](filesystem-helpers.md) |
-| `inflate` | `hc-inflate`, `crates/search/inflate` | `inflate`, `zlib`, `inflate_prefix`, and `Prefix` | [ZIP reader](zip.md) |
+| `inflate` | `hc-inflate`, `crates/search/inflate` | `inflate`, `zlib`, `inflate_prefix`, `Prefix`, and `inflate_pieces` | [ZIP reader](zip.md) |
 | `json` | `hc-json`, `crates/search/json` | `ToJson`, `Key`, `Out`, `Object`, `Array`, `append`, `append_pretty`, `to_string`, `to_string_pretty`, `parse`, `to_value`, `Value`, `Number`, and `Error` | [JSON](json.md) |
 | `nfc` | `hc-fs`, `crates/search/fs/src/nfc.rs` | `precomposed` | [Filesystem helpers](filesystem-helpers.md) |
 | `noise` | `hc-noise`, `crates/crypto/noise` | ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points, and the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake | [Noise](noise.md) |

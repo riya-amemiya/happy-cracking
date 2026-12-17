@@ -4,23 +4,26 @@
 password against an encrypted entry, and decrypts and decompresses an entry
 with an output limit. `zipcrack` of `hc-crack` runs every attack on it, as
 [cracking.md](cracking.md) describes. It takes the AES block cipher from
-`aes`, SHA-1 from `hc-digest`, CRC-32 and HMAC from `hc-hash`, and the
+`hc-aes`, SHA-1 from `hc-digest`, CRC-32 and HMAC from `hc-hash`, the
 DEFLATE decoder from `hc-inflate`, in `crates/search/inflate`, which depends
-on no crate and which `hc-internal` re-exports as `hc_internal::inflate`.
-Neither crate has `unsafe`.
+on no crate and which `hc-internal` re-exports as `hc_internal::inflate`, and
+the number of threads from `hc-par`. Neither `hc-zip` nor `hc-inflate` has
+`unsafe`.
 
 ```mermaid
 flowchart TD
     crack["hc-crack zipcrack"] --> lib["lib: Archive, Entry, Method, Encryption, Strength, Error"]
     lib --> cp437["cp437: names that are not UTF-8"]
     lib --> zipcrypto["zipcrypto: Keys, check, Body"]
-    lib --> winzip["winzip: Prf, check, decrypt, ctr"]
+    lib --> winzip["winzip: Prf, check, Session, decrypt, inflate, ctr"]
     lib -- "inflate_prefix" --> inflate["hc-inflate"]
     zipcrypto -- "crc32::fold_byte" --> hash["hc-hash"]
     lib -- "crc32::compute_bytes" --> hash
     winzip -- "hmac::hmac" --> hash
     winzip -- "sha1::compress" --> digest["hc-digest"]
-    winzip --> aes["aes"]
+    winzip --> aes["hc-aes HybridAes"]
+    winzip -- "inflate_pieces" --> inflate
+    winzip -- "threads" --> par["hc-par"]
     internal["hc-internal::inflate"] --> inflate
 ```
 
@@ -85,13 +88,39 @@ tries.
 ## Decryption
 
 `Entry::decrypt` takes the password and the largest output, and returns the
-output only when every check holds. A WinZip AES entry derives the blocks of
-both keys and the verifier, compares the verifier, checks the first 10 bytes
-of the HMAC-SHA1 of the encrypted data against the authentication code, and
-decrypts with AES in counter mode, whose 128-bit little-endian counter
-starts at 1. `ctr` encrypts 32 counter blocks at a time with
-`encrypt_blocks`, so the cipher runs on several blocks at once. An AE-2
-entry stores no CRC-32, so its output is not checked against one.
+output only when every check holds. A WinZip AES entry derives the PBKDF2
+blocks of both keys and the verifier through `Derivation`, whose `work` takes
+the next block that no thread has taken from an `AtomicUsize` and fills its
+`OnceLock`, so every thread that calls it shares the blocks, and whose `keys`
+waits for all of them. A `Session` compares the verifier and builds the
+`HybridAes` of the AES key. `authentic` checks the first 10 bytes of the
+HMAC-SHA1 of the encrypted data against the authentication code. The data is
+decrypted with `apply_ctr_le` of `HybridAes`, AES in counter mode whose
+128-bit little-endian counter starts at 1. An AE-2 entry stores no CRC-32, so
+its output is not checked against one.
+
+An entry of one piece of 16 KiB, or a machine with one thread, opens the
+session with `Session::open`, which derives on the calling thread and on one
+more thread for each other block when `hc_par::threads` is above 1, checks
+the code, and decrypts on the calling thread before it decompresses. A longer
+entry runs `pipeline`. It spawns one thread for the check and enough helpers
+that four threads derive the four blocks of AES-256 at once, each of which
+calls `work` first, while the calling thread builds the session from `keys`
+and runs the lead step. A `Mutex` over the iterator of the pieces hands each
+piece with its first counter to the next thread that asks. `decrypt` serves a
+Stored entry. Its check thread runs `authentic`, and the lead and up to
+`hc_par::threads() - 1` helpers decrypt the pieces. `inflate` serves a
+Deflate entry. Its check thread decrypts every piece in order, putting each
+finished piece into the `OnceLock` of its place, and runs `authentic` after
+the last one. The calling thread meanwhile passes the pieces in order to
+`inflate_pieces` of `hc-inflate`, which waits for each piece when it needs
+it, so the decryption, the HMAC, and the decompression overlap. Decrypting a
+piece takes less than half the time of decompressing it, so one thread keeps
+ahead of the decompression, and the two threads leave the other cores of a
+machine with two cores and two hardware threads each to the rest of the
+system. Once decompression ends, it empties the iterator so that the check
+thread stops decrypting. Both return the output only when the authentication
+code matches.
 
 A ZipCrypto entry decrypts its data with `Body`, which keeps the keys and
 the decrypted bytes and decrypts further on request. In Deflate, the entry
@@ -146,9 +175,20 @@ the input as read to its end for the same reason. A valid stream cut at any
 point is therefore never `Invalid`, while a failure in the last bytes of the
 input is reported as `Truncated`.
 
+`inflate_pieces` decodes a raw DEFLATE stream that arrives as an iterator of
+byte slices, and asks the iterator for the next slice only when `Bits` has
+used up the current one, so a caller can hand over each piece as soon as it
+exists. `Bits` keeps the iterator beside the current slice. `fast` runs on a
+copy of the reader that holds the current slice alone, which `view` makes
+and `resume` writes back, so its loop is the same as for a single slice,
+and the checked `step` crosses into the next slice through the refill. A
+stored block copies its bytes with `read`, which takes them across slices.
+It returns the output when the final block ends, and `None` when the stream
+is invalid, passes the limit, or ends before the final block.
+
 The output starts with room for the expected size, up to the limit, and
 doubles when it fills, so `inflate` starts with 1 MiB, and `inflate_prefix`
-with the size that the caller gives.
+and `inflate_pieces` with the size that the caller gives.
 
 ## Tests
 
@@ -167,4 +207,7 @@ them gets through.
 dynamic blocks, of matches at fourteen periods, of the zlib wrapper, of the inputs
 that are refused, and of the three results of `inflate_prefix`, among them
 streams cut inside a fixed block, a dynamic header, a stored header, and a
-stored body.
+stored body. The cases of `inflate_pieces` cut streams of fixed, dynamic,
+and stored blocks into two pieces at every byte and into pieces of one
+byte, put empty pieces between the bytes, end the pieces before the final
+block, and pass the limit inside a stored block that spans two pieces.

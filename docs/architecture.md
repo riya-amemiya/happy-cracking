@@ -1,13 +1,13 @@
 # Architecture
 
-happy-cracking is a workspace of thirty-seven crates, which sit in four groups
+happy-cracking is a workspace of thirty-eight crates, which sit in four groups
 under `crates/`. `app` holds the three packages that install binaries:
 `happy-cracking`, the CTF command line and the library that re-exports the
 modules of the `hc-*` crates as `happy_cracking::crypto::<module>`, `hrg`,
 which installs `hrg`, `hgrep`, and `hg`, and `hfd`, which installs `hfd` and
 `hfind`. `crypto` holds the encodings, the classic ciphers, the message
 digests, the hashes and JWT, the number theory and public key tools, the
-big integer arithmetic, the symmetric ciphers, and the Noise handshake with
+big integer arithmetic, AES, the symmetric ciphers, and the Noise handshake with
 the primitives under it.
 `tools` holds the analysis tools, the crackers and the wordlist generator,
 the ZIP reader that `zipcrack` runs on, the automatic decoders and solvers,
@@ -41,6 +41,7 @@ flowchart TD
     hrg["hrg"]
     hfd["hfd"]
     subgraph crypto["crates/crypto"]
+        aes["hc-aes"]
         encoding["hc-encoding"]
         cipher["hc-cipher"]
         digest["hc-digest"]
@@ -125,6 +126,8 @@ flowchart TD
     zip --> digest
     zip --> hash
     zip --> inflate
+    zip --> aes
+    zip --> par
     happy --> err
     analysis --> err
     cipher --> err
@@ -182,6 +185,7 @@ flowchart TD
 | Crate | Modules | Responsibility |
 | --- | --- | --- |
 | `happy-cracking` | `main`, `lib`, `crypto` | The `happy-cracking` command line with its subcommands in categories, and the library that re-exports the modules of the `hc-*` crates |
+| `hc-aes` | `fixslice`, `hybrid`, `lib`, `sbox`, `table` | AES-128, AES-192, and AES-256 in safe Rust with no dependencies, as the constant-time bitsliced `Aes`, the lookup-table `TableAes`, and `HybridAes`, which runs both side by side over many blocks, behind the WinZip AES entries of `hc-zip` |
 | `hc-encoding` | `a1z26`, `base32`, `base45`, `base58`, `base62`, `base64`, `base85`, `base91`, `baudot`, `binary`, `braille`, `hex`, `morse`, `nato`, `phone`, `quotedprintable`, `semaphore`, `tapcode`, `url`, `uuencode` | Encoders and decoders of the base-N encodings, the byte encodings, and the text codes |
 | `hc-cipher` | `adfgvx`, `affine`, `atbash`, `baconian`, `beaufort`, `bifid`, `caesar`, `columnar`, `enigma`, `foursquare`, `gronsfeld`, `hill`, `playfair`, `polybius`, `polybius_utils`, `railfence`, `rot`, `shared`, `substitution`, `vigenere` | Classic ciphers with their brute force, key length estimation, cracking, solving, and Enigma crib recovery |
 | `hc-digest` | `buffer`, `lanes`, `md4`, `md5`, `sha1`, `sha256`, `sha512` | MD4 and MD5 written in the crate, and SHA-1, SHA-256, SHA-384, and SHA-512 with their padding in the crate around the compression functions of the `sha1` and `sha2` crates, behind one `Digest` trait with streaming, one-shot, and eight-lane hashing and the public SHA-1 and SHA-256 compression functions |
@@ -192,7 +196,7 @@ flowchart TD
 | `hc-symmetric` | `aes_cipher`, `bitrot`, `des_cipher`, `otp`, `padding`, `rc4`, `xor` | AES, DES, Triple-DES, RC4, XOR and its cracking, one-time pad, bit rotation, and padding |
 | `hc-analysis` | `cipherid`, `entropy`, `filetype`, `frequency`, `hexdump`, `strings`, `strtools` | Encoding identification, entropy, file type, frequency, hex dump, and string extraction |
 | `hc-crack` | `hashcrack`, `wordgen`, `zipcrack` | Hash cracking, ZIP password cracking, and wordlist generation |
-| `hc-zip` | `cp437`, `winzip`, `zipcrypto` | Reader of ZIP archives held in memory, with ZIP64, archives behind a prefix, code page 437 and Info-ZIP Unicode Path names, and the password check and the decryption of ZipCrypto and WinZip AES entries in Stored or Deflate, behind `zipcrack` |
+| `hc-zip` | `cp437`, `winzip`, `zipcrypto` | Reader of ZIP archives held in memory, with ZIP64, archives behind a prefix, code page 437 and Info-ZIP Unicode Path names, and the password check and the decryption of ZipCrypto and WinZip AES entries in Stored or Deflate, with AES from `hc-aes` and the key derivation, the decryption, and the inflation of a WinZip AES entry spread over as many threads as `hc-par` allows, behind `zipcrack` |
 | `hc-solve` | `autodecode`, `chain`, `solve` | Automatic decoding, operation chaining, and aggressive solving across encodings and classic ciphers |
 | `hc-net` | `httpload`, `portscan` | Concurrent HTTP load generation, and nmap output parsing and port scanning |
 | `hc-roots` | `tables` | The 112 root certificates that Mozilla trusts for TLS servers, as the subject, the subject public key info, and the name constraints of each, with no dependencies |
@@ -205,7 +209,7 @@ flowchart TD
 | `hc-url` | `encode`, `host`, `idna`, `parse`, `punycode` | URL parser of the WHATWG URL Standard with relative resolution, IPv4 and IPv6 hosts, international domain names in ASCII with Punycode, and percent-encoding, behind `httpload` |
 | `hc-json` | `float`, `value`, `write` | JSON writer with compact and indented output through the `ToJson` trait, and JSON reader into a tree of `Value`, with no dependencies, behind the JSON printer of `hc-grep`, the summary of `hrg`, `jwt`, and `httpload` |
 | `hc-par` | `lib` | Parallel searches and maps over index ranges and slices on helper threads that `std::thread::scope` starts and joins for each loop, with a process-wide limit of helper threads, in safe Rust with no dependencies, behind the line searcher of `hc-grep`, the GNU search of `hrg`, `hashcrack`, `zipcrack`, `jwt crack`, and `enigma crack` |
-| `hc-inflate` | `lib` | Decoder of raw DEFLATE and zlib streams with an output limit, and of the start of a stream into its output, a truncated stream, or an invalid one, with no dependencies, behind `hc-zip` |
+| `hc-inflate` | `lib` | Decoder of raw DEFLATE and zlib streams with an output limit, of a raw stream handed over in pieces one at a time, and of the start of a stream into its output, a truncated stream, or an invalid one, with no dependencies, behind `hc-zip` |
 | `hc-walker` | `default_types`, `dir`, `fsys`, `gitignore`, `glob`, `overrides`, `types`, `walk` | Sequential and parallel directory walks filtered by `.gitignore`, `.ignore`, the global and explicit ignore files, globs, overrides, and file types |
 | `hc-fs` | `gitconfig`, `ignore`, `nfc`, `unixhome` | The git ignore rules and the git configuration with its includes that the find syntax of `hfind` and the GNU recursion of `hgrep` read, NFC names on macOS, and the home directory of `~user` |
 | `hc-charset` | `cjk`, `data`, `machine`, `single_byte`, `unicode` | The choice of an encoding from a byte order mark or a label, and the streaming decoding of 40 encodings to UTF-8 |
@@ -226,6 +230,7 @@ Each topic has its own file in `docs/architecture/`.
 - [Command line](architecture/command-line.md) covers how `main.rs` parses a command, groups the commands into categories, and reaches the `run()` of a module, and what `cli_help_test.rs` pins.
 - [Encodings](architecture/encodings.md) covers the base-N encodings, the byte encodings, and the text codes of `hc-encoding`.
 - [Classic ciphers](architecture/classic-ciphers.md) covers the ciphers of `hc-cipher`, their shared helpers, and their brute force, cracking, solving, and crib recovery.
+- [AES](architecture/aes.md) covers the constant-time `Aes`, the lookup-table `TableAes`, and `HybridAes` of `hc-aes`, their key schedule, and how their rounds are laid out for speed.
 - [Symmetric ciphers](architecture/symmetric-ciphers.md) covers AES, DES, RC4, the one-time pad, XOR and its cracking, bit rotation, and padding.
 - [Message digests](architecture/digests.md) covers the `Digest` trait of `hc-digest`, its buffering and padding, its eight-lane batches, and how the MD4 and MD5 rounds are laid out.
 - [Hashes and JWT](architecture/hashes-and-jwt.md) covers hashing, hash identification, HMAC, CRC32 and its forgery, length extension, and the JWT attacks.

@@ -156,6 +156,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "hc-aes"
+version = "1.8.0"
+
+[[package]]
 name = "hc-analysis"
 version = "1.8.0"
 dependencies = [
@@ -342,10 +346,11 @@ dependencies = [
 name = "hc-zip"
 version = "1.8.0"
 dependencies = [
- "aes",
+ "hc-aes",
  "hc-digest",
  "hc-hash",
  "hc-inflate",
+ "hc-par",
 ]
 
 [[package]]

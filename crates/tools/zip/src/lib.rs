@@ -329,6 +329,20 @@ impl<'a> Entry<'a> {
                 }
                 (Cow::Owned(body.finish()), true)
             }
+            Encryption::Aes { strength, version } if matches!(self.method, Method::Deflated) => {
+                let out = winzip::inflate(
+                    data,
+                    password,
+                    strength,
+                    limit,
+                    usize::try_from(self.size).unwrap_or(limit),
+                )?;
+                return if version == 2 {
+                    Some(out)
+                } else {
+                    self.verified(out)
+                };
+            }
             Encryption::Aes { strength, version } => (
                 Cow::Owned(winzip::decrypt(data, password, strength)?),
                 version != 2,
