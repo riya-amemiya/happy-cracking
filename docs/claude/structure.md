@@ -298,9 +298,10 @@ happy-cracking/
 │   └── hgrep-hfind-performance.md # Design differences behind the speed of hgrep and hfind
 ├── fuzz/                     # cargo-fuzz targets, a nested workspace that depends on crates/app/happy-cracking
 ├── .clusterfuzzlite/         # ClusterFuzzLite Dockerfile, build.sh, and project.yaml
-├── .github/bench/            # hc-re.py and tools.py, which bench.yml runs to compare a pull request with its base
+├── .github/bench/            # hc-re.py, tools.py, and noise.py, which bench.yml runs to compare a pull request with its base
+│   └── noise/                # noise-bench, a program outside the workspace that times hc-noise, built for both sides
 └── .github/workflows/
-    ├── bench.yml             # Benchmarks of hc-re and the search tools when the benchmark label is put on a pull request
+    ├── bench.yml             # Benchmarks of hc-re, the search tools, and hc-noise on macOS when the benchmark label is put on a pull request
     ├── cflite_batch.yml      # ClusterFuzzLite batch fuzzing
     ├── cflite_cron.yml       # ClusterFuzzLite pruning and coverage
     ├── cflite_pr.yml         # ClusterFuzzLite PR fuzzing
