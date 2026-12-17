@@ -233,7 +233,7 @@ happy-cracking/
 │   │   ├── internal/         # hc-internal: re-exports the search crates as hc_internal::{args, encoding, find, gitconfig, gnu, grep, ignore, nfc, pcre, re, ucd, unixhome, walker}
 │   │   ├── pcre/             # hc-pcre: PCRE2 compatible regular expression engine, unit tests in src/tests.rs
 │   │   ├── re/               # hc-re: regular expression engine with the syntax of the regex crate, unit tests in src/tests.rs, benchmark in benches/re.rs
-│   │   ├── ucd/              # hc-ucd: Unicode 17 general categories, scripts, properties, case folding, and code point sets that hc-re and hc-pcre read, and canonical decomposition and composition, unit tests in src/tests.rs
+│   │   ├── ucd/              # hc-ucd: Unicode 17 general categories, scripts, properties, case folding, and code point sets that hc-re and hc-pcre read, canonical decomposition and composition, and the NFC form that hc-fs builds on macOS, unit tests in src/tests.rs
 │   │   └── walker/           # hc-walker: parallel directory walker with gitignore rules, globs, overrides, and file types, unit tests in src/tests.rs
 │   └── tools/
 │       ├── analysis/         # hc-analysis: identification and inspection tools

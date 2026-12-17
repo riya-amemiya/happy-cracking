@@ -65,8 +65,8 @@
   `dir_read_limit` allows 8 concurrent directory reads on macOS. A batch of
   files is split for another thread only when its estimated time passes
   `SPLIT_COST`, 200 microseconds.
-- `rustix` is a dependency of `hc-walker` on Unix only, and
-  `unicode-normalization` a dependency of `hc-fs` on macOS only. `unixhome` is
+- `rustix` is a dependency of `hc-walker` on Unix only, and `hc-ucd` a
+  dependency of `hc-fs` on macOS only, for `hc_ucd::nfc`. `unixhome` is
   public on Unix only, and `hc-internal` re-exports it behind `cfg(unix)`.
 - `LABELS` of `hc-charset` stays sorted for its binary search. The streaming
   decoder and the one-shot decoder return the same text, as

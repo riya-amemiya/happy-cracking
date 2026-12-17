@@ -5,14 +5,12 @@
 
 #[cfg(target_os = "macos")]
 mod imp {
-    use unicode_normalization::UnicodeNormalization;
-
     pub fn precomposed(raw: &[u8]) -> Option<Vec<u8>> {
         if !raw.iter().any(|&b| b >= 0x80) {
             return None;
         }
         let s = std::str::from_utf8(raw).ok()?;
-        Some(s.nfc().collect::<String>().into_bytes())
+        Some(hc_ucd::nfc(s).into_bytes())
     }
 }
 

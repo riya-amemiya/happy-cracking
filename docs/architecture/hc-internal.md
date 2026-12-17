@@ -30,6 +30,7 @@ flowchart LR
     find --> re
     find --> walker
     fs --> re
+    fs --> ucd
     gnu --> re
     grep --> re
     walker --> re
@@ -59,7 +60,7 @@ also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
 | `noise` | `hc-noise`, `crates/crypto/noise` | ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points, and the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake | [Noise](noise.md) |
 | `pcre` | `hc-pcre`, `crates/search/pcre` | `Regex`, `Config`, `MatchOptions`, `CaptureLocations`, `escape`, `Error`, `ucd`, and `charset` | [PCRE](pcre.md) |
 | `re` | `hc-re`, `crates/search/re` | `Regex`, `RegexBuilder`, `RegexSet`, `RegexSetBuilder`, `SetMatches`, `Match`, `Matches`, `CaptureLocations`, `escape`, and `Error` | [Regex engine](regex-engine.md) |
-| `ucd` | `hc-ucd`, `crates/search/ucd` | `general_category`, `grapheme_break`, the `GB_*` values, `decompose`, `Decomposition`, and `compose` | [Unicode data](unicode-data.md) |
+| `ucd` | `hc-ucd`, `crates/search/ucd` | `general_category`, `grapheme_break`, the `GB_*` values, `decompose`, `Decomposition`, `compose`, and `nfc` | [Unicode data](unicode-data.md) |
 | `unixhome` | `hc-fs`, `crates/search/fs/src/unixhome.rs`, Unix only | `home_of`, `home_from_passwd_bytes`, `read_passwd_with_limit`, `read_passwd_file_with_limit`, and `MAX_PASSWD_FILE_BYTES` (16 MiB) | [Filesystem helpers](filesystem-helpers.md) |
 | `walker` | `hc-walker`, `crates/search/walker` | `WalkBuilder`, `DirEntry`, `WalkState`, `ParallelVisitor`, `ParallelVisitorBuilder`, `tree_threads`, `FileType`, `Error`, `Match`, and the `gitignore`, `glob`, `overrides`, and `types` modules | [Walker](walker.md) |
 

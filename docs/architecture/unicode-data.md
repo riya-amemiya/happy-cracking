@@ -12,6 +12,9 @@ as [pcre.md](pcre.md) describes, and re-exports it as `hc_pcre::ucd` and
 and the primary composition of code points, which neither engine reads.
 `hc-internal` re-exports the crate as `hc_internal::ucd`, which offers them
 together with the grapheme breaks.
+`nfc` builds Normalization Form C of a string from the decompositions and
+the compositions, and `hc-fs` calls it for the file names of macOS, as
+[filesystem-helpers.md](filesystem-helpers.md) describes.
 
 ```mermaid
 classDiagram
@@ -29,6 +32,8 @@ classDiagram
         DECOMPOSITION
         DECOMPOSITION_PARTS
         COMPOSITION
+        NFC_CLASS_INDEX
+        NFC_CLASS_BLOCKS
     }
     class lookups {
         general_category(c) u8
@@ -41,6 +46,7 @@ classDiagram
         property_ranges(kind, value) list
         decompose(c) Decomposition
         compose(a, b) u32
+        nfc(s) String
     }
     class CharSet {
         ranges
@@ -90,6 +96,8 @@ binary search and no allocation.
 | `DECOMPOSITION`          | `(u32, u16, u8)`              | 2081  | `decompose`                                     |
 | `DECOMPOSITION_PARTS`    | `u32`, one code point         | 3450  | The `u16` and the `u8` of a `DECOMPOSITION` row give the start and the length of its parts |
 | `COMPOSITION`            | `(u32, u32, u32)`             | 961   | `compose`                                       |
+| `NFC_CLASS_INDEX`        | `u8`, one block of 256 code points | 763 | `nfc`, the `u8` indexes `NFC_CLASS_BLOCKS`   |
+| `NFC_CLASS_BLOCKS`       | `[u8; 256]`, one byte for each code point | 84 | `nfc`                                    |
 
 `SCRIPT_EXTENSIONS` lists only the code points that have an extension list,
 and `script_extensions` returns an empty list for the others. List 0 of
@@ -205,11 +213,114 @@ mappings of the code points outside `Full_Composition_Exclusion`. A
 singleton, a code point whose decomposition starts with a non-starter, and
 a script-specific exclusion such as `U+0958` therefore compose from no pair.
 
-Neither function reorders marks by their canonical combining class, so a
-caller that builds NFD or NFC applies the decompositions and the pairs in
-the order it needs. The tests in `crates/search/ucd/src/tests.rs` check that
-every row of `COMPOSITION` decomposes back to its pair, and that both tables
-stay sorted.
+Neither function reorders marks by their canonical combining class. `nfc`
+does that for Normalization Form C, and a caller that builds another form
+applies the decompositions and the pairs in the order it needs. The tests in
+`crates/search/ucd/src/tests.rs` check that every row of `COMPOSITION`
+decomposes back to its pair, that `decompose` finds every row of its table
+and no other code point but the Hangul syllables, that `compose` finds every
+row of its table and no other pair of a first and a second code point of its
+rows, and that both tables stay sorted.
+
+### The slots of the two tables
+
+`decompose` and `compose` read hash tables that `lib.rs` builds from the
+sorted tables when the crate is compiled: `DECOMPOSITION_SLOT`, 4096 slots
+for the 2081 rows of `DECOMPOSITION`, and `COMPOSITION_SLOT`, 2048 slots for
+the 961 rows of `COMPOSITION`. `decomposition_slot` multiplies a code point
+by a constant and keeps the top 12 bits of the 32-bit product, and
+`composition_slot` multiplies the two code points of a pair by two constants
+and keeps the top 11 bits of the exclusive or of the products. A row goes
+into the slot of its key, or into the first free slot after it, and the walk
+from one slot to the next wraps around at the end of the array. No row
+starts with the code point 0, so a slot whose first field is 0 is free.
+
+`mapping` and `composite` start at the slot of their argument and walk
+forward until they find the key or a free slot. `mapping` returns the parts
+of a code point as a slice of `DECOMPOSITION_PARTS`, which `decompose`
+copies into a `Decomposition`, and `composite` returns the composite of a
+pair, which `compose` passes on for a pair that is not Hangul.
+
+## Normalization Form C
+
+`nfc` returns Normalization Form C of a string, as UAX #15 defines it, with
+the data of Unicode 17.0.0. It walks the code points once and writes into a
+`String` whose capacity starts at the length of the input.
+
+`NFC_CLASS_INDEX` and `NFC_CLASS_BLOCKS` give every code point one byte,
+which `nfc_class` reads. `NFC_CLASS_INDEX` gives each block of 256 code
+points up to `0x2FAFF` the index of its 256 bytes in `NFC_CLASS_BLOCKS`,
+which stores equal blocks once. `nfc_class` returns 0 without a table read
+for a code point below `0xC0`, where every byte is 0, and for one past the
+last block.
+
+| Byte     | Constant     | Code points                                                                  |
+| -------- | ------------ | ---------------------------------------------------------------------------- |
+| 0        |              | Inert, without a row in `DECOMPOSITION`                                      |
+| 1 to 252 |              | A mark without a row in `DECOMPOSITION`, with its canonical combining class as the byte |
+| 253      | `NFC_JOINS`  | A starter without a row in `DECOMPOSITION` that is the second code point of a row of `COMPOSITION`, a vowel jamo, or a trailing jamo |
+| 254      | `NFC_SPLIT`  | Inert, with a row in `DECOMPOSITION`, such as `U+00E9`                       |
+| 255      | `NFC_LOOKUP` | Active, with a row in `DECOMPOSITION`, such as `U+0344` and `U+2126`         |
+
+A code point is active when one of these holds, and inert otherwise:
+
+- Its canonical combining class is not 0.
+- It is in `Full_Composition_Exclusion`.
+- It is the second code point of a row of `COMPOSITION`, a vowel jamo, or a
+  trailing jamo.
+- Its full decomposition starts with a code point of one of these kinds.
+
+```mermaid
+flowchart TD
+    cp["Next code point"] --> inert{"It is inert"}
+    inert -- yes --> held{"A code point is held"}
+    held -- yes --> same["Write the held code point unchanged"]
+    held -- no --> flush["Write the starter and the marks of the Composer"]
+    same --> hold["Hold the new code point"]
+    flush --> hold
+    inert -- no --> move["Push the held code point into the Composer"]
+    move --> add["Push the new code point into the Composer"]
+```
+
+An inert code point is a starter that composes with nothing before it, and
+that NFC leaves as it is when no active code point follows it. `nfc` keeps
+such a code point in `held`, and writes it unchanged when the next code
+point is inert too, so text that is already composed costs one byte read
+for each code point. An active code point moves the held code point and
+then itself into a `Composer`, which holds one starter and the marks that
+follow it.
+
+`Composer::push` takes a code point with its byte. A mark goes to the end of
+`marks` with its class, a starter to `push_starter`, and a code point with
+the byte `NFC_SPLIT` or `NFC_LOOKUP` is replaced by the parts that `mapping`
+returns, each of which is a mark or a starter without a decomposition.
+`push_starter` first composes the marks into the starter with
+`compose_marks`. When no mark is left and the new starter has the byte
+`NFC_JOINS`, it asks `compose` for the composite of the two starters, which
+then replaces the starter. Otherwise `write_cluster` writes the starter and
+its marks, and the new starter takes the place of the old one.
+
+`compose_marks` sorts `marks` by class with a stable sort, and only when a
+mark has a lower class than the mark before it, so marks of the same class
+keep their order and marks in order cost one pass. It then asks `composite`
+for the composite of the starter and each mark whose class is higher than
+the class of the last mark that stayed. A composite replaces the starter,
+and a mark without a composite stays in `marks`.
+
+The tests check `nfc` on composed text, marks out of order, a run of 100,000
+marks, Hangul jamo, singletons, and composition exclusions.
+`nfc_class_tells_the_rows_of_the_decomposition_table_apart` walks every code
+point and checks that its byte is `NFC_SPLIT` or `NFC_LOOKUP` exactly when
+`DECOMPOSITION` has a row for it, and
+`code_points_that_nfc_tries_to_join_to_a_starter_are_second_code_points_or_jamo`
+checks the code points with the byte `NFC_JOINS`.
+`code_points_that_nfc_holds_are_starters_that_join_nothing_before_them`
+checks that an inert code point is the second code point of no row of
+`COMPOSITION`, and that the first code point of its decomposition, or the
+code point itself without one, has the byte 0, is no second code point, and
+is no vowel or trailing jamo.
+`nfc_of_one_code_point_that_it_holds_is_that_code_point` checks that such a
+code point comes back unchanged from a `Composer`.
 
 ## Calls from the engines
 
