@@ -13,6 +13,7 @@ no tests.
 flowchart LR
     hrg["hrg"] --> internal["hc-internal"]
     hfd["hfd"] --> internal
+    internal --> args["hc-args as args"]
     internal --> charset["hc-charset as encoding"]
     internal --> find["hc-find as find"]
     internal --> fs["hc-fs as gitconfig, ignore, nfc, unixhome"]
@@ -23,6 +24,7 @@ flowchart LR
     internal --> re["hc-re as re"]
     internal --> ucd["hc-ucd as ucd"]
     internal --> walker["hc-walker as walker"]
+    find --> args
     find --> fs
     find --> gnu
     find --> re
@@ -36,8 +38,8 @@ flowchart LR
     re --> ucd
 ```
 
-Each arrow is a dependency in a `Cargo.toml`. `hc-charset`, `hc-noise`, and
-`hc-ucd` depend on no other crate of the workspace. `hc-internal` re-exports
+Each arrow is a dependency in a `Cargo.toml`. `hc-args`, `hc-charset`,
+`hc-noise`, and `hc-ucd` depend on no other crate of the workspace. `hc-internal` re-exports
 `hc-ucd` as `hc_internal::ucd` for the font shaping of Dartel, and `hc-pcre`
 also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
 `hc_internal::pcre::charset`.
@@ -46,6 +48,7 @@ also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
 
 | Module | Crate and path | Main items | Topic |
 | --- | --- | --- | --- |
+| `args` | `hc-args`, `crates/search/args` | `Command`, `Spec`, `Group`, `Choice`, `Kind`, `Action`, `parse`, `Matches`, `Value`, `Stop`, and the `help` and `complete` modules, the table driven command line parser of `hc_internal::find` and of the subcommands of Dartel | [Command line parser](args.md) |
 | `encoding` | `hc-charset`, `crates/search/charset` | `Encoding`, `Decoder`, `DecodeOptions`, `DecodeReader`, `decode_all`, and `CoderResult` | [Charset](charset.md) |
 | `find` | `hc-find`, `crates/search/find` | `run`, `main`, and `Positionals`, the find and fd command lines of `hfd`, `hfind`, and `dartel find` | [hfind](hfind.md) |
 | `gitconfig` | `hc-fs`, `crates/search/fs/src/gitconfig.rs` | `RepoOpts`, `repo_sources`, `read_config_file_with_limit`, and `MAX_GITCONFIG_FILE_BYTES` (16 MiB) | [Filesystem helpers](filesystem-helpers.md) |

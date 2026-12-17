@@ -1,0 +1,10 @@
+[package]
+edition.workspace = true
+name = "hc-args"
+version.workspace = true
+description = "Command line parser driven by a static option table, with clap compatible errors, help, and shell completions, behind hfd and dartel find"
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true

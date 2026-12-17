@@ -1,5 +1,6 @@
 //! Shared filesystem, gitignore, and I/O helpers used by `hgrep` and `hfind`.
 
+pub use hc_args as args;
 pub use hc_charset as encoding;
 pub use hc_find as find;
 pub use hc_fs::gitconfig;

@@ -1,7 +1,6 @@
 use std::sync::OnceLock;
 use std::time::SystemTime;
 
-use anyhow::anyhow;
 use hc_re::Regex;
 
 use super::bin;
@@ -15,9 +14,9 @@ pub(super) enum SizeFilter {
 }
 
 impl SizeFilter {
-    pub(super) fn from_string(s: &str) -> anyhow::Result<Self> {
+    pub(super) fn from_string(s: &str) -> Result<Self, String> {
         Self::parse_opt(s).ok_or_else(|| {
-            anyhow!(
+            format!(
                 "'{s}' is not a valid size constraint. See '{} --help'.",
                 bin()
             )
@@ -103,8 +102,8 @@ impl Check {
 
     fn parse(
         s: Option<&str>,
-        lookup: impl Fn(&str) -> anyhow::Result<u32>,
-    ) -> anyhow::Result<Self> {
+        lookup: impl Fn(&str) -> Result<u32, String>,
+    ) -> Result<Self, String> {
         let (s, equality) = match s {
             Some("") | None => return Ok(Check::Ignore),
             Some(s) => match s.strip_prefix('!') {
@@ -166,11 +165,11 @@ impl OwnerFilter {
         gid: Check::Ignore,
     };
 
-    pub(super) fn from_string(input: &str) -> anyhow::Result<Self> {
+    pub(super) fn from_string(input: &str) -> Result<Self, String> {
         let mut it = input.split(':');
         let (fst, snd) = (it.next(), it.next());
         if it.next().is_some() {
-            return Err(anyhow!(
+            return Err(format!(
                 "more than one ':' present in owner string '{input}'. See '{} --help'.",
                 bin()
             ));
@@ -179,13 +178,13 @@ impl OwnerFilter {
             s.parse()
                 .ok()
                 .or_else(|| ids::user(s))
-                .ok_or_else(|| anyhow!("'{s}' is not a recognized user name"))
+                .ok_or_else(|| format!("'{s}' is not a recognized user name"))
         })?;
         let gid = Check::parse(snd, |s| {
             s.parse()
                 .ok()
                 .or_else(|| ids::group(s))
-                .ok_or_else(|| anyhow!("'{s}' is not a recognized group name"))
+                .ok_or_else(|| format!("'{s}' is not a recognized group name"))
         })?;
         Ok(OwnerFilter { uid, gid })
     }
