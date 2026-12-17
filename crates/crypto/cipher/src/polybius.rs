@@ -1,5 +1,5 @@
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 
 #[derive(Subcommand)]
 pub enum PolybiusAction {
@@ -64,7 +64,7 @@ pub fn encrypt(input: &str) -> Result<String> {
     }
 
     if bytes.is_empty() && input.chars().any(|c| c.is_ascii_alphabetic()) {
-        anyhow::bail!("Failed to encrypt input");
+        hc_error::bail!("Failed to encrypt input");
     }
 
     Ok(String::from_utf8(bytes).expect("polybius encrypt produces ASCII digits and spaces"))
@@ -79,7 +79,7 @@ pub fn decrypt(input: &str) -> Result<String> {
     for token in input.split_whitespace() {
         let bytes = token.as_bytes();
         if bytes.len() != 2 {
-            anyhow::bail!("Invalid Polybius pair: {token}");
+            hc_error::bail!("Invalid Polybius pair: {token}");
         }
 
         let r_byte = bytes[0];
@@ -87,9 +87,9 @@ pub fn decrypt(input: &str) -> Result<String> {
 
         if !(b'1'..=b'5').contains(&r_byte) || !(b'1'..=b'5').contains(&c_byte) {
             if !r_byte.is_ascii_digit() || !c_byte.is_ascii_digit() {
-                anyhow::bail!("Invalid digit in pair: {token}");
+                hc_error::bail!("Invalid digit in pair: {token}");
             }
-            anyhow::bail!("Polybius coordinates out of range (1-5): {token}");
+            hc_error::bail!("Polybius coordinates out of range (1-5): {token}");
         }
 
         let row = (r_byte - b'0') as usize;

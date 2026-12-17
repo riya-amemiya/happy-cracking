@@ -326,4 +326,4 @@ happy-cracking tapcode decode ".. ...   . .....   ... .   ... .   ... ...."    #
 
 ## Errors
 
-Every refusal above ends the command through the `anyhow::Result` that `main` returns, with the message quoted above and nothing on standard output.
+Every refusal above ends the command through the `hc_error::Result` that `main` returns, with the message quoted above and nothing on standard output.

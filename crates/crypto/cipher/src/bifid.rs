@@ -1,5 +1,5 @@
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 
 use crate::polybius_utils::{build_polybius_square, build_reverse_lookup, find_in_square_fast};
 
@@ -44,7 +44,7 @@ fn normalize_input(input: &str) -> Vec<char> {
 
 pub fn encrypt(input: &str, key: &str) -> Result<String> {
     if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphabetic()) {
-        anyhow::bail!("Key must be non-empty and contain only alphabetic characters");
+        hc_error::bail!("Key must be non-empty and contain only alphabetic characters");
     }
 
     let letters = normalize_input(input);
@@ -59,7 +59,7 @@ pub fn encrypt(input: &str, key: &str) -> Result<String> {
     let mut cols = Vec::with_capacity(letters.len());
     for &c in &letters {
         let (r, col) = find_in_square_fast(&reverse, c)
-            .ok_or_else(|| anyhow::anyhow!("Character {c} not in square"))?;
+            .ok_or_else(|| hc_error::err!("Character {c} not in square"))?;
         rows.push(r);
         cols.push(col);
     }
@@ -79,7 +79,7 @@ pub fn encrypt(input: &str, key: &str) -> Result<String> {
 
 pub fn decrypt(input: &str, key: &str) -> Result<String> {
     if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphabetic()) {
-        anyhow::bail!("Key must be non-empty and contain only alphabetic characters");
+        hc_error::bail!("Key must be non-empty and contain only alphabetic characters");
     }
 
     let letters = normalize_input(input);
@@ -93,7 +93,7 @@ pub fn decrypt(input: &str, key: &str) -> Result<String> {
     let mut coords = Vec::with_capacity(letters.len() * 2);
     for &c in &letters {
         let (r, col) = find_in_square_fast(&reverse, c)
-            .ok_or_else(|| anyhow::anyhow!("Character {c} not in square"))?;
+            .ok_or_else(|| hc_error::err!("Character {c} not in square"))?;
         coords.push(r);
         coords.push(col);
     }

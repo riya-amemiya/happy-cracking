@@ -1,6 +1,6 @@
-use anyhow::Result;
 use clap::Subcommand;
 use hc_digest::{Digest, Md5, Sha1, Sha256, Sha512};
+use hc_error::Result;
 
 #[derive(Subcommand)]
 pub enum HmacAction {
@@ -192,7 +192,7 @@ pub const MAX_HMAC_TAG_HEX_LEN: usize = 128;
 pub fn check_hmac_input_len(key: &[u8], message: &[u8], max_bytes: usize) -> Result<()> {
     let max_bytes = max_bytes.min(MAX_HMAC_BYTES);
     if key.len() > max_bytes || message.len() > max_bytes {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }

@@ -18,7 +18,7 @@ flowchart LR
     grouprun --> modrun["crypto::module::run(action)"]
     modrun --> crate["module of an hc-* crate"]
     crate --> stdout["println to standard output"]
-    crate --> err["anyhow::Error"]
+    crate --> err["hc_error::Error"]
     err --> main["returned from main"]
 ```
 
@@ -98,8 +98,9 @@ generates. [Cracking](cracking.md) describes it.
 
 ## Errors and exit status
 
-`main` returns `anyhow::Result<()>`, and so does every `run()`. A module
-refuses bad input with `anyhow::bail!` and wraps I/O errors with `.context()`
+`main` returns `hc_error::Result<()>`, and so does every `run()`.
+[Error type](error.md) describes it. A module refuses bad input with
+`hc_error::bail!` and wraps I/O errors with `.context()`
 or `.with_context()`, such as `Failed to open file: <path>` in
 `filetype.rs`. The error travels up through the category `run` and out of
 `main`, and the process ends with a failed exit status and the message on

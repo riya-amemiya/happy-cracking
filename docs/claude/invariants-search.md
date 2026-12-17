@@ -126,6 +126,10 @@
   the completion scripts of clap 4 for every command it parses, so the fd
   command line of `hfd` prints what fd 10.4.2 prints.
   `hc-args` depends on no crate.
+- `hc-error` keeps `Error` and `Result<()>` one pointer wide, as
+  `an_error_is_one_pointer_wide` and
+  `a_result_without_a_value_is_one_pointer_wide` check, and builds an
+  `Error` only in `#[cold]` functions. `hc-error` depends on no crate.
 - The pattern files, the config file, the `--exclude-from` files, and the
   standard error of a preprocessor command that `hrg` reads are bounded to
   16 MiB, through `MAX_PATTERN_FILE_BYTES` and `MAX_COMMAND_STDERR_BYTES`

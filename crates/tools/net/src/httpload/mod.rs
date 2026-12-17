@@ -2,8 +2,8 @@ mod engine;
 pub mod head;
 pub mod histogram;
 
-use anyhow::{Context, Result, bail};
 use clap::{Subcommand, ValueEnum};
+use hc_error::{Context, Result, bail};
 use histogram::Histogram;
 use serde::Serialize;
 use std::collections::BTreeMap;

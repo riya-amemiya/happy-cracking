@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 
 #[derive(Subcommand)]
 pub enum OtpAction {
@@ -56,7 +56,7 @@ fn bounded_otp_hex(hex_str: &str, max_bytes: usize) -> Result<&str> {
     let max_bytes = max_bytes.min(MAX_OTP_BYTES);
     let max_chars = max_bytes.saturating_mul(2);
     if hex_str.len() > max_chars {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
@@ -66,7 +66,7 @@ fn bounded_otp_hex(hex_str: &str, max_bytes: usize) -> Result<&str> {
 fn invalid_otp_hex<T>(hex_str: &str) -> Result<T> {
     match hc_encoding::hex::decode_hex(hex_str) {
         Err(err) => Err(err.context("Failed to decode hex input")),
-        Ok(_) => Err(anyhow::anyhow!("Failed to decode hex input")),
+        Ok(_) => Err(hc_error::err!("Failed to decode hex input")),
     }
 }
 
@@ -87,7 +87,7 @@ pub fn encrypt(input: &str, hex_key: &str) -> Result<String> {
         .or_else(|_| invalid_otp_hex(hex_key))?;
     let input_bytes = input.as_bytes();
     if key.len() < input_bytes.len() {
-        anyhow::bail!(
+        hc_error::bail!(
             "Key length ({} bytes) must be >= input length ({} bytes)",
             key.len(),
             input_bytes.len()
@@ -108,7 +108,7 @@ pub fn decrypt(hex_input: &str, hex_key: &str) -> Result<String> {
     let key = hc_encoding::hex::decode_hex_with_limit(hex_key, MAX_OTP_BYTES)
         .or_else(|_| invalid_otp_hex(hex_key))?;
     if key.len() < plain.len() {
-        anyhow::bail!(
+        hc_error::bail!(
             "Key length ({} bytes) must be >= ciphertext length ({} bytes)",
             key.len(),
             plain.len()

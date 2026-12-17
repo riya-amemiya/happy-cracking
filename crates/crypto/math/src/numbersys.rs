@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 
 #[derive(Subcommand)]
 pub enum NumberSysAction {
@@ -27,13 +27,13 @@ pub fn convert(input: &str, from_base: u32, to_base: u32) -> Result<String> {
     let input = input.trim();
 
     if !(2..=36).contains(&from_base) {
-        anyhow::bail!("Source base must be between 2 and 36, got {from_base}");
+        hc_error::bail!("Source base must be between 2 and 36, got {from_base}");
     }
     if !(2..=36).contains(&to_base) {
-        anyhow::bail!("Target base must be between 2 and 36, got {to_base}");
+        hc_error::bail!("Target base must be between 2 and 36, got {to_base}");
     }
     if input.is_empty() {
-        anyhow::bail!("Input cannot be empty");
+        hc_error::bail!("Input cannot be empty");
     }
 
     let value = u128::from_str_radix(input, from_base).context("Failed to parse input number")?;

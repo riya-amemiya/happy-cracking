@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 use rand::RngExt;
 use std::collections::HashSet;
 use std::io::{self, BufWriter, Write};
@@ -114,10 +114,10 @@ fn expand_charset_tokens(charset: &str) -> Result<Vec<char>> {
         match value {
             '\\' => {
                 let Some(escaped) = chars.next() else {
-                    anyhow::bail!("--charset ends with a dangling '\\'");
+                    hc_error::bail!("--charset ends with a dangling '\\'");
                 };
                 if matches!(escaped, '\n' | '\r') {
-                    anyhow::bail!("--charset must not contain a line break");
+                    hc_error::bail!("--charset must not contain a line break");
                 }
                 expanded.push(escaped);
             }
@@ -125,13 +125,13 @@ fn expand_charset_tokens(charset: &str) -> Result<Vec<char>> {
                 Some('?') => expanded.push('?'),
                 Some(token) => {
                     let Some(class) = charset_class(token) else {
-                        anyhow::bail!("Unknown charset token '?{token}'");
+                        hc_error::bail!("Unknown charset token '?{token}'");
                     };
                     expanded.extend(class);
                 }
-                None => anyhow::bail!("--charset ends with a dangling '?'"),
+                None => hc_error::bail!("--charset ends with a dangling '?'"),
             },
-            '\n' | '\r' => anyhow::bail!("--charset must not contain a line break"),
+            '\n' | '\r' => hc_error::bail!("--charset must not contain a line break"),
             other => expanded.push(other),
         }
     }
@@ -146,23 +146,23 @@ pub(crate) fn normalize_charset(charset: &str) -> Result<Vec<char>> {
             continue;
         }
         if chars.len() == MAX_CHARSET_LEN {
-            anyhow::bail!("--charset contains more than {MAX_CHARSET_LEN} unique characters");
+            hc_error::bail!("--charset contains more than {MAX_CHARSET_LEN} unique characters");
         }
         chars.push(value);
     }
 
     if chars.is_empty() {
-        anyhow::bail!("--charset must not be empty");
+        hc_error::bail!("--charset must not be empty");
     }
     Ok(chars)
 }
 
 fn validate_length(option: &str, length: usize) -> Result<()> {
     if length == 0 {
-        anyhow::bail!("{option} must be at least 1");
+        hc_error::bail!("{option} must be at least 1");
     }
     if length > MAX_OUTPUT_LEN {
-        anyhow::bail!("{option} ({length}) exceeds the limit of {MAX_OUTPUT_LEN}");
+        hc_error::bail!("{option} ({length}) exceeds the limit of {MAX_OUTPUT_LEN}");
     }
     Ok(())
 }
@@ -171,14 +171,14 @@ fn validate_length_range(min_len: usize, max_len: usize) -> Result<()> {
     validate_length("--min-len", min_len)?;
     validate_length("--max-len", max_len)?;
     if max_len < min_len {
-        anyhow::bail!("--max-len ({max_len}) must be >= --min-len ({min_len})");
+        hc_error::bail!("--max-len ({max_len}) must be >= --min-len ({min_len})");
     }
     Ok(())
 }
 
 fn validate_candidate_count(total: u128, force: bool) -> Result<()> {
     if !force && total > MAX_CANDIDATES {
-        anyhow::bail!(
+        hc_error::bail!(
             "Generation requires {total} candidates, exceeding the limit of 1,000,000,000; pass --force to continue"
         );
     }
@@ -323,7 +323,7 @@ pub(crate) fn mask_plan(mask: &str, charset: &str) -> Result<MaskPlan> {
 
 fn parse_mask(mask: &str, custom: &[char]) -> Result<Vec<MaskPosition>> {
     if mask.is_empty() {
-        anyhow::bail!("Mask must not be empty");
+        hc_error::bail!("Mask must not be empty");
     }
 
     let mut chars = mask.chars();
@@ -332,34 +332,34 @@ fn parse_mask(mask: &str, custom: &[char]) -> Result<Vec<MaskPosition>> {
         let position = match value {
             '\\' => {
                 let Some(escaped) = chars.next() else {
-                    anyhow::bail!("Mask ends with a dangling '\\'");
+                    hc_error::bail!("Mask ends with a dangling '\\'");
                 };
                 if matches!(escaped, '\n' | '\r') {
-                    anyhow::bail!("Mask literals must not contain a line break");
+                    hc_error::bail!("Mask literals must not contain a line break");
                 }
                 MaskPosition::Literal(escaped)
             }
             '?' => match chars.next() {
                 Some('c') => {
                     if custom.is_empty() {
-                        anyhow::bail!("Mask uses '?c' but --charset is empty");
+                        hc_error::bail!("Mask uses '?c' but --charset is empty");
                     }
                     MaskPosition::Variable(custom.to_vec())
                 }
                 Some('?') => MaskPosition::Literal('?'),
                 Some(token) => {
                     let Some(class) = charset_class(token) else {
-                        anyhow::bail!("Unknown mask token '?{token}'");
+                        hc_error::bail!("Unknown mask token '?{token}'");
                     };
                     MaskPosition::Variable(class)
                 }
-                None => anyhow::bail!("Mask ends with a dangling '?'"),
+                None => hc_error::bail!("Mask ends with a dangling '?'"),
             },
-            '\n' | '\r' => anyhow::bail!("Mask literals must not contain a line break"),
+            '\n' | '\r' => hc_error::bail!("Mask literals must not contain a line break"),
             other => MaskPosition::Literal(other),
         };
         if positions.len() == MAX_OUTPUT_LEN {
-            anyhow::bail!("Mask output length exceeds the limit of {MAX_OUTPUT_LEN} characters");
+            hc_error::bail!("Mask output length exceeds the limit of {MAX_OUTPUT_LEN} characters");
         }
         positions.push(position);
     }
@@ -517,7 +517,7 @@ pub fn write_random<W: Write>(
     let chars = normalize_charset(charset)?;
     validate_length("--length", length)?;
     if count == 0 {
-        anyhow::bail!("--count must be at least 1");
+        hc_error::bail!("--count must be at least 1");
     }
     validate_candidate_count(u128::from(count), force)?;
 

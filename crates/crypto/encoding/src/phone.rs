@@ -1,5 +1,5 @@
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 
 #[derive(Subcommand)]
 pub enum PhoneAction {
@@ -134,12 +134,12 @@ pub fn encode(input: &str) -> String {
 fn presses_to_char(s: &str) -> Result<char> {
     let bytes = s.as_bytes();
     if bytes.is_empty() {
-        anyhow::bail!("Empty press sequence");
+        hc_error::bail!("Empty press sequence");
     }
 
     let digit = bytes[0];
     if !bytes.iter().all(|&b| b == digit) {
-        anyhow::bail!("Mixed digits in press sequence: {s}");
+        hc_error::bail!("Mixed digits in press sequence: {s}");
     }
 
     let count = bytes.len();
@@ -156,7 +156,7 @@ fn presses_to_char(s: &str) -> Result<char> {
         return Ok(ch);
     }
 
-    anyhow::bail!("Invalid press count {} for key {}", count, digit as char)
+    hc_error::bail!("Invalid press count {} for key {}", count, digit as char)
 }
 
 pub fn decode(input: &str) -> Result<String> {

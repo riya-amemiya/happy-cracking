@@ -1,5 +1,5 @@
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 use std::fmt::Write as _;
 
 #[derive(Subcommand)]
@@ -67,7 +67,7 @@ pub fn display_affine_text(text: &str) -> String {
 pub fn check_bruteforce_input_len(input: &str, max_bytes: usize) -> Result<()> {
     let max_bytes = max_bytes.min(MAX_BRUTEFORCE_BYTES);
     if input.len() > max_bytes {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
@@ -86,7 +86,7 @@ fn reduce_key(a: i32, b: i32) -> Result<(i32, i32)> {
     let a = a.rem_euclid(26);
     let b = b.rem_euclid(26);
     if hc_math::mathtools::gcd(a as u128, 26) != 1 {
-        anyhow::bail!("'a' must be coprime with 26. Valid values: {VALID_A:?}");
+        hc_error::bail!("'a' must be coprime with 26. Valid values: {VALID_A:?}");
     }
     Ok((a, b))
 }
@@ -108,7 +108,7 @@ pub fn encrypt(input: &str, a: i32, b: i32) -> Result<String> {
         }
     }
     String::from_utf8(bytes)
-        .map_err(|_| anyhow::anyhow!("Internal error: produced invalid UTF-8 during encryption"))
+        .map_err(|_| hc_error::err!("Internal error: produced invalid UTF-8 during encryption"))
 }
 
 fn decrypt_from(src: &[u8], dst: &mut [u8], a_inv: i32, b: i32) {
@@ -131,13 +131,13 @@ fn decrypt_from(src: &[u8], dst: &mut [u8], a_inv: i32, b: i32) {
 pub fn decrypt(input: &str, a: i32, b: i32) -> Result<String> {
     let (a, b) = reduce_key(a, b)?;
     let a_inv = mod_inverse(a, 26)
-        .ok_or_else(|| anyhow::anyhow!("'a' must be coprime with 26. Valid values: {VALID_A:?}"))?;
+        .ok_or_else(|| hc_error::err!("'a' must be coprime with 26. Valid values: {VALID_A:?}"))?;
 
     let src = input.as_bytes();
     let mut bytes = vec![0u8; src.len()];
     decrypt_from(src, &mut bytes, a_inv, b);
     String::from_utf8(bytes)
-        .map_err(|_| anyhow::anyhow!("Internal error: produced invalid UTF-8 during decryption"))
+        .map_err(|_| hc_error::err!("Internal error: produced invalid UTF-8 during decryption"))
 }
 
 pub fn bruteforce(input: &str) {

@@ -1,5 +1,5 @@
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 use std::collections::HashMap;
 
 #[derive(Subcommand)]

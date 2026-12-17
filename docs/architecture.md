@@ -1,6 +1,6 @@
 # Architecture
 
-happy-cracking is a workspace of twenty-five crates, which sit in four groups
+happy-cracking is a workspace of twenty-six crates, which sit in four groups
 under `crates/`. `app` holds the three packages that install binaries:
 `happy-cracking`, the CTF command line and the library that re-exports the
 modules of the `hc-*` crates as `happy_cracking::crypto::<module>`, `hrg`,
@@ -16,6 +16,8 @@ the encoding decoders, the line searcher and printer, the GNU grep
 compatibility layer, the find and fd command lines behind `hfd`, and
 `hc-internal`, the public library that re-exports them for `hrg`, `hfd`,
 and other crates.
+`search` also holds `hc-error`, the error type that the commands of
+`happy-cracking` return.
 The directory of a crate carries its package name without the `hc-` prefix,
 so `hc-cipher` is `crates/crypto/cipher` and `hc-tls-provider` is
 `crates/tools/tls-provider`. The fuzz targets under `fuzz/` form a nested
@@ -49,6 +51,7 @@ flowchart TD
     subgraph search["crates/search"]
         internal["hc-internal"]
         args["hc-args"]
+        err["hc-error"]
         find["hc-find"]
         walker["hc-walker"]
         fs["hc-fs"]
@@ -84,6 +87,16 @@ flowchart TD
     net --> tls
     tls --> noise
     crack --> digest
+    happy --> err
+    analysis --> err
+    cipher --> err
+    crack --> err
+    encoding --> err
+    hash --> err
+    math --> err
+    net --> err
+    solve --> err
+    symmetric --> err
     internal --> args
     internal --> charset
     internal --> find
@@ -134,6 +147,7 @@ flowchart TD
 | `hc-grep` | `bytes`, `matcher`, `printer`, `regex`, `searcher` | Line searcher, regex matcher, and grep output printer |
 | `hc-gnu` | `colors`, `exclude`, `locale`, `output`, `regex`, `tables` | GNU grep compatible regular expressions, locale classes, colors, exclude patterns, and output |
 | `hc-args` | `complete`, `help`, `parse`, `spec` | A command line parser driven by a static table of options, groups, and subcommands, with the errors, the help, and the shell completions of clap 4, behind the fd command line of `hc-find` |
+| `hc-error` | `lib` | The error type that `main` and every `run()` of `happy-cracking` return, one pointer wide, which holds a message or a converted error under context messages, with the `Context` trait and the `err!` and `bail!` macros, in safe Rust with no dependencies |
 | `hc-find` | `args`, `expr`, `walk`, `fd` | The command lines of `hfd` and `hfind`, read as a find expression evaluated on its own preorder walk, or as an fd command line run on `hc-walker`, with `run`, which takes the arguments, the program name, and the reading of bare positional arguments, and `main`, which takes them from the process |
 | `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{args, encoding, find, gitconfig, gnu, grep, ignore, nfc, pcre, re, ucd, unixhome, walker}`, and of `hc-noise` as `hc_internal::noise` |
 | `hrg` | `app`, `escape`, `flags`, `gitfilter`, `gnu_search`, `gnuwalk`, `haystack`, `hiargs`, `hostname`, `matchers`, `messages`, `ordered`, `out`, `patterns`, `process`, `queue`, `worker`, `doc`, `bin` | The `hrg`, `hgrep`, and `hg` binaries, which take the GNU grep or the ripgrep meaning of a flag from the program name, and search with the GNU printer in the order of the walk or with the printers of `hc-grep` in parallel |
@@ -167,6 +181,7 @@ Each topic has its own file in `docs/architecture/`.
 - [hc-internal](architecture/hc-internal.md) covers the public library that re-exports the search crates.
 - [hgrep](architecture/hgrep.md) covers the binaries of `hrg`, their argument parsing, and their search drivers.
 - [Command line parser](architecture/args.md) covers the option table, the parsing, the help, and the shell completions of `hc-args`.
+- [Error type](architecture/error.md) covers the `Error` of `hc-error`, its conversions, its context messages, and the forms it is shown in.
 - [hfind](architecture/hfind.md) covers the binaries of `hfd`, their find and fd command lines, and their walk.
 - [Why hgrep and hfind outrun ripgrep and fd](hgrep-hfind-performance.md) compares the walker, the literal fast path, and the output of `hg` and `hfd` with ripgrep and fd.
 - [Fuzzing](architecture/fuzzing.md) covers the fuzz targets and the ClusterFuzzLite workflows.

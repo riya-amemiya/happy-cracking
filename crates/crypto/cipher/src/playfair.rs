@@ -1,5 +1,5 @@
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 
 use crate::polybius_utils::{build_polybius_square, build_reverse_lookup, find_in_square_fast};
 
@@ -35,7 +35,7 @@ pub fn run(action: PlayfairAction) -> Result<()> {
 
 fn validate_key(key: &str) -> Result<()> {
     if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphabetic()) {
-        anyhow::bail!("Key must be non-empty and contain only alphabetic characters");
+        hc_error::bail!("Key must be non-empty and contain only alphabetic characters");
     }
     Ok(())
 }
@@ -56,9 +56,9 @@ fn pair_letters(
     shift: usize,
 ) -> Result<(char, char)> {
     let (ra, ca) = find_in_square_fast(reverse, a)
-        .ok_or_else(|| anyhow::anyhow!("Character {a} not in square"))?;
+        .ok_or_else(|| hc_error::err!("Character {a} not in square"))?;
     let (rb, cb) = find_in_square_fast(reverse, b)
-        .ok_or_else(|| anyhow::anyhow!("Character {b} not in square"))?;
+        .ok_or_else(|| hc_error::err!("Character {b} not in square"))?;
 
     if ra == rb {
         Ok((
@@ -140,7 +140,7 @@ fn decrypt_ascii(input: &[u8], key: &str) -> Result<String> {
     }
 
     if pending.is_some() {
-        anyhow::bail!("Encrypted text must have even length");
+        hc_error::bail!("Encrypted text must have even length");
     }
 
     Ok(String::from_utf8(result).expect("playfair decrypt of ASCII letters stays ASCII"))
@@ -209,7 +209,7 @@ fn decrypt_chars(input: &str, key: &str) -> Result<String> {
     }
 
     if !letters.len().is_multiple_of(2) {
-        anyhow::bail!("Encrypted text must have even length");
+        hc_error::bail!("Encrypted text must have even length");
     }
 
     let matrix = build_polybius_square(key);

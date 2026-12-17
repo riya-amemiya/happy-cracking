@@ -1,5 +1,5 @@
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 use rayon::prelude::*;
 
 const ARMY: [&str; 5] = ["I", "II", "III", "IV", "V"];
@@ -10,7 +10,7 @@ pub const MAX_CRACK_HITS: usize = 256;
 
 pub fn check_crack_letters(len: usize) -> Result<()> {
     if len > MAX_CRACK_LETTERS {
-        anyhow::bail!(
+        hc_error::bail!(
             "Enigma crack input exceeds maximum of {MAX_CRACK_LETTERS} letters to prevent Denial of Service"
         );
     }
@@ -19,7 +19,7 @@ pub fn check_crack_letters(len: usize) -> Result<()> {
 
 pub fn check_crack_hits(max_hits: usize) -> Result<()> {
     if max_hits > MAX_CRACK_HITS {
-        anyhow::bail!(
+        hc_error::bail!(
             "Enigma crack hit limit {max_hits} exceeds the maximum allowed of {MAX_CRACK_HITS} to prevent Denial of Service"
         );
     }
@@ -155,7 +155,7 @@ pub fn run(action: EnigmaAction) -> Result<()> {
                 max_hits,
             )?;
             if hits.is_empty() {
-                anyhow::bail!("no settings matched the crib");
+                hc_error::bail!("no settings matched the crib");
             }
             for hit in hits {
                 println!(
@@ -278,7 +278,7 @@ fn named_moving(name: &str) -> Result<Rotor> {
             &wiring("FKQHTLXOCBJSPDZRAMEWNIUYGV"),
             &[b'Z' - b'A', b'M' - b'A'],
         )),
-        other => anyhow::bail!("unknown rotor {other}"),
+        other => hc_error::bail!("unknown rotor {other}"),
     }
 }
 
@@ -294,7 +294,7 @@ fn named_greek(name: &str) -> Result<Rotor> {
             &wiring("FSOKANUERHMBTIYCWLQPZXVGJD"),
             &[],
         )),
-        other => anyhow::bail!("unknown greek rotor {other}"),
+        other => hc_error::bail!("unknown greek rotor {other}"),
     }
 }
 
@@ -309,14 +309,14 @@ fn named_reflector(name: &str, m4: bool) -> Result<(&'static str, [u8; 26])> {
             "C" | "C-THIN" | "CTHIN" | "THIN-C" | "THINC" | "CAESAR" | "UKW-C" | "UKWC" => {
                 Ok(("C-THIN", wiring("RDOBJNTKVEHMLFCWZAXGYIPSUQ")))
             }
-            other => anyhow::bail!("M4 reflector must be B-THIN or C-THIN, not {other}"),
+            other => hc_error::bail!("M4 reflector must be B-THIN or C-THIN, not {other}"),
         };
     }
     match key {
         "A" => Ok(("A", wiring("EJMZALYXVBWFCRQUONTSPIKHGD"))),
         "B" => Ok(("B", wiring("YRUHQSLDPXNGOKMIEBFZCWVJAT"))),
         "C" => Ok(("C", wiring("FVPJIAOYEDRZXWGCTKUQSBNMHL"))),
-        other => anyhow::bail!("unknown reflector {other}"),
+        other => hc_error::bail!("unknown reflector {other}"),
     }
 }
 
@@ -336,11 +336,11 @@ fn parse_setting(token: &str) -> Result<u8> {
     }
     let n: u32 = t
         .parse()
-        .map_err(|_| anyhow::anyhow!("invalid setting {t}"))?;
+        .map_err(|_| hc_error::err!("invalid setting {t}"))?;
     if (1..=26).contains(&n) {
         Ok((n - 1) as u8)
     } else {
-        anyhow::bail!("setting must be A-Z or 1-26");
+        hc_error::bail!("setting must be A-Z or 1-26");
     }
 }
 
@@ -383,7 +383,7 @@ fn parse_letters(text: &str, greek: bool) -> Result<[u8; 4]> {
         ]);
     }
     if parts.len() != want {
-        anyhow::bail!("expected {want} setting values");
+        hc_error::bail!("expected {want} setting values");
     }
     if greek {
         Ok([
@@ -426,7 +426,7 @@ fn parse_plugboard(text: &str) -> Result<[u8; 26]> {
             .map(|c| c.to_ascii_uppercase())
             .collect();
         if letters.len() != 2 {
-            anyhow::bail!("plugboard pair must be two letters");
+            hc_error::bail!("plugboard pair must be two letters");
         }
         pair_plugboard(&mut map, letters.as_bytes())?;
     }
@@ -435,19 +435,19 @@ fn parse_plugboard(text: &str) -> Result<[u8; 26]> {
 
 fn pair_plugboard(map: &mut [u8; 26], letters: &[u8]) -> Result<()> {
     if !letters.len().is_multiple_of(2) {
-        anyhow::bail!("plugboard needs an even number of letters");
+        hc_error::bail!("plugboard needs an even number of letters");
     }
     if letters.len() / 2 > 13 {
-        anyhow::bail!("plugboard allows at most 13 pairs");
+        hc_error::bail!("plugboard allows at most 13 pairs");
     }
     for chunk in letters.chunks(2) {
         let a = chunk[0] - b'A';
         let b = chunk[1] - b'A';
         if a == b {
-            anyhow::bail!("plugboard cannot pair a letter with itself");
+            hc_error::bail!("plugboard cannot pair a letter with itself");
         }
         if map[a as usize] != a || map[b as usize] != b {
-            anyhow::bail!("plugboard letter used twice");
+            hc_error::bail!("plugboard letter used twice");
         }
         map[a as usize] = b;
         map[b as usize] = a;
@@ -462,7 +462,7 @@ fn parse_wheel_names(text: &str) -> Result<(Option<Rotor>, [Rotor; 3])> {
         let b = parts[1].trim().to_ascii_uppercase();
         let c = parts[2].trim().to_ascii_uppercase();
         if a == b || a == c || b == c {
-            anyhow::bail!("rotors must be distinct");
+            hc_error::bail!("rotors must be distinct");
         }
         return Ok((
             None,
@@ -475,14 +475,14 @@ fn parse_wheel_names(text: &str) -> Result<(Option<Rotor>, [Rotor; 3])> {
         let b = parts[2].trim().to_ascii_uppercase();
         let c = parts[3].trim().to_ascii_uppercase();
         if a == b || a == c || b == c {
-            anyhow::bail!("rotors must be distinct");
+            hc_error::bail!("rotors must be distinct");
         }
         return Ok((
             Some(named_greek(&g)?),
             [named_moving(&a)?, named_moving(&b)?, named_moving(&c)?],
         ));
     }
-    anyhow::bail!("Enigma needs three moving rotors, or BETA|GAMMA plus three");
+    hc_error::bail!("Enigma needs three moving rotors, or BETA|GAMMA plus three");
 }
 
 struct Machine {
@@ -578,7 +578,7 @@ fn run_machine(input: &str, mut machine: Machine) -> Result<String> {
             *b = enc + if upper { b'A' } else { b'a' };
         }
     }
-    String::from_utf8(bytes).map_err(|_| anyhow::anyhow!("enigma produced invalid UTF-8"))
+    String::from_utf8(bytes).map_err(|_| hc_error::err!("enigma produced invalid UTF-8"))
 }
 
 pub fn transform(
@@ -774,10 +774,10 @@ pub fn crack(
     let cipher = alpha_bytes(input);
     let needle = alpha_bytes(crib);
     if needle.is_empty() {
-        anyhow::bail!("crib must contain a letter");
+        hc_error::bail!("crib must contain a letter");
     }
     if cipher.len() < needle.len() {
-        anyhow::bail!("ciphertext is shorter than the crib");
+        hc_error::bail!("ciphertext is shorter than the crib");
     }
     check_crack_letters(cipher.len())?;
     check_crack_hits(max_hits)?;
@@ -792,10 +792,10 @@ pub fn crack(
     };
     let want_m4 = m4 || fixed_wheels.as_ref().is_some_and(|(g, _)| g.is_some());
     if want_m4 && fixed_wheels.is_none() {
-        anyhow::bail!("M4 search needs --rotors");
+        hc_error::bail!("M4 search needs --rotors");
     }
     if search_rings && position.trim().is_empty() {
-        anyhow::bail!("--search-rings needs --position");
+        hc_error::bail!("--search-rings needs --position");
     }
 
     let mut jobs = Vec::new();
@@ -899,7 +899,7 @@ pub fn crack(
     };
     let scans = jobs.len() as u64 * pos_span;
     if scans > MAX_SCANS {
-        anyhow::bail!("search space {scans} exceeds {MAX_SCANS}");
+        hc_error::bail!("search space {scans} exceeds {MAX_SCANS}");
     }
 
     let found: Vec<Hit> = jobs

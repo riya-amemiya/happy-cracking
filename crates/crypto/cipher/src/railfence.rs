@@ -1,5 +1,5 @@
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 use std::fmt::Write as _;
 
 #[derive(Subcommand)]
@@ -71,7 +71,7 @@ pub fn display_railfence_text(text: &str) -> String {
 
 pub fn check_max_rails(max_rails: usize) -> Result<()> {
     if max_rails > MAX_RAILS {
-        anyhow::bail!(
+        hc_error::bail!(
             "Maximum rails {max_rails} exceeds the maximum allowed of {MAX_RAILS} to prevent Denial of Service"
         );
     }
@@ -81,7 +81,7 @@ pub fn check_max_rails(max_rails: usize) -> Result<()> {
 pub fn check_bruteforce_input_len(input: &str, max_bytes: usize) -> Result<()> {
     let max_bytes = max_bytes.min(MAX_BRUTEFORCE_BYTES);
     if input.len() > max_bytes {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
@@ -145,7 +145,7 @@ fn encrypt_chars(input: &str, rails: usize) -> String {
 
 pub fn encrypt(input: &str, rails: usize) -> Result<String> {
     if rails < 2 {
-        anyhow::bail!("Number of rails must be at least 2");
+        hc_error::bail!("Number of rails must be at least 2");
     }
     if input.is_ascii() {
         Ok(encrypt_ascii(input, rails))
@@ -197,7 +197,7 @@ fn decrypt_chars(input: &str, rails: usize) -> String {
 
 pub fn decrypt(input: &str, rails: usize) -> Result<String> {
     if rails < 2 {
-        anyhow::bail!("Number of rails must be at least 2");
+        hc_error::bail!("Number of rails must be at least 2");
     }
     if input.is_ascii() {
         Ok(decrypt_ascii(input, rails))

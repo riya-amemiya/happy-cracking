@@ -1,5 +1,5 @@
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 use std::collections::{HashSet, VecDeque};
 use std::fmt::Write as _;
 
@@ -16,7 +16,7 @@ pub const MAX_DECODE_DEPTH: usize = 12;
 
 pub fn check_decode_depth(max_depth: usize) -> Result<()> {
     if max_depth > MAX_DECODE_DEPTH {
-        anyhow::bail!(
+        hc_error::bail!(
             "Maximum decode depth {max_depth} exceeds the maximum allowed limit of {MAX_DECODE_DEPTH} to prevent Denial of Service"
         );
     }

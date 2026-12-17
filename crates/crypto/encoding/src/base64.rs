@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 
 const STANDARD: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -90,14 +90,14 @@ fn push_group(out: &mut Vec<u8>, group: &[u8], table: &[u8; 256]) -> Result<()> 
     for &b in group {
         let sextet = table[b as usize];
         if sextet == 255 {
-            anyhow::bail!("Invalid Base64 character: {}", b as char);
+            hc_error::bail!("Invalid Base64 character: {}", b as char);
         }
         value = (value << 6) | u32::from(sextet);
     }
     let [_, first, second, third] = (value << (6 * padding)).to_be_bytes();
     let decoded = [first, second, third];
     if decoded[3 - padding..].iter().any(|&b| b != 0) {
-        anyhow::bail!("Invalid Base64 trailing bits");
+        hc_error::bail!("Invalid Base64 trailing bits");
     }
     out.extend_from_slice(&decoded[..3 - padding]);
     Ok(())
@@ -111,7 +111,7 @@ fn pack_full(chunk: [u8; 4], table: &[u8; 256]) -> Result<[u8; 3]> {
     let d = table[chunk[3] as usize];
     if (a | b | c | d) == 255 {
         let i = [a, b, c, d].into_iter().position(|s| s == 255).unwrap_or(0);
-        anyhow::bail!("Invalid Base64 character: {}", chunk[i] as char);
+        hc_error::bail!("Invalid Base64 character: {}", chunk[i] as char);
     }
     let n = (u32::from(a) << 18) | (u32::from(b) << 12) | (u32::from(c) << 6) | u32::from(d);
     Ok([(n >> 16) as u8, (n >> 8) as u8, n as u8])
@@ -121,7 +121,7 @@ fn decode_bytes(input: &str) -> Result<Vec<u8>> {
     let bytes = input.as_bytes();
     let (quads, rest) = bytes.as_chunks::<4>();
     if !rest.is_empty() {
-        anyhow::bail!("Invalid Base64 length: {}", bytes.len());
+        hc_error::bail!("Invalid Base64 length: {}", bytes.len());
     }
     if quads.is_empty() {
         return Ok(Vec::new());
@@ -138,7 +138,7 @@ fn decode_bytes(input: &str) -> Result<Vec<u8>> {
     let mut written = 0usize;
     for chunk in &quads[..full] {
         if chunk[3] == b'=' {
-            anyhow::bail!("Invalid Base64 padding");
+            hc_error::bail!("Invalid Base64 padding");
         }
         let trio = pack_full(*chunk, &STANDARD_LUT)?;
         result[written..written + 3].copy_from_slice(&trio);
@@ -158,7 +158,7 @@ pub fn decode_url_safe(input: &str) -> Result<Vec<u8>> {
     let bytes = input.as_bytes();
     let (quads, rest) = bytes.as_chunks::<4>();
     if rest.len() == 1 {
-        anyhow::bail!("Invalid Base64 length: {}", bytes.len());
+        hc_error::bail!("Invalid Base64 length: {}", bytes.len());
     }
     let mut result = vec![0u8; quads.len() * 3 + rest.len().saturating_sub(1)];
     let mut written = 0usize;

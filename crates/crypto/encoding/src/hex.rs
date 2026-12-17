@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 
 #[derive(Subcommand)]
 pub enum HexAction {
@@ -52,7 +52,7 @@ pub fn decode_hex_with_limit(hex_str: &str, max_bytes: usize) -> Result<Vec<u8>>
     let max_bytes = max_bytes.min(MAX_HEX_BYTES);
     let max_chars = max_bytes.saturating_mul(2);
     if hex_str.len() > max_chars {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
@@ -62,17 +62,17 @@ pub fn decode_hex_with_limit(hex_str: &str, max_bytes: usize) -> Result<Vec<u8>>
 pub fn decode_hex(hex_str: &str) -> Result<Vec<u8>> {
     let src = hex_str.as_bytes();
     if !src.len().is_multiple_of(2) {
-        anyhow::bail!("Odd number of digits");
+        hc_error::bail!("Odd number of digits");
     }
     decode_bytes(src).ok_or_else(|| invalid_digit(src))
 }
 
-fn invalid_digit(src: &[u8]) -> anyhow::Error {
+fn invalid_digit(src: &[u8]) -> hc_error::Error {
     let index = src
         .iter()
         .position(|&byte| DECODE_LUT[usize::from(byte)] == 0xFF)
         .unwrap_or_default();
-    anyhow::anyhow!(
+    hc_error::err!(
         "Invalid character {:?} at position {index}",
         char::from(src[index])
     )

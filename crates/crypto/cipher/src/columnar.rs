@@ -1,5 +1,5 @@
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 
 use crate::shared::column_order;
 
@@ -40,11 +40,11 @@ const MAX_KEY_LEN: usize = 1_000_000;
 
 pub fn encrypt(input: &str, key: &str) -> Result<String> {
     if key.len() > MAX_KEY_LEN {
-        anyhow::bail!("Key exceeds maximum length of {MAX_KEY_LEN} to prevent Denial of Service");
+        hc_error::bail!("Key exceeds maximum length of {MAX_KEY_LEN} to prevent Denial of Service");
     }
 
     if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphabetic()) {
-        anyhow::bail!("Key must be non-empty and contain only alphabetic characters");
+        hc_error::bail!("Key must be non-empty and contain only alphabetic characters");
     }
 
     if input.is_empty() {
@@ -106,11 +106,11 @@ fn encrypt_chars(input: &str, key_len: usize, order: &[usize]) -> String {
 
 pub fn decrypt(input: &str, key: &str) -> Result<String> {
     if key.len() > MAX_KEY_LEN {
-        anyhow::bail!("Key exceeds maximum length of {MAX_KEY_LEN} to prevent Denial of Service");
+        hc_error::bail!("Key exceeds maximum length of {MAX_KEY_LEN} to prevent Denial of Service");
     }
 
     if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphabetic()) {
-        anyhow::bail!("Key must be non-empty and contain only alphabetic characters");
+        hc_error::bail!("Key must be non-empty and contain only alphabetic characters");
     }
 
     if input.is_empty() {
@@ -129,7 +129,7 @@ pub fn decrypt(input: &str, key: &str) -> Result<String> {
 fn decrypt_ascii(input: &[u8], key_len: usize, order: &[usize]) -> Result<String> {
     let total_len = input.len();
     if !total_len.is_multiple_of(key_len) {
-        anyhow::bail!("Ciphertext length must be a multiple of key length");
+        hc_error::bail!("Ciphertext length must be a multiple of key length");
     }
 
     let num_rows = total_len / key_len;
@@ -148,7 +148,7 @@ fn decrypt_chars(input: &str, key_len: usize, order: &[usize]) -> Result<String>
     let total_len = chars.len();
 
     if !total_len.is_multiple_of(key_len) {
-        anyhow::bail!("Ciphertext length must be a multiple of key length");
+        hc_error::bail!("Ciphertext length must be a multiple of key length");
     }
 
     let num_rows = total_len / key_len;

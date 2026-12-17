@@ -1,5 +1,5 @@
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 
 use crate::shared::column_order;
 
@@ -79,12 +79,14 @@ fn check_transposition_key(transposition_key: &str) -> Result<()> {
     // Bound length before scanning characters so a huge invalid key cannot
     // burn CPU in `chars().all` before being rejected.
     if transposition_key.len() > MAX_TRANSPOSITION_KEY_LEN {
-        anyhow::bail!(
+        hc_error::bail!(
             "Transposition key exceeds maximum length of {MAX_TRANSPOSITION_KEY_LEN} to prevent Denial of Service"
         );
     }
     if transposition_key.is_empty() || !transposition_key.chars().all(|c| c.is_ascii_alphabetic()) {
-        anyhow::bail!("Transposition key must be non-empty and contain only alphabetic characters");
+        hc_error::bail!(
+            "Transposition key must be non-empty and contain only alphabetic characters"
+        );
     }
     Ok(())
 }
@@ -98,12 +100,12 @@ fn build_grid(key: &str) -> Result<Vec<char>> {
 
     let grid: Vec<char> = grid_str.chars().collect();
     if grid.len() != 36 {
-        anyhow::bail!("Grid key must be exactly 36 characters (A-Z and 0-9)");
+        hc_error::bail!("Grid key must be exactly 36 characters (A-Z and 0-9)");
     }
 
     for &c in &grid {
         if !c.is_ascii_alphanumeric() {
-            anyhow::bail!("Grid key must contain only letters A-Z and digits 0-9");
+            hc_error::bail!("Grid key must contain only letters A-Z and digits 0-9");
         }
     }
 
@@ -137,7 +139,7 @@ pub fn encrypt(input: &str, key: &str, transposition_key: &str) -> Result<String
         }
         let idx = lut[c as usize];
         if idx == 0xFF {
-            anyhow::bail!("Character '{c}' not in grid");
+            hc_error::bail!("Character '{c}' not in grid");
         }
         let idx = idx as usize;
         fractionated.push(ADFGVX_BYTES[idx / 6]);
@@ -183,7 +185,7 @@ pub fn decrypt(input: &str, key: &str, transposition_key: &str) -> Result<String
     let tk_len = transposition_key.len();
     let total = symbols.len();
     if !total.is_multiple_of(2) {
-        anyhow::bail!("Invalid ciphertext: fractionated text has odd length");
+        hc_error::bail!("Invalid ciphertext: fractionated text has odd length");
     }
 
     let num_rows = total.div_ceil(tk_len);
@@ -219,10 +221,10 @@ pub fn decrypt(input: &str, key: &str, transposition_key: &str) -> Result<String
                     let row_i = ADFGVX_INDEX[first as usize];
                     let col_i = ADFGVX_INDEX[symbol as usize];
                     if row_i == 0xFF {
-                        anyhow::bail!("Invalid ADFGVX character: {}", first as char);
+                        hc_error::bail!("Invalid ADFGVX character: {}", first as char);
                     }
                     if col_i == 0xFF {
-                        anyhow::bail!("Invalid ADFGVX character: {}", symbol as char);
+                        hc_error::bail!("Invalid ADFGVX character: {}", symbol as char);
                     }
                     result.push(grid[row_i as usize * 6 + col_i as usize]);
                 }

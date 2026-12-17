@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 
 #[derive(Subcommand)]
 pub enum HillAction {
@@ -51,7 +51,7 @@ fn parse_key_matrix(key: &str) -> Result<(Vec<i64>, usize)> {
 
     let n = (values.len() as f64).sqrt() as usize;
     if n * n != values.len() || !(2..=3).contains(&n) {
-        anyhow::bail!("Key matrix must be 2x2 (4 values) or 3x3 (9 values)");
+        hc_error::bail!("Key matrix must be 2x2 (4 values) or 3x3 (9 values)");
     }
 
     Ok((values, n))
@@ -77,8 +77,8 @@ fn det_3x3(m: &[i64]) -> i64 {
 
 fn inverse_matrix_2x2(m: &[i64]) -> Result<Vec<i64>> {
     let det = mod26(det_2x2(m));
-    let det_inv = mod_inverse_26(det)
-        .ok_or_else(|| anyhow::anyhow!("Key matrix is not invertible mod 26"))?;
+    let det_inv =
+        mod_inverse_26(det).ok_or_else(|| hc_error::err!("Key matrix is not invertible mod 26"))?;
 
     Ok(vec![
         mod26(det_inv * m[3]),
@@ -109,8 +109,8 @@ fn cofactor_3x3(m: &[i64], row: usize, col: usize) -> i64 {
 
 fn inverse_matrix_3x3(m: &[i64]) -> Result<Vec<i64>> {
     let det = mod26(det_3x3(m));
-    let det_inv = mod_inverse_26(det)
-        .ok_or_else(|| anyhow::anyhow!("Key matrix is not invertible mod 26"))?;
+    let det_inv =
+        mod_inverse_26(det).ok_or_else(|| hc_error::err!("Key matrix is not invertible mod 26"))?;
 
     // Adjugate matrix (transpose of cofactor matrix)
     let mut inv = vec![0i64; 9];
@@ -128,7 +128,7 @@ fn inverse_matrix(m: &[i64], n: usize) -> Result<Vec<i64>> {
     match n {
         2 => inverse_matrix_2x2(m),
         3 => inverse_matrix_3x3(m),
-        _ => anyhow::bail!("Only 2x2 and 3x3 matrices are supported"),
+        _ => hc_error::bail!("Only 2x2 and 3x3 matrices are supported"),
     }
 }
 
@@ -201,7 +201,7 @@ pub fn decrypt(input: &str, key: &str) -> Result<String> {
         .collect();
 
     if !values.len().is_multiple_of(n) {
-        anyhow::bail!("Ciphertext length must be a multiple of matrix dimension ({n})");
+        hc_error::bail!("Ciphertext length must be a multiple of matrix dimension ({n})");
     }
 
     Ok(apply_blocks(&inv, &values, n))

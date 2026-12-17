@@ -28,7 +28,7 @@ Each crypto operation has its own module in the `src/` directory of one crate un
 
 ### Error Handling
 
-Use `anyhow::Result` for fallible operations. Use `.context()` to add error context for better messages. Return `Result<()>` from `run()` functions.
+Use `hc_error::Result` for fallible operations. Use `.context()` to add error context for better messages. Return `Result<()>` from `run()` functions.
 
 ### Testing Conventions
 

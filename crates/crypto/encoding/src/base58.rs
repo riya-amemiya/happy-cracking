@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 use num_bigint::BigUint;
 
 pub const MAX_BASE58_BYTES: usize = 64 * 1024;
@@ -9,7 +9,7 @@ const BASE: u32 = 58;
 
 pub fn check_base58_input_len(input: &str) -> Result<()> {
     if input.len() > MAX_BASE58_BYTES {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {MAX_BASE58_BYTES} bytes to prevent Denial of Service"
         );
     }
@@ -94,7 +94,7 @@ pub fn decode(input: &str) -> Result<String> {
         for &c in rest {
             let digit = DECODE_TABLE[c as usize];
             if digit == 255 {
-                anyhow::bail!("Invalid base58 character: {}", c as char);
+                hc_error::bail!("Invalid base58 character: {}", c as char);
             }
             digits.push(digit);
         }

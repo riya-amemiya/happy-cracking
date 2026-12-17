@@ -226,6 +226,7 @@ happy-cracking/
 │   ├── search/
 │   │   ├── args/             # hc-args: command line parser driven by a static table of options, groups, and subcommands, with clap 4 compatible errors, help, and shell completions, behind the fd command line of hc-find, unit tests in src/tests.rs and src/help.rs
 │   │   ├── charset/          # hc-charset: character encoding detection and streaming decoding to UTF-8, unit tests in src/tests.rs
+│   │   ├── error/            # hc-error: error type one pointer wide with context messages and the err and bail macros, returned by the commands of happy-cracking, unit tests in src/tests.rs
 │   │   ├── find/             # hc-find: find expression parser and walker, and src/fd for the fd command line, behind hfd and hfind, unit tests in the modules
 │   │   ├── fs/               # hc-fs: ignore rules, git configuration, NFC name normalization, and home directory lookup
 │   │   ├── gnu/              # hc-gnu: GNU grep compatible regular expressions, locale classes, colors, exclude patterns, and output

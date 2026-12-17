@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 use std::fmt::Write as _;
 
 #[derive(Subcommand)]
@@ -50,7 +50,7 @@ pub fn run(action: VigenereAction) -> Result<()> {
             } else {
                 let candidates = estimate_key_length(&input, 20);
                 if candidates.is_empty() {
-                    anyhow::bail!("Could not determine key length. Try specifying --key-length");
+                    hc_error::bail!("Could not determine key length. Try specifying --key-length");
                 }
                 candidates[0].0
             };
@@ -85,7 +85,7 @@ pub fn run(action: VigenereAction) -> Result<()> {
 fn key_shifts(key: &str) -> Result<Vec<u8>> {
     let key_bytes = key.as_bytes();
     if key_bytes.is_empty() || !key_bytes.iter().all(u8::is_ascii_alphabetic) {
-        anyhow::bail!("Key must be non-empty and contain only alphabetic characters");
+        hc_error::bail!("Key must be non-empty and contain only alphabetic characters");
     }
     Ok(key_bytes.iter().map(|&kb| (kb | 0x20) - b'a').collect())
 }
@@ -214,7 +214,7 @@ pub fn display_vigenere_text(text: &str) -> String {
 pub fn check_crack_input_len(input: &str, max_bytes: usize) -> Result<()> {
     let max_bytes = max_bytes.min(MAX_CRACK_BYTES);
     if input.len() > max_bytes {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
@@ -223,10 +223,10 @@ pub fn check_crack_input_len(input: &str, max_bytes: usize) -> Result<()> {
 
 pub fn check_key_length(len: usize) -> Result<()> {
     if len == 0 {
-        anyhow::bail!("Key length must be at least 1");
+        hc_error::bail!("Key length must be at least 1");
     }
     if len > MAX_KEY_LENGTH {
-        anyhow::bail!(
+        hc_error::bail!(
             "Key length {len} exceeds the maximum allowed of {MAX_KEY_LENGTH} to prevent Denial of Service"
         );
     }

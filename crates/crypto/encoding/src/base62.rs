@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 use num_bigint::BigUint;
 use std::sync::LazyLock;
 
@@ -7,7 +7,7 @@ pub const MAX_BASE62_BYTES: usize = 64 * 1024;
 
 pub fn check_base62_input_len(input: &str) -> Result<()> {
     if input.len() > MAX_BASE62_BYTES {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {MAX_BASE62_BYTES} bytes to prevent Denial of Service"
         );
     }
@@ -90,7 +90,7 @@ pub fn decode(input: &str) -> Result<String> {
     for c in input.bytes() {
         let digit = DECODE_TABLE[c as usize];
         if digit == 0xFF {
-            anyhow::bail!("Invalid Base62 character: {}", c as char);
+            hc_error::bail!("Invalid Base62 character: {}", c as char);
         }
         digits.push(digit);
     }

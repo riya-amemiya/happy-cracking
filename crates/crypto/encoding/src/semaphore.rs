@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 
 #[derive(Subcommand)]
 pub enum SemaphoreAction {
@@ -135,9 +135,11 @@ pub fn encode(input: &str) -> Result<String> {
         if has_content {
             result.push(' ');
         }
-        result.push_str(ENCODE_LUT[upper as usize].ok_or_else(|| {
-            anyhow::anyhow!("No semaphore code for character: {}", upper as char)
-        })?);
+        result.push_str(
+            ENCODE_LUT[upper as usize].ok_or_else(|| {
+                hc_error::err!("No semaphore code for character: {}", upper as char)
+            })?,
+        );
         has_content = true;
     }
 

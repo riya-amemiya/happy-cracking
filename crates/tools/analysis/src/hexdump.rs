@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 
 #[derive(Subcommand)]
 pub enum HexdumpAction {
@@ -37,7 +37,7 @@ pub fn dump(input: &str) -> String {
 pub fn dump_with_limit(input: &str, max_bytes: usize) -> Result<String> {
     let max_bytes = max_bytes.min(MAX_HEXDUMP_BYTES);
     if input.len() > max_bytes {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
@@ -124,7 +124,7 @@ pub fn reverse_with_limit(hex_dump: &str, max_bytes: usize) -> Result<Vec<u8>> {
     let max_bytes = max_bytes.min(MAX_HEXDUMP_BYTES);
     let max_chars = max_bytes.saturating_mul(8);
     if hex_dump.len() > max_chars {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
@@ -149,7 +149,7 @@ pub fn reverse_with_limit(hex_dump: &str, max_bytes: usize) -> Result<Vec<u8>> {
 
         let additional = hex_part.bytes().filter(u8::is_ascii_hexdigit).count() / 2;
         if result.len().saturating_add(additional) > max_bytes {
-            anyhow::bail!(
+            hc_error::bail!(
                 "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
             );
         }
@@ -176,7 +176,7 @@ fn append_hex_pairs(hex_part: &[u8], out: &mut Vec<u8>) -> Result<()> {
         }
     }
     if hi.is_some() {
-        anyhow::bail!("odd number of hex digits");
+        hc_error::bail!("odd number of hex digits");
     }
     Ok(())
 }

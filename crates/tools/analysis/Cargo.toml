@@ -7,9 +7,9 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-anyhow.workspace = true
 clap.workspace = true
 hc-encoding.workspace = true
+hc-error.workspace = true
 
 [lints]
 workspace = true

@@ -1,5 +1,5 @@
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 
 #[derive(Subcommand)]
 pub enum PaddingAction {
@@ -38,7 +38,7 @@ fn bounded_padding_hex(hex_str: &str, max_bytes: usize) -> Result<&str> {
     let max_bytes = max_bytes.min(MAX_PADDING_BYTES);
     let max_chars = max_bytes.saturating_mul(2);
     if hex_str.len() > max_chars {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
@@ -48,7 +48,7 @@ fn bounded_padding_hex(hex_str: &str, max_bytes: usize) -> Result<&str> {
 fn invalid_padding_hex<T>(hex_str: &str) -> Result<T> {
     match hc_encoding::hex::decode_hex(hex_str) {
         Err(err) => Err(err.context("Failed to decode input hex")),
-        Ok(_) => Err(anyhow::anyhow!("Failed to decode input hex")),
+        Ok(_) => Err(hc_error::err!("Failed to decode input hex")),
     }
 }
 
@@ -104,7 +104,7 @@ pub fn run(action: PaddingAction) -> Result<()> {
 
 pub fn pkcs7_pad(data: &[u8], block_size: usize) -> Result<Vec<u8>> {
     if block_size == 0 || block_size > 255 {
-        anyhow::bail!("Block size must be between 1 and 255");
+        hc_error::bail!("Block size must be between 1 and 255");
     }
     let pad_len = block_size - (data.len() % block_size);
     let mut result = data.to_vec();
@@ -114,28 +114,28 @@ pub fn pkcs7_pad(data: &[u8], block_size: usize) -> Result<Vec<u8>> {
 
 pub fn pkcs7_unpad(data: &[u8], block_size: usize) -> Result<Vec<u8>> {
     if block_size == 0 || block_size > 255 {
-        anyhow::bail!("Block size must be between 1 and 255");
+        hc_error::bail!("Block size must be between 1 and 255");
     }
     if data.is_empty() {
-        anyhow::bail!("Input data is empty");
+        hc_error::bail!("Input data is empty");
     }
     if !data.len().is_multiple_of(block_size) {
-        anyhow::bail!("Input length is not a multiple of block size");
+        hc_error::bail!("Input length is not a multiple of block size");
     }
 
     let pad_byte = *data
         .last()
-        .ok_or_else(|| anyhow::anyhow!("Input data is empty"))?;
+        .ok_or_else(|| hc_error::err!("Input data is empty"))?;
     let pad_len = pad_byte as usize;
 
     if pad_len == 0 || pad_len > block_size {
-        anyhow::bail!("Invalid PKCS7 padding value: {pad_byte}");
+        hc_error::bail!("Invalid PKCS7 padding value: {pad_byte}");
     }
     if data.len() < pad_len {
-        anyhow::bail!("Padding length exceeds data length");
+        hc_error::bail!("Padding length exceeds data length");
     }
     if !data[data.len() - pad_len..].iter().all(|&b| b == pad_byte) {
-        anyhow::bail!("Invalid PKCS7 padding bytes");
+        hc_error::bail!("Invalid PKCS7 padding bytes");
     }
 
     Ok(data[..data.len() - pad_len].to_vec())
@@ -152,7 +152,7 @@ pub fn zero_pad(data: &[u8], block_size: usize) -> Result<Vec<u8>> {
         return Ok(data.to_vec());
     }
     if block_size > MAX_ZERO_PAD_BLOCK_SIZE {
-        anyhow::bail!(
+        hc_error::bail!(
             "Block size {block_size} exceeds maximum of {MAX_ZERO_PAD_BLOCK_SIZE} to prevent excessive memory allocation"
         );
     }

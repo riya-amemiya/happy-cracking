@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 
 #[derive(Subcommand)]
 pub enum BinaryAction {
@@ -100,7 +100,7 @@ fn decode_bits(src: &[u8]) -> Result<Vec<u8>> {
         }
     }
     if nbits != 0 {
-        anyhow::bail!("Binary string length must be a multiple of 8");
+        hc_error::bail!("Binary string length must be a multiple of 8");
     }
     Ok(bytes)
 }

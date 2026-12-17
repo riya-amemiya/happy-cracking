@@ -1,5 +1,5 @@
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 
 #[derive(Subcommand)]
 pub enum StrToolsAction {
@@ -94,8 +94,8 @@ pub fn chr(input: &str) -> Result<String> {
         .map(|s| {
             let n: u32 = s
                 .parse()
-                .map_err(|_| anyhow::anyhow!("Invalid code point: {s}"))?;
-            char::from_u32(n).ok_or_else(|| anyhow::anyhow!("Invalid Unicode code point: {n}"))
+                .map_err(|_| hc_error::err!("Invalid code point: {s}"))?;
+            char::from_u32(n).ok_or_else(|| hc_error::err!("Invalid Unicode code point: {n}"))
         })
         .collect()
 }

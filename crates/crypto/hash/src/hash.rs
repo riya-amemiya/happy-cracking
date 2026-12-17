@@ -1,6 +1,6 @@
-use anyhow::Result;
 use clap::Subcommand;
 use hc_digest::{Digest, Md5, Sha1, Sha256, Sha512};
+use hc_error::Result;
 
 #[derive(Subcommand)]
 pub enum HashAction {
@@ -68,7 +68,7 @@ pub const MAX_HASH_BYTES: usize = 16 * 1024 * 1024;
 pub fn check_hash_input_len(input: &str, max_bytes: usize) -> Result<()> {
     let max_bytes = max_bytes.min(MAX_HASH_BYTES);
     if input.len() > max_bytes {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }

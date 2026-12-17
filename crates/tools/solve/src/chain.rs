@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 
 const MAX_OPERATIONS: usize = 50;
 pub const MAX_OUTPUT_SIZE: usize = 50 * 1024 * 1024;
@@ -45,7 +45,7 @@ fn apply_operation(input: &str, op: &str) -> Result<String> {
         "reverse" => Ok(hc_analysis::strtools::reverse(input)),
         "upper" => Ok(input.to_uppercase()),
         "lower" => Ok(input.to_lowercase()),
-        _ => anyhow::bail!("Unknown operation: {op}"),
+        _ => hc_error::bail!("Unknown operation: {op}"),
     }
 }
 
@@ -60,7 +60,7 @@ pub fn chain_with_limit(input: &str, ops: &str, max_output: usize) -> Result<Str
 
     let op_count = ops.split(',').count();
     if op_count > MAX_OPERATIONS {
-        anyhow::bail!("Too many operations: {op_count} (limit: {MAX_OPERATIONS})");
+        hc_error::bail!("Too many operations: {op_count} (limit: {MAX_OPERATIONS})");
     }
 
     ops.split(',')
@@ -76,7 +76,7 @@ pub fn chain_with_limit(input: &str, ops: &str, max_output: usize) -> Result<Str
 
 fn check_output_size(len: usize, max_output: usize) -> Result<()> {
     if len > max_output {
-        anyhow::bail!("Output size limit exceeded: {len} bytes (limit: {max_output} bytes)");
+        hc_error::bail!("Output size limit exceeded: {len} bytes (limit: {max_output} bytes)");
     }
     Ok(())
 }

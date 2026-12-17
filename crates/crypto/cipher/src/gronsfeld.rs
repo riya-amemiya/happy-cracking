@@ -1,5 +1,5 @@
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 
 #[derive(Subcommand)]
 pub enum GronsfeldAction {
@@ -33,10 +33,10 @@ pub fn run(action: GronsfeldAction) -> Result<()> {
 
 fn validate_key(key: &str) -> Result<Vec<u8>> {
     if key.is_empty() {
-        anyhow::bail!("Key must be non-empty");
+        hc_error::bail!("Key must be non-empty");
     }
     if !key.chars().all(|c| c.is_ascii_digit()) {
-        anyhow::bail!("Key must contain only digits (0-9)");
+        hc_error::bail!("Key must contain only digits (0-9)");
     }
     Ok(key.bytes().map(|b| b - b'0').collect())
 }
@@ -55,7 +55,7 @@ pub fn encrypt(input: &str, key: &str) -> Result<String> {
         }
     }
 
-    String::from_utf8(bytes).map_err(|e| anyhow::anyhow!("Invalid UTF-8 after encryption: {e}"))
+    String::from_utf8(bytes).map_err(|e| hc_error::err!("Invalid UTF-8 after encryption: {e}"))
 }
 
 pub fn decrypt(input: &str, key: &str) -> Result<String> {
@@ -72,5 +72,5 @@ pub fn decrypt(input: &str, key: &str) -> Result<String> {
         }
     }
 
-    String::from_utf8(bytes).map_err(|e| anyhow::anyhow!("Invalid UTF-8 after decryption: {e}"))
+    String::from_utf8(bytes).map_err(|e| hc_error::err!("Invalid UTF-8 after decryption: {e}"))
 }

@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::io::Read;
@@ -123,7 +123,7 @@ pub fn read_nmap_output_with_limit<R: Read>(reader: R, max_bytes: usize) -> Resu
         .read_to_end(&mut buf)
         .context("Failed to read nmap output")?;
     if buf.len() > max_bytes {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
@@ -180,23 +180,23 @@ const DANGEROUS_NMAP_FLAGS: &[&str] = &[
 pub fn validate_nmap_target(target: &str) -> Result<()> {
     let target = target.trim();
     if target.is_empty() {
-        anyhow::bail!("nmap target must not be empty");
+        hc_error::bail!("nmap target must not be empty");
     }
     if target.len() > MAX_NMAP_TARGET_LEN {
-        anyhow::bail!("nmap target exceeds maximum length of {MAX_NMAP_TARGET_LEN}");
+        hc_error::bail!("nmap target exceeds maximum length of {MAX_NMAP_TARGET_LEN}");
     }
     if target.starts_with('-') {
-        anyhow::bail!("nmap target must not start with '-'");
+        hc_error::bail!("nmap target must not start with '-'");
     }
     if target.contains("..") {
-        anyhow::bail!("nmap target must not contain '..'");
+        hc_error::bail!("nmap target must not contain '..'");
     }
     let valid = target.chars().all(|c| {
         c.is_ascii_alphanumeric()
             || matches!(c, '.' | ':' | '/' | '-' | '_' | ',' | '*' | '[' | ']' | '%')
     });
     if !valid {
-        anyhow::bail!("nmap target contains invalid characters");
+        hc_error::bail!("nmap target contains invalid characters");
     }
     Ok(())
 }
@@ -204,19 +204,19 @@ pub fn validate_nmap_target(target: &str) -> Result<()> {
 /// Reject extra `--args` tokens that would make nmap read/write files or load scripts.
 pub fn validate_nmap_extra_args(extra: &str) -> Result<()> {
     if extra.len() > MAX_NMAP_EXTRA_ARGS_LEN {
-        anyhow::bail!("nmap extra args exceed maximum length of {MAX_NMAP_EXTRA_ARGS_LEN}");
+        hc_error::bail!("nmap extra args exceed maximum length of {MAX_NMAP_EXTRA_ARGS_LEN}");
     }
     for tok in extra.split_whitespace() {
         // All short `-o*` flags are output-file destinations (`-oN`, `-oX`, ...).
         if tok.starts_with("-o") {
-            anyhow::bail!("nmap extra args must not include output-file flags");
+            hc_error::bail!("nmap extra args must not include output-file flags");
         }
         let flag = tok.split_once('=').map_or(tok, |(f, _)| f);
         if flag.starts_with("-iL")
             || flag.starts_with("--iL")
             || DANGEROUS_NMAP_FLAGS.contains(&flag)
         {
-            anyhow::bail!("nmap extra args must not include {flag}");
+            hc_error::bail!("nmap extra args must not include {flag}");
         }
     }
     Ok(())
@@ -258,7 +258,7 @@ pub fn run_nmap(target: &str, extra_args: Option<&str>) -> Result<String> {
     let stdout_result = read_nmap_output_with_limit(stdout, MAX_NMAP_OUTPUT_BYTES);
     let stderr_result = stderr_thread
         .join()
-        .unwrap_or_else(|_| Err(anyhow::anyhow!("nmap stderr reader failed")));
+        .unwrap_or_else(|_| Err(hc_error::err!("nmap stderr reader failed")));
     if stdout_result.is_err() || stderr_result.is_err() {
         let _ = child.kill();
     }
@@ -266,7 +266,7 @@ pub fn run_nmap(target: &str, extra_args: Option<&str>) -> Result<String> {
     let stdout_text = stdout_result?;
     let stderr_text = stderr_result?;
     if !status.success() {
-        anyhow::bail!(
+        hc_error::bail!(
             "nmap exited with {}: {}",
             status,
             display_nmap_output(stderr_text.trim())

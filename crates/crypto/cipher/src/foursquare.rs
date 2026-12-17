@@ -1,5 +1,5 @@
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 
 use crate::polybius_utils::{build_polybius_square, build_reverse_lookup, find_in_square_fast};
 
@@ -57,10 +57,10 @@ fn prepare_letters(input: &str) -> Vec<char> {
 
 pub fn encrypt(input: &str, key1: &str, key2: &str) -> Result<String> {
     if key1.is_empty() || !key1.chars().all(|c| c.is_ascii_alphabetic()) {
-        anyhow::bail!("Key1 must be non-empty and contain only alphabetic characters");
+        hc_error::bail!("Key1 must be non-empty and contain only alphabetic characters");
     }
     if key2.is_empty() || !key2.chars().all(|c| c.is_ascii_alphabetic()) {
-        anyhow::bail!("Key2 must be non-empty and contain only alphabetic characters");
+        hc_error::bail!("Key2 must be non-empty and contain only alphabetic characters");
     }
 
     let mut letters = prepare_letters(input);
@@ -79,9 +79,9 @@ pub fn encrypt(input: &str, key1: &str, key2: &str) -> Result<String> {
     let mut result = String::new();
     for pair in letters.chunks(2) {
         let (row_a, col_a) = find_in_square_fast(&std_reverse, pair[0])
-            .ok_or_else(|| anyhow::anyhow!("Character {} not in square", pair[0]))?;
+            .ok_or_else(|| hc_error::err!("Character {} not in square", pair[0]))?;
         let (row_b, col_b) = find_in_square_fast(&std_reverse, pair[1])
-            .ok_or_else(|| anyhow::anyhow!("Character {} not in square", pair[1]))?;
+            .ok_or_else(|| hc_error::err!("Character {} not in square", pair[1]))?;
 
         // Rectangle swap: top-right square at (row_a, col_b), bottom-left square at (row_b, col_a)
         result.push(top_right[row_a * 5 + col_b]);
@@ -93,10 +93,10 @@ pub fn encrypt(input: &str, key1: &str, key2: &str) -> Result<String> {
 
 pub fn decrypt(input: &str, key1: &str, key2: &str) -> Result<String> {
     if key1.is_empty() || !key1.chars().all(|c| c.is_ascii_alphabetic()) {
-        anyhow::bail!("Key1 must be non-empty and contain only alphabetic characters");
+        hc_error::bail!("Key1 must be non-empty and contain only alphabetic characters");
     }
     if key2.is_empty() || !key2.chars().all(|c| c.is_ascii_alphabetic()) {
-        anyhow::bail!("Key2 must be non-empty and contain only alphabetic characters");
+        hc_error::bail!("Key2 must be non-empty and contain only alphabetic characters");
     }
 
     let letters = prepare_letters(input);
@@ -105,7 +105,7 @@ pub fn decrypt(input: &str, key1: &str, key2: &str) -> Result<String> {
     }
 
     if !letters.len().is_multiple_of(2) {
-        anyhow::bail!("Encrypted text must have even length");
+        hc_error::bail!("Encrypted text must have even length");
     }
 
     let top_right = build_polybius_square(key1);
@@ -117,9 +117,9 @@ pub fn decrypt(input: &str, key1: &str, key2: &str) -> Result<String> {
     for pair in letters.chunks(2) {
         // pair[0] came from top-right, pair[1] from bottom-left
         let (row_a, col_b) = find_in_square_fast(&tr_reverse, pair[0])
-            .ok_or_else(|| anyhow::anyhow!("Character {} not in square", pair[0]))?;
+            .ok_or_else(|| hc_error::err!("Character {} not in square", pair[0]))?;
         let (row_b, col_a) = find_in_square_fast(&bl_reverse, pair[1])
-            .ok_or_else(|| anyhow::anyhow!("Character {} not in square", pair[1]))?;
+            .ok_or_else(|| hc_error::err!("Character {} not in square", pair[1]))?;
 
         result.push(STANDARD_SQUARE[row_a * 5 + col_a]);
         result.push(STANDARD_SQUARE[row_b * 5 + col_b]);

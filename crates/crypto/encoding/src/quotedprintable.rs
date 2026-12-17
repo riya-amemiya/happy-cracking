@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 
 #[derive(Subcommand)]
 pub enum QpAction {
@@ -99,7 +99,7 @@ fn hex_digit(c: u8) -> Result<u8> {
         b'0'..=b'9' => Ok(c - b'0'),
         b'a'..=b'f' => Ok(c - b'a' + 10),
         b'A'..=b'F' => Ok(c - b'A' + 10),
-        _ => anyhow::bail!("Invalid hex digit in '=' escape: {:?}", c as char),
+        _ => hc_error::bail!("Invalid hex digit in '=' escape: {:?}", c as char),
     }
 }
 
@@ -120,7 +120,7 @@ pub fn decode(s: &str) -> Result<Vec<u8>> {
             }
 
             if i + 2 >= bytes.len() {
-                anyhow::bail!("Truncated '=' escape sequence");
+                hc_error::bail!("Truncated '=' escape sequence");
             }
             let hi = hex_digit(bytes[i + 1]).context("Failed to decode Quoted-Printable")?;
             let lo = hex_digit(bytes[i + 2]).context("Failed to decode Quoted-Printable")?;

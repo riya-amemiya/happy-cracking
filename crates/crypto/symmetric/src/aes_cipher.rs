@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 
 use aes::Aes128;
 use aes::cipher::{Array, BlockCipherDecrypt, BlockCipherEncrypt, KeyInit, KeySizeUser};
@@ -83,7 +83,7 @@ fn bounded_aes_hex(hex_str: &str, max_bytes: usize) -> Result<&str> {
     let max_bytes = max_bytes.min(MAX_AES_BYTES);
     let max_chars = max_bytes.saturating_mul(2);
     if hex_str.len() > max_chars {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
@@ -93,7 +93,7 @@ fn bounded_aes_hex(hex_str: &str, max_bytes: usize) -> Result<&str> {
 fn invalid_aes_hex<T>(hex_str: &str) -> Result<T> {
     match hc_encoding::hex::decode_hex(hex_str) {
         Err(err) => Err(err.context("Failed to decode hex input")),
-        Ok(_) => Err(anyhow::anyhow!("Failed to decode hex input")),
+        Ok(_) => Err(hc_error::err!("Failed to decode hex input")),
     }
 }
 
@@ -106,7 +106,7 @@ pub fn decode_aes_hex_with_limit(hex_str: &str, max_bytes: usize) -> Result<Vec<
 fn require_aes_block_hex(hex_input: &str) -> Result<&str> {
     let hex_str = bounded_aes_hex(hex_input, MAX_AES_BYTES)?;
     if hex_str.is_empty() {
-        anyhow::bail!("Input must not be empty");
+        hc_error::bail!("Input must not be empty");
     }
     let bytes = hex_str.as_bytes();
     let (pairs, rest) = bytes.as_chunks::<2>();
@@ -114,7 +114,7 @@ fn require_aes_block_hex(hex_input: &str) -> Result<&str> {
         return invalid_aes_hex(hex_str);
     }
     if !pairs.len().is_multiple_of(AES_BLOCK_BYTES) {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input length must be a multiple of 16 bytes, got {} bytes",
             pairs.len()
         );
@@ -144,7 +144,7 @@ fn crypt_aes_blocks(
 fn parse_key(hex_key: &str) -> Result<Array<u8, <Aes128 as KeySizeUser>::KeySize>> {
     let key_bytes = decode_aes_hex_with_limit(hex_key, AES128_KEY_BYTES)?;
     Array::try_from(key_bytes.as_slice()).map_err(|_| {
-        anyhow::anyhow!(
+        hc_error::err!(
             "AES-128 key must be exactly 16 bytes (32 hex chars), got {} bytes",
             key_bytes.len()
         )
@@ -154,7 +154,7 @@ fn parse_key(hex_key: &str) -> Result<Array<u8, <Aes128 as KeySizeUser>::KeySize
 fn parse_iv(hex_iv: &str) -> Result<[u8; AES_BLOCK_BYTES]> {
     let iv_bytes = decode_aes_hex_with_limit(hex_iv, AES128_KEY_BYTES)?;
     if iv_bytes.len() != AES_BLOCK_BYTES {
-        anyhow::bail!(
+        hc_error::bail!(
             "IV must be exactly 16 bytes (32 hex chars), got {} bytes",
             iv_bytes.len()
         );

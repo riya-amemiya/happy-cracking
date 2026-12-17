@@ -16,12 +16,12 @@ name = "happy-cracking"
 path = "src/main.rs"
 
 [dependencies]
-anyhow.workspace = true
 clap.workspace = true
 hc-analysis.workspace = true
 hc-cipher.workspace = true
 hc-crack.workspace = true
 hc-encoding.workspace = true
+hc-error.workspace = true
 hc-hash.workspace = true
 hc-math.workspace = true
 hc-net.workspace = true

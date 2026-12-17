@@ -1,5 +1,5 @@
-use anyhow::Result;
 use clap::Subcommand;
+use hc_error::Result;
 
 #[derive(Subcommand)]
 pub enum BaconianAction {
@@ -149,7 +149,7 @@ pub fn encode(input: &str) -> Result<String> {
     }
 
     if !has_content && input.chars().any(|c| c.is_ascii_alphabetic()) {
-        anyhow::bail!("Failed to encode input");
+        hc_error::bail!("Failed to encode input");
     }
 
     Ok(out)
@@ -163,9 +163,9 @@ pub fn decode(input: &str) -> Result<String> {
     let mut result = String::new();
     for token in input.split_whitespace() {
         let idx = pattern_to_index(token)
-            .ok_or_else(|| anyhow::anyhow!("Invalid Baconian pattern: {token}"))?;
+            .ok_or_else(|| hc_error::err!("Invalid Baconian pattern: {token}"))?;
         let c = bacon_index_to_char(idx)
-            .ok_or_else(|| anyhow::anyhow!("Invalid Baconian index: {idx}"))?;
+            .ok_or_else(|| hc_error::err!("Invalid Baconian index: {idx}"))?;
         result.push(c);
     }
 

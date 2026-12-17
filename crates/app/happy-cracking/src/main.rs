@@ -1,6 +1,6 @@
-use anyhow::Result;
 use clap::{Parser, Subcommand};
 use happy_cracking::crypto;
+use hc_error::Result;
 
 #[derive(Parser)]
 #[command(name = "happy-cracking")]

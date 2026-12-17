@@ -13,8 +13,8 @@ The command also needs a row in the table of its category in `README.md`, becaus
 ## Pattern for New Crypto Modules
 
 ```rust
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 
 #[derive(Subcommand)]
 pub enum MyAction {

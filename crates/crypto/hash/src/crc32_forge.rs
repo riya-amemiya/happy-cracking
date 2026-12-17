@@ -1,7 +1,7 @@
 use std::sync::LazyLock;
 
-use anyhow::{Context, Result};
 use clap::Subcommand;
+use hc_error::{Context, Result};
 
 use crate::crc32;
 
@@ -33,17 +33,17 @@ fn bounded_crc32_hex(hex_str: &str, max_bytes: usize) -> Result<&str> {
     let max_bytes = max_bytes.min(MAX_CRC32_FORGE_BYTES);
     let max_chars = max_bytes.saturating_mul(2);
     if hex_str.len() > max_chars {
-        anyhow::bail!(
+        hc_error::bail!(
             "Input exceeds maximum size of {max_bytes} bytes to prevent Denial of Service"
         );
     }
     Ok(hex_str)
 }
 
-fn crc32_hex_error(hex_str: &str) -> anyhow::Error {
+fn crc32_hex_error(hex_str: &str) -> hc_error::Error {
     match hc_encoding::hex::decode_hex(hex_str) {
         Err(err) => err.context("Invalid hex input"),
-        Ok(_) => anyhow::anyhow!("Invalid hex input"),
+        Ok(_) => hc_error::err!("Invalid hex input"),
     }
 }
 
@@ -106,7 +106,7 @@ pub fn decode_crc32_hex_with_limit(hex_str: &str, max_bytes: usize) -> Result<Ve
 
 pub fn parse_crc32_target(target: &str) -> Result<u32> {
     if target.len() > MAX_CRC32_TARGET_HEX_LEN {
-        anyhow::bail!("Target exceeds maximum length of {MAX_CRC32_TARGET_HEX_LEN}");
+        hc_error::bail!("Target exceeds maximum length of {MAX_CRC32_TARGET_HEX_LEN}");
     }
     u32::from_str_radix(target, 16).context("Invalid hex target CRC32")
 }
