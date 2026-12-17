@@ -100,9 +100,19 @@ pub struct Matches {
     name: String,
     entries: Vec<Entry>,
     subcommand: Option<Box<Matches>>,
+    raw: Vec<OsString>,
 }
 
 pub fn parse(cmd: &'static Command, name: &str, args: Vec<OsString>) -> Result<Matches, Stop> {
+    if cmd.has(HYPHEN) {
+        return Ok(Matches {
+            cmd,
+            name: name.to_owned(),
+            entries: Vec::new(),
+            subcommand: None,
+            raw: args,
+        });
+    }
     let mut parser = Parser {
         cmd,
         name,
@@ -122,6 +132,7 @@ pub fn parse(cmd: &'static Command, name: &str, args: Vec<OsString>) -> Result<M
         name: name.to_owned(),
         entries: parser.entries,
         subcommand,
+        raw: Vec::new(),
     })
 }
 
@@ -427,7 +438,10 @@ impl Parser<'_> {
         while let Some(arg) = args.next() {
             if !trailing {
                 let bytes = arg.as_encoded_bytes();
-                let hyphen = matches!(state, State::Opt(i) | State::Pos(i) if specs[i].has(HYPHEN));
+                let hyphen = match state {
+                    State::Opt(i) | State::Pos(i) => specs[i].has(HYPHEN),
+                    State::Done => self.loose(position, bytes),
+                };
                 if !hyphen {
                     let step = if bytes == b"--" {
                         trailing = true;
@@ -472,6 +486,30 @@ impl Parser<'_> {
             }
         }
         Ok(())
+    }
+
+    fn loose(&self, position: usize, bytes: &[u8]) -> bool {
+        let specs = self.cmd.specs;
+        if !specs
+            .iter()
+            .any(|spec| spec.index == position && spec.has(HYPHEN))
+        {
+            return false;
+        }
+        if let Some(rest) = bytes.strip_prefix(b"--") {
+            let name = rest.split(|&b| b == b'=').next().unwrap_or_default();
+            !rest.is_empty()
+                && str::from_utf8(name)
+                    .ok()
+                    .and_then(|name| long_index(self.cmd, name))
+                    .is_none()
+        } else {
+            bytes.len() > 1
+                && bytes[0] == b'-'
+                && String::from_utf8_lossy(&bytes[1..])
+                    .chars()
+                    .any(|c| !specs.iter().any(|spec| spec.short == Some(c)))
+        }
     }
 
     fn subcommand_named(&self, arg: &OsString) -> Result<&'static Command, Stop> {
@@ -1081,6 +1119,10 @@ impl Matches {
 
     pub fn subcommand(&mut self) -> Option<(&'static str, Matches)> {
         self.subcommand.take().map(|sub| (sub.cmd.name, *sub))
+    }
+
+    pub fn raw(&mut self) -> Vec<OsString> {
+        std::mem::take(&mut self.raw)
     }
 
     #[must_use]

@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 
 use crate::help::{self, Paint};
-use crate::{Action, Command, HIDE, Matches, REQUIRED, Spec, Stop, flag, opt, positional};
+use crate::{Action, Command, HIDE, HYPHEN, Matches, REQUIRED, Spec, Stop, flag, opt, positional};
 
 static READ_SPECS: &[Spec] = &[
     positional("id", 1).bits(REQUIRED).help("The id"),
@@ -127,4 +127,43 @@ fn the_help_shows_a_required_positional_in_angle_brackets() {
     assert!(
         text.starts_with("Print a tab\n\nUsage: tool read [OPTIONS] <id>\n\nArguments:\n  <id>")
     );
+}
+
+static PASS: Command = Command::new("pass", "Hand the arguments over", &[]).bits(HYPHEN);
+
+static RUN_SPECS: &[Spec] = &[
+    positional("file", 1).bits(REQUIRED),
+    positional("command", 2).append().bits(HYPHEN),
+    flag("enter", "enter"),
+    flag("help", "help").act(Action::Help),
+];
+
+static RUN: Command = Command::new("run", "", RUN_SPECS);
+
+static OUTER: Command = Command::new("outer", "", TOOL_SPECS).subcommands(&[&PASS, &RUN]);
+
+#[test]
+fn a_hyphen_subcommand_keeps_its_arguments_unparsed() {
+    let mut matches = parsed(&OUTER, &["pass", "--", "-x", "--help"]);
+    let (_, mut sub) = matches.subcommand().expect("a subcommand");
+    assert_eq!(sub.raw(), arguments(&["--", "-x", "--help"]));
+}
+
+#[test]
+fn an_unknown_dash_word_fills_a_hyphen_positional() {
+    let mut matches = parsed(&RUN, &["demo", "-la", "--enter", "--color"]);
+    assert_eq!(matches.texts("command"), ["-la", "--enter", "--color"]);
+    assert!(!matches.has("enter"));
+}
+
+#[test]
+fn a_known_option_before_a_hyphen_positional_stays_an_option() {
+    let mut matches = parsed(&RUN, &["demo", "--enter", "ls", "-l"]);
+    assert!(matches.has("enter"));
+    assert_eq!(matches.texts("command"), ["ls", "-l"]);
+}
+
+#[test]
+fn an_unknown_option_before_a_plain_positional_is_refused() {
+    assert!(refusal(&RUN, &["-x"]).starts_with("error: unexpected argument '-x' found"));
 }
