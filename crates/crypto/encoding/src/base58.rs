@@ -1,6 +1,6 @@
 use hc_args::Subcommand;
+use hc_bigint::BigUint;
 use hc_error::{Context, Result};
-use num_bigint::BigUint;
 
 pub const MAX_BASE58_BYTES: usize = 64 * 1024;
 

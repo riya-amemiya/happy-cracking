@@ -1,13 +1,14 @@
 # Architecture
 
-happy-cracking is a workspace of thirty-six crates, which sit in four groups
+happy-cracking is a workspace of thirty-seven crates, which sit in four groups
 under `crates/`. `app` holds the three packages that install binaries:
 `happy-cracking`, the CTF command line and the library that re-exports the
 modules of the `hc-*` crates as `happy_cracking::crypto::<module>`, `hrg`,
 which installs `hrg`, `hgrep`, and `hg`, and `hfd`, which installs `hfd` and
 `hfind`. `crypto` holds the encodings, the classic ciphers, the message
 digests, the hashes and JWT, the number theory and public key tools, the
-symmetric ciphers, and the Noise handshake with the primitives under it.
+big integer arithmetic, the symmetric ciphers, and the Noise handshake with
+the primitives under it.
 `tools` holds the analysis tools, the crackers and the wordlist generator,
 the ZIP reader that `zipcrack` runs on, the automatic decoders and solvers,
 the network tools, the pure Rust TLS client that `httpload` runs on with
@@ -45,6 +46,7 @@ flowchart TD
         digest["hc-digest"]
         hash["hc-hash"]
         math["hc-math"]
+        bigint["hc-bigint"]
         noise["hc-noise"]
         symmetric["hc-symmetric"]
     end
@@ -91,6 +93,8 @@ flowchart TD
     hfd --> internal
     cipher --> math
     math --> encoding
+    math --> bigint
+    encoding --> bigint
     hash --> encoding
     hash --> digest
     hash --> json
@@ -111,6 +115,7 @@ flowchart TD
     x509 --> roots
     x509 --> provider
     provider --> noise
+    provider --> bigint
     crack --> digest
     crack --> noise
     crack --> par
@@ -182,6 +187,7 @@ flowchart TD
 | `hc-digest` | `buffer`, `lanes`, `md4`, `md5`, `sha1`, `sha256`, `sha512` | MD4 and MD5 written in the crate, and SHA-1, SHA-256, SHA-384, and SHA-512 with their padding in the crate around the compression functions of the `sha1` and `sha2` crates, behind one `Digest` trait with streaming, one-shot, and eight-lane hashing and the public SHA-1 and SHA-256 compression functions |
 | `hc-hash` | `crc32`, `crc32_forge`, `hash`, `hash_ext`, `hashid`, `hmac`, `jwt` | CRC32 and its forgery, MD5, SHA-1, SHA-2, HMAC, hash length extension, hash identification, and JWT analysis and attacks |
 | `hc-math` | `dh`, `ec`, `mathtools`, `numbersys`, `primes`, `rsa` | Number theory with Montgomery arithmetic, prime factorization, base conversion, RSA and its attacks, Diffie-Hellman, and elliptic curves |
+| `hc-bigint` | `int`, `limbs`, `monty`, `ops`, `radix`, `roots`, `uint` | `BigUint` and `BigInt` with the names, the error messages, and the parsing rules of num-bigint, with schoolbook, Karatsuba, and Toom-3 multiplication and squaring, division by one-limb and two-limb reciprocals, Knuth's algorithm D, and Burnikel-Ziegler recursion, `modpow` in Montgomery form with a sliding window, exact floor roots by Newton's iteration, and divide and conquer radix conversion, in safe Rust with no dependencies, behind `hc-math`, Base58 and Base62 of `hc-encoding`, and the signature checks of `hc-tls-provider` |
 | `hc-noise` | `aead`, `blake2s`, `chacha20`, `edwards`, `field`, `noise`, `poly1305`, `random`, `x25519` | ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points with a fixed-base table built at compile time, the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake with stateless transport messages, and ChaCha20 random generators with indices under a bound without bias, in safe Rust with no dependencies |
 | `hc-symmetric` | `aes_cipher`, `bitrot`, `des_cipher`, `otp`, `padding`, `rc4`, `xor` | AES, DES, Triple-DES, RC4, XOR and its cracking, one-time pad, bit rotation, and padding |
 | `hc-analysis` | `cipherid`, `entropy`, `filetype`, `frequency`, `hexdump`, `strings`, `strtools` | Encoding identification, entropy, file type, frequency, hex dump, and string extraction |
@@ -192,7 +198,7 @@ flowchart TD
 | `hc-roots` | `tables` | The 112 root certificates that Mozilla trusts for TLS servers, as the subject, the subject public key info, and the name constraints of each, with no dependencies |
 | `hc-tls` | `cache`, `codec`, `record`, `schedule`, `stream`, `suites` | TLS 1.3 and TLS 1.2 client over any `Read + Write` stream with 9 cipher suites, the groups X25519, secp256r1, and secp384r1, `HelloRetryRequest`, resumption by TLS 1.3 tickets and TLS 1.2 tickets and session ids from a cache shared through `Config`, key updates, and certificate checks through `hc-x509`, behind `httpload` |
 | `hc-x509` | `cert`, `constraints`, `der`, `dns`, `error`, `name`, `path`, `signature`, `time` | X.509 server certificate verification, which parses certificates, builds a path from the leaf through the intermediates to a trust anchor of `hc-roots`, checks validity, extended key usage, basic and name constraints, and signatures with `hc-tls-provider`, and matches DNS names and IP addresses |
-| `hc-tls-provider` | `aead`, `ct`, `der`, `digest`, `ecdsa`, `ed25519`, `gcm`, `hash`, `hmac`, `kx`, `nist`, `random`, `rsa`, `verify` | The cryptography of `hc-tls` and `hc-x509` with AES-GCM, ChaCha20-Poly1305, transcript hashes, HMAC and HKDF, X25519, P-256, and P-384 key shares, and the ECDSA, Ed25519, and RSA checks of signatures, which signs nothing and takes ChaCha20-Poly1305, X25519, the Edwards25519 points, and random bytes from `hc-noise` |
+| `hc-tls-provider` | `aead`, `ct`, `der`, `digest`, `ecdsa`, `ed25519`, `gcm`, `hash`, `hmac`, `kx`, `nist`, `random`, `rsa`, `verify` | The cryptography of `hc-tls` and `hc-x509` with AES-GCM, ChaCha20-Poly1305, transcript hashes, HMAC and HKDF, X25519, P-256, and P-384 key shares, and the ECDSA, Ed25519, and RSA checks of signatures, which signs nothing and takes ChaCha20-Poly1305, X25519, the Edwards25519 points, and random bytes from `hc-noise` and its big integers from `hc-bigint` |
 | `hc-re` | `columns`, `dfa`, `hir`, `nfa`, `parse`, `pike`, `prefilter`, `set`, `sparse`, `split`, `tables`, `unicode`, `utf8` | Regular expression engine with the syntax and the leftmost-first matches of the regex crate, with a Thompson NFA, lazy DFAs, a PikeVM, literal prefilters, and `RegexSet` |
 | `hc-pcre` | `ast`, `check`, `compile`, `error`, `lits`, `parse`, `possess`, `prefilter`, `prog`, `start`, `utf8check`, `vm` | PCRE2 compatible backtracking engine behind `--pcre2` of `hrg`, with the PCRE2 options, verbs, and error codes, and a literal prefilter that searches with `hc-re` |
 | `hc-ucd` | `charset`, `tables` | Unicode 17.0.0 tables of general categories, scripts, binary properties, grapheme breaks, bidi classes, case folding, PCRE2 property names, canonical decomposition and composition, joining types, and the IDNA mapping of UTS #46, with the `CharSet` range type and `nfc`, Normalization Form C of a string |
@@ -224,6 +230,7 @@ Each topic has its own file in `docs/architecture/`.
 - [Message digests](architecture/digests.md) covers the `Digest` trait of `hc-digest`, its buffering and padding, its eight-lane batches, and how the MD4 and MD5 rounds are laid out.
 - [Hashes and JWT](architecture/hashes-and-jwt.md) covers hashing, hash identification, HMAC, CRC32 and its forgery, length extension, and the JWT attacks.
 - [Number theory](architecture/number-theory.md) covers Montgomery arithmetic, primality and factorization, base conversion, RSA and its attacks, elliptic curves, and Diffie-Hellman.
+- [Big integers](architecture/bigint.md) covers how `hc-bigint` stores `BigUint` and `BigInt`, multiplies, divides, raises to a power modulo a number in Montgomery form, takes roots, converts between radixes, and keeps the names and the messages of num-bigint.
 - [Noise](architecture/noise.md) covers the XX handshake of `hc-noise`, its transport messages, and how ChaCha20, Poly1305, BLAKE2s, X25519, and the Edwards25519 table are laid out for speed.
 - [Analysis](architecture/analysis.md) covers the identification and inspection tools of `hc-analysis`.
 - [Cracking](architecture/cracking.md) covers `hashcrack`, `wordgen`, and `zipcrack`.

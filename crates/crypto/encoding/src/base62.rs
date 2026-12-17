@@ -1,6 +1,6 @@
 use hc_args::Subcommand;
+use hc_bigint::BigUint;
 use hc_error::{Context, Result};
-use num_bigint::BigUint;
 use std::sync::LazyLock;
 
 pub const MAX_BASE62_BYTES: usize = 64 * 1024;

@@ -1,7 +1,7 @@
 use std::sync::OnceLock;
 
+use hc_bigint::BigUint;
 use hc_noise::edwards::Point;
-use num_bigint::BigUint;
 
 use crate::digest::HashAlg;
 

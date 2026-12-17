@@ -1,6 +1,6 @@
 use hc_args::Subcommand;
+use hc_bigint::{BigInt, BigUint};
 use hc_error::{Context, Result};
-use num_bigint::{BigInt, BigUint, ToBigInt};
 
 use crate::euclid::{extended_gcd, gcd};
 
@@ -422,8 +422,8 @@ pub fn big_modinv(a: &BigUint, m: &BigUint) -> Result<BigUint> {
         return Ok(BigUint::ZERO);
     }
 
-    let a_int = a.to_bigint().unwrap();
-    let m_int = m.to_bigint().unwrap();
+    let a_int = a.to_bigint();
+    let m_int = m.to_bigint();
 
     let (mut old_r, mut r) = (a_int.clone(), m_int.clone());
     let (mut old_s, mut s) = (BigInt::ONE, BigInt::ZERO);
@@ -667,8 +667,8 @@ pub fn common_modulus_attack(
     check_max_bits(c1, "Ciphertext c1")?;
     check_max_bits(c2, "Ciphertext c2")?;
 
-    let e1_int = e1.to_bigint().unwrap();
-    let e2_int = e2.to_bigint().unwrap();
+    let e1_int = e1.to_bigint();
+    let e2_int = e2.to_bigint();
 
     let (g, s, t) = extended_gcd(&e1_int, &e2_int);
 
@@ -676,9 +676,9 @@ pub fn common_modulus_attack(
         hc_error::bail!("Common modulus attack requires gcd(e1, e2) = 1, got {g}");
     }
 
-    let n_int = n.to_bigint().unwrap();
-    let first_cipher = c1.to_bigint().unwrap();
-    let second_cipher = c2.to_bigint().unwrap();
+    let n_int = n.to_bigint();
+    let first_cipher = c1.to_bigint();
+    let second_cipher = c2.to_bigint();
 
     // For negative exponents, use modular inverse of the ciphertext
     let part1 = if s < BigInt::ZERO {
@@ -717,7 +717,7 @@ fn mod_pow_bigint(base: &BigInt, exp: &BigInt, modulus: &BigInt) -> Result<BigIn
     let exp_uint = exp.to_biguint().unwrap();
     let mod_uint = modulus.to_biguint().unwrap();
     let base_uint = base_uint.to_biguint().unwrap();
-    Ok(base_uint.modpow(&exp_uint, &mod_uint).to_bigint().unwrap())
+    Ok(base_uint.modpow(&exp_uint, &mod_uint).to_bigint())
 }
 
 // Maximum allowed smoothness bound B to prevent CPU Exhaustion DoS attacks.

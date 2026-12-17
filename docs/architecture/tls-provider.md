@@ -10,7 +10,8 @@ AES-GCM, the P-256 and P-384 curves, DER parsing, HMAC, HKDF, and the ECDSA,
 Ed25519, and RSA checks itself. It takes ChaCha20-Poly1305, X25519, the
 Edwards25519 points, and random bytes from `hc-noise` of the workspace, which
 [noise.md](noise.md) describes, the AES block function from `aes`, SHA-2 from
-`sha2`, and big integers from `num-bigint`. [tls.md](tls.md) describes how
+`sha2`, and big integers from `hc-bigint` of the workspace, which
+[bigint.md](bigint.md) describes. [tls.md](tls.md) describes how
 `hc-tls` and `hc-x509` use it.
 
 ```mermaid
@@ -183,7 +184,7 @@ point on the curve. `r` and `s` lie in 1 to n − 1, where n is the order.
 The digest is cut to its first `scalar_len()` bytes and reduced modulo n,
 the inverse of `s` is s^(n − 2) mod n, and the check passes when the x
 coordinate of u1·G + u2·Q, reduced modulo n, equals `r`. A sum at infinity
-fails. The integers are `BigUint`s of `num-bigint`, and the point arithmetic
+fails. The integers are `BigUint`s of `hc-bigint`, and the point arithmetic
 is that of `nist`.
 
 ### Ed25519
@@ -252,11 +253,11 @@ because it answers a `CertificateRequest` with an empty `Certificate`.
 | Crate | Version in `[workspace.dependencies]` | Used by | For |
 | --- | --- | --- | --- |
 | `aes` | `0.9.4` | `gcm` | the AES-128 and AES-256 block functions |
+| `hc-bigint` | `=1.8.0`, the workspace crate | `ecdsa`, `ed25519`, `rsa` | `BigUint` arithmetic of the signature checks |
 | `hc-noise` | `=1.8.0`, the workspace crate | `aead`, `ed25519`, `kx`, `random` | ChaCha20-Poly1305, X25519, the Edwards25519 points, and the random bytes of `secret` |
-| `num-bigint` | `0.5.1` | `ecdsa`, `ed25519`, `rsa` | `BigUint` arithmetic of the signature checks |
 | `sha2` | `0.11.3` | `digest`, `hash`, `hmac` | SHA-256, SHA-384, and SHA-512 |
 
-`hc-noise` is the one workspace crate that the crate depends on.
+`hc-bigint` and `hc-noise` are the two workspace crates that the crate depends on.
 
 ## Tests
 

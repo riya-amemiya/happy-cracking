@@ -1,4 +1,4 @@
-# Invariants of the Encodings, the Ciphers, the Hashes, the Math, and Noise
+# Invariants of the Encodings, the Ciphers, the Hashes, the Math, the Big Integers, and Noise
 
 ## Limits and their order
 
@@ -59,6 +59,47 @@
   computes, and `is_on_curve` returns `false` for a modulus of 0. The
   baby-step giant-step searches of `ec` and `dh` and the search of the order
   of a point stop at `1 << 22` steps, as `ec_dos.rs` and `dh_dos.rs` check.
+
+## Big integers
+
+- `hc-bigint` has no `unsafe` and no dependency. Its crate root exports
+  `BigUint`, `BigInt`, `ParseBigIntError`, and `TryFromBigIntError`, and its
+  modules stay private.
+- `BigUint` keeps a value below 2^128 as `Repr::Small` and a larger one as
+  `Repr::Large` with at least 3 limbs and a top limb that is not zero, and
+  `BigInt` never holds a negative zero. `PartialEq` and `Eq` are derived and
+  `Hash` reads the representation, so every result is built through
+  `from_vec`, `from_slice`, or `normalize`, which trim the zero top limbs and
+  move a value of 2 limbs or fewer to `Small`. `uint_test.rs` checks that
+  values built from bytes, from arithmetic, and from text, and a value that
+  shrank below 2^128, are equal and hash the same.
+- The names of the types, the methods, and the errors follow num-bigint, and
+  so do the messages. `/` and `%` by zero panic with
+  `attempt to divide by zero`, a subtraction below zero with
+  `Cannot subtract b from a because b is larger than a.`, `modpow` with a modulus of 0 with
+  `attempt to calculate with zero modulus!`, and `nth_root(0)` with
+  `root degree n must be at least 1`, which `should_panic` tests pin.
+  `ParseBigIntError` prints `cannot parse integer from empty string` or
+  `invalid digit found in string`, and `TryFromBigIntError` prints
+  `out of range conversion regarding big integer attempted`.
+- `from_str_radix` takes one leading `+`, letters of either case, and `_`
+  between digits, and refuses an empty string, a leading `_`, and any other
+  character, as num-bigint does. `BigInt::from_str_radix` also takes one
+  leading `-` in place of the `+`.
+- `sqrt`, `cbrt`, and `nth_root` return the exact floor of the root. The
+  estimate of `sqrt_near` and `root_near` is the floor or one above it, and
+  one check of its square or nth power against the value removes the one
+  above. `/` of `BigInt`
+  truncates toward zero, `%` takes the sign of the dividend, and `>>` rounds
+  toward negative infinity.
+- The tests cross every threshold of the algorithms: products and squares
+  at 40 and 300 limbs cross `KARATSUBA`, 32 limbs, and `TOOM3`, 256 limbs, a
+  100-limb divisor of a dividend of about 350 limbs crosses
+  `BURNIKEL_ZIEGLER`, 64 limbs, numbers of 600 decimal digits cross
+  `DIRECT_LIMBS`, 16 limbs, numbers of 12000 decimal digits cross
+  `HORNER_CHUNKS`, 600 chunks of 19 digits, and the exponents of
+  `monty_test.rs` reach every width of the sliding window. A change of a
+  threshold keeps a test on each side of it.
 
 ## Noise and its primitives
 

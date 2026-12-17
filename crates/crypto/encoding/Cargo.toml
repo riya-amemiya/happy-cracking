@@ -8,8 +8,8 @@ repository.workspace = true
 
 [dependencies]
 hc-args = { workspace = true, features = ["derive"] }
+hc-bigint.workspace = true
 hc-error.workspace = true
-num-bigint.workspace = true
 
 [lints]
 workspace = true

@@ -1,5 +1,5 @@
+use hc_bigint::{BigInt, BigUint};
 use hc_math::ec::{self, EcAction};
-use num_bigint::{BigInt, BigUint};
 use std::str::FromStr;
 
 #[test]
