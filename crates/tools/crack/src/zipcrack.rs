@@ -1,10 +1,12 @@
 use crate::wordgen;
 use hc_args::Subcommand;
 use hc_error::{Context, Result};
+use hc_noise::random::{Below, Rng};
 use rayon::prelude::*;
 use std::fmt::Write as _;
 use std::io::{self, Cursor, Read};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 const MAX_BRUTE_SPACE: u128 = 1_000_000_000;
 
@@ -349,16 +351,24 @@ pub fn random_attack(
         hc_error::bail!("Random attempt count ({count}) exceeds the limit of {MAX_BRUTE_SPACE}");
     }
 
-    let found = (0..count).into_par_iter().find_map_any(|_| {
-        let mut rng = rand::rng();
-        let mut candidate = String::with_capacity(length);
-        wordgen::append_random(&mut candidate, &chars, length, &mut rng);
-        if verify_password(zip_bytes, &candidate) {
-            Some(candidate)
-        } else {
-            None
-        }
-    });
+    let pick = Below::new(chars.len());
+    let source = Mutex::new(Rng::new().context("Failed to read random bytes")?);
+    let found = (0..count)
+        .into_par_iter()
+        .map_init(
+            || {
+                (
+                    source.lock().unwrap_or_else(PoisonError::into_inner).fork(),
+                    String::with_capacity(length),
+                    vec![0; length],
+                )
+            },
+            |(rng, candidate, indices), _| {
+                wordgen::append_random(candidate, &chars, indices, &pick, rng);
+                verify_password(zip_bytes, candidate).then(|| candidate.clone())
+            },
+        )
+        .find_map_any(|found| found);
     Ok(found)
 }
 
@@ -431,9 +441,14 @@ mod tests {
 
     fn random_password() -> String {
         let charset: Vec<char> = ('a'..='z').chain('0'..='9').collect();
-        let mut rng = rand::rng();
         let mut password = String::with_capacity(12);
-        wordgen::append_random(&mut password, &charset, 12, &mut rng);
+        wordgen::append_random(
+            &mut password,
+            &charset,
+            &mut [0; 12],
+            &Below::new(charset.len()),
+            &mut Rng::new().unwrap(),
+        );
         password
     }
 

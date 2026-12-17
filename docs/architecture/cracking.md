@@ -10,7 +10,7 @@ random sampling from it, and `hashcrack brute` reads its character set
 through `wordgen::normalize_charset`. Every search runs on rayon. The crate
 depends on `hc-digest` for the digests, of which `hashcrack` computes MD4
 and MD5 eight candidates at a time with `Digest::digest_lanes`, `zip` with the
-features `aes-crypto` and `deflate` for the archives, `rand` for sampling,
+features `aes-crypto` and `deflate` for the archives, `hc-noise` for the random indices,
 `rayon`, and `hc-encoding` for hex. The options and messages of the commands are in the user
 guides [Cracking](../readme/cracking.md) and
 [Utilities](../readme/utilities.md).
@@ -278,7 +278,7 @@ mask. Repeated characters are dropped in first-seen order, more than
 | --- | --- | --- |
 | `write_enumerated` | every string of the character set from `--min-len` to `--max-len`, shorter lengths first | the sum of `base^len` |
 | `write_masked` | every string that the mask describes | the product of the sizes of the variable positions |
-| `write_random` | `--count` strings of `--length` characters, each drawn with `random_range` of `rand::rng()` | `--count` |
+| `write_random` | `--count` strings of `--length` characters, whose indices `Below::fill` of `hc_noise::random` draws from one `Rng` | `--count` |
 
 Lengths go from 1 to `MAX_OUTPUT_LEN`, 4,096. The count is computed with
 checked arithmetic first, and a count above `MAX_CANDIDATES` is refused
@@ -364,8 +364,9 @@ bounds a ZIP bomb. `verify_rejects_when_decompressed_member_exceeds_byte_cap`,
 `dict` trims each line with `str::trim`, unlike `hashcrack`, which removes
 only a trailing `\r`. `dict` searches the words with `find_any`, and `brute`,
 `mask`, and `random` search an index range with `find_map_any`, so the
-notes on rayon above hold here as well. `random` draws each candidate with
-its own `rand::rng()` inside the worker, and it can try a password twice.
+notes on rayon above hold here as well. `random` seeds one `Rng` of
+`hc_noise::random` and gives each rayon job a generator that `fork` takes
+from it under a `Mutex`, and it can try a password twice.
 
 `info` calls `list_entries`, which reads each entry with `by_index_raw`
 without a password and reports its name, its size, whether it is encrypted,
