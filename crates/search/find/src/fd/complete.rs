@@ -2,10 +2,10 @@ use std::env;
 use std::fmt::Write as _;
 use std::path::Path;
 
-use clap::builder::{PossibleValue, StyledStr};
-use clap::{Arg, ArgAction, Command, ValueEnum, ValueHint};
+use super::cli::{Action, Choice, Kind, SPECS, Spec, find, rename};
+use super::help::display;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, ValueEnum)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Shell {
     Bash,
     Elvish,
@@ -13,6 +13,14 @@ pub(super) enum Shell {
     Powershell,
     Zsh,
 }
+
+pub(super) const SHELL_VALUES: [Shell; 5] = [
+    Shell::Bash,
+    Shell::Elvish,
+    Shell::Fish,
+    Shell::Powershell,
+    Shell::Zsh,
+];
 
 impl Shell {
     pub(super) fn from_env() -> Option<Shell> {
@@ -30,51 +38,75 @@ impl Shell {
     }
 }
 
-pub(super) fn generate(shell: Shell, mut cmd: Command, bin_name: &str) -> String {
-    cmd = cmd.bin_name(bin_name.to_owned());
-    cmd.build();
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Hint {
+    Unknown,
+    AnyPath,
+}
+
+struct Doc<'a> {
+    name: &'a str,
+}
+
+impl Doc<'_> {
+    fn help(&self, spec: &Spec) -> Option<String> {
+        spec.help.map(|text| rename(text, self.name))
+    }
+}
+
+pub(super) fn generate(shell: Shell, name: &str, bin_name: &str) -> String {
+    let doc = Doc { name };
     match shell {
-        Shell::Bash => bash(&cmd, bin_name),
-        Shell::Elvish => elvish(&cmd, bin_name),
-        Shell::Fish => fish(&cmd, bin_name),
-        Shell::Powershell => powershell(&cmd, bin_name),
-        Shell::Zsh => zsh(&cmd, bin_name),
+        Shell::Bash => bash(bin_name),
+        Shell::Elvish => elvish(&doc, bin_name),
+        Shell::Fish => fish(&doc, bin_name),
+        Shell::Powershell => powershell(&doc, bin_name),
+        Shell::Zsh => zsh(&doc, bin_name),
     }
 }
 
-fn takes_values(arg: &Arg) -> bool {
-    arg.get_num_args().is_some_and(|n| n.takes_values())
-}
-
-fn flags(cmd: &Command) -> impl Iterator<Item = &Arg> {
-    cmd.get_arguments()
-        .filter(|a| !takes_values(a) && !a.is_positional())
-}
-
-fn possible_values(arg: &Arg) -> Option<Vec<PossibleValue>> {
-    if takes_values(arg) {
-        arg.get_value_parser()
-            .possible_values()
-            .map(Iterator::collect)
-    } else {
-        None
-    }
-}
-
-fn visible_names(values: &[PossibleValue], sep: &str) -> String {
-    values
+fn opts() -> impl Iterator<Item = &'static Spec> {
+    SPECS
         .iter()
-        .filter(|v| !v.is_hide_set())
-        .map(PossibleValue::get_name)
+        .filter(|spec| spec.takes_value() && !spec.is_positional())
+}
+
+fn flags() -> impl Iterator<Item = &'static Spec> {
+    SPECS
+        .iter()
+        .filter(|spec| !spec.takes_value() && !spec.is_positional())
+}
+
+fn positionals() -> impl Iterator<Item = &'static Spec> {
+    SPECS.iter().filter(|spec| spec.is_positional())
+}
+
+fn named() -> impl Iterator<Item = &'static Spec> {
+    opts().chain(flags())
+}
+
+fn possible_values(spec: &Spec) -> Option<&'static [Choice]> {
+    let choices = spec.choices();
+    (!choices.is_empty()).then_some(choices)
+}
+
+fn hint(spec: &Spec) -> Hint {
+    if spec.takes_value() && matches!(spec.kind, Kind::Path) {
+        Hint::AnyPath
+    } else {
+        Hint::Unknown
+    }
+}
+
+fn names(choices: &[Choice], sep: &str) -> String {
+    choices
+        .iter()
+        .map(|choice| choice.name)
         .collect::<Vec<_>>()
         .join(sep)
 }
 
-fn help_text(help: Option<&StyledStr>) -> String {
-    help.map_or_else(String::new, ToString::to_string)
-}
-
-fn bash(cmd: &Command, name: &str) -> String {
+fn bash(name: &str) -> String {
     format!(
         "_{name}() {{
     local i cur prev opts cmd
@@ -124,43 +156,36 @@ else
 fi
 ",
         cmd = name.replace('-', "__"),
-        opts = bash_options(cmd),
-        details = bash_details(cmd),
+        opts = bash_options(),
+        details = bash_details(),
     )
 }
 
-fn bash_options(cmd: &Command) -> String {
-    let named: Vec<&Arg> = cmd.get_arguments().filter(|a| !a.is_positional()).collect();
-    let shorts = named.iter().flat_map(|a| {
-        a.get_short().map_or_else(Vec::new, |s| {
-            let mut all = a.get_visible_short_aliases().unwrap_or_default();
-            all.push(s);
-            all
-        })
-    });
-    let longs = named.iter().flat_map(|a| {
-        a.get_long().map_or_else(Vec::new, |l| {
-            let mut all = a.get_visible_aliases().unwrap_or_default();
-            all.push(l);
-            all
-        })
-    });
+fn bash_options() -> String {
     let mut opts = String::new();
-    for short in shorts {
+    for short in SPECS
+        .iter()
+        .filter(|spec| !spec.is_positional())
+        .filter_map(|spec| spec.short)
+    {
         let _ = write!(opts, "-{short} ");
     }
-    for long in longs {
+    for long in SPECS
+        .iter()
+        .filter(|spec| !spec.is_positional())
+        .filter_map(|spec| spec.long)
+    {
         let _ = write!(opts, "--{long} ");
     }
-    for pos in cmd.get_positionals() {
+    for pos in positionals() {
         match possible_values(pos) {
             Some(values) => {
                 for value in values {
-                    let _ = write!(opts, "{} ", value.get_name());
+                    let _ = write!(opts, "{} ", value.name);
                 }
             }
             None => {
-                let _ = write!(opts, "{pos} ");
+                let _ = write!(opts, "{} ", display(pos));
             }
         }
     }
@@ -168,91 +193,51 @@ fn bash_options(cmd: &Command) -> String {
     opts
 }
 
-fn bash_details(cmd: &Command) -> String {
+fn bash_details() -> String {
     let mut out = vec![String::new()];
-    for o in cmd.get_opts() {
-        let hint = o.get_value_hint();
-        let compopt = match hint {
-            ValueHint::FilePath => Some("compopt -o filenames"),
-            ValueHint::DirPath => Some("compopt -o plusdirs"),
-            ValueHint::Other => Some("compopt -o nospace"),
-            _ => None,
-        };
+    for o in opts() {
         let vals = bash_vals(o);
         let entry = |label: String| {
-            let mut v = vec![format!("{label})")];
-            if hint == ValueHint::FilePath {
-                v.extend([
-                    "local oldifs".to_owned(),
-                    r#"if [ -n "${IFS+x}" ]; then"#.to_owned(),
-                    r#"    oldifs="$IFS""#.to_owned(),
-                    "fi".to_owned(),
-                    r"IFS=$'\n'".to_owned(),
-                    format!("COMPREPLY=({vals})"),
-                    r#"if [ -n "${oldifs+x}" ]; then"#.to_owned(),
-                    r#"    IFS="$oldifs""#.to_owned(),
-                    "fi".to_owned(),
-                ]);
-            } else {
-                v.push(format!("COMPREPLY=({vals})"));
-            }
-            if let Some(copt) = compopt {
-                v.extend([
-                    r#"if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then"#.to_owned(),
-                    format!("    {copt}"),
-                    "fi".to_owned(),
-                ]);
-            }
-            v.extend(["return 0".to_owned(), ";;".to_owned()]);
-            v.join("\n                    ")
+            [
+                format!("{label})"),
+                format!("COMPREPLY=({vals})"),
+                "return 0".to_owned(),
+                ";;".to_owned(),
+            ]
+            .join("\n                    ")
         };
-        if let Some(longs) = o.get_long_and_visible_aliases() {
-            out.extend(longs.iter().map(|l| entry(format!("--{l}"))));
+        if let Some(long) = o.long {
+            out.push(entry(format!("--{long}")));
         }
-        if let Some(shorts) = o.get_short_and_visible_aliases() {
-            out.extend(shorts.iter().map(|s| entry(format!("-{s}"))));
+        if let Some(short) = o.short {
+            out.push(entry(format!("-{short}")));
         }
     }
     out.join("\n                ")
 }
 
-fn bash_vals(o: &Arg) -> String {
+fn bash_vals(o: &Spec) -> String {
     if let Some(values) = possible_values(o) {
-        format!(
-            "$(compgen -W \"{}\" -- \"${{cur}}\")",
-            visible_names(&values, " ")
-        )
-    } else if o.get_value_hint() == ValueHint::DirPath {
-        String::new()
-    } else if o.get_value_hint() == ValueHint::Other {
-        String::from("\"${cur}\"")
+        format!("$(compgen -W \"{}\" -- \"${{cur}}\")", names(values, " "))
     } else {
         String::from("$(compgen -f \"${cur}\")")
     }
 }
 
-fn named_args(cmd: &Command) -> impl Iterator<Item = &Arg> {
-    cmd.get_opts().chain(flags(cmd))
-}
-
-fn elvish(cmd: &Command, name: &str) -> String {
-    let escape = |help: Option<&StyledStr>, data: String| match help {
-        Some(h) => h.to_string().replace('\n', " ").replace('\'', "''"),
+fn elvish(doc: &Doc, name: &str) -> String {
+    let tooltip = |spec: &Spec, data: String| match doc.help(spec) {
+        Some(h) => h.replace('\n', " ").replace('\'', "''"),
         None => data,
     };
     let mut completions = String::new();
-    for arg in named_args(cmd) {
-        if let Some(shorts) = arg.get_short_and_visible_aliases() {
-            let tooltip = escape(arg.get_help(), shorts[0].to_string());
-            for short in shorts {
-                let _ = write!(completions, "\n            cand -{short} '{tooltip}'");
-            }
+    for arg in named() {
+        if let Some(short) = arg.short {
+            let tip = tooltip(arg, short.to_string());
+            let _ = write!(completions, "\n            cand -{short} '{tip}'");
         }
-        if let Some(longs) = arg.get_long_and_visible_aliases() {
-            let tooltip = escape(arg.get_help(), longs[0].to_owned());
-            for long in longs {
-                let _ = write!(completions, "\n            cand --{long} '{tooltip}'");
-            }
+        if let Some(long) = arg.long {
+            let tip = tooltip(arg, long.to_owned());
+            let _ = write!(completions, "\n            cand --{long} '{tip}'");
         }
     }
     format!(
@@ -284,9 +269,9 @@ set edit:completion:arg-completer[{name}] = {{|@words|
     )
 }
 
-fn powershell(cmd: &Command, name: &str) -> String {
-    let escape = |help: Option<&StyledStr>, data: String| {
-        let text = help_text(help);
+fn powershell(doc: &Doc, name: &str) -> String {
+    let tooltip = |spec: &Spec, data: String| {
+        let text = doc.help(spec).unwrap_or_default();
         if text.is_empty() {
             data
         } else {
@@ -297,25 +282,21 @@ fn powershell(cmd: &Command, name: &str) -> String {
     };
     let preamble = "\n            [CompletionResult]::new(";
     let mut completions = String::new();
-    for arg in named_args(cmd) {
-        if let Some(shorts) = arg.get_short_and_visible_aliases() {
-            let tooltip = escape(arg.get_help(), shorts[0].to_string());
-            for s in shorts {
-                let pad = if s.is_uppercase() { " " } else { "" };
-                let _ = write!(
-                    completions,
-                    "{preamble}'-{s}', '-{s}{pad}', [CompletionResultType]::ParameterName, '{tooltip}')"
-                );
-            }
+    for arg in named() {
+        if let Some(s) = arg.short {
+            let tip = tooltip(arg, s.to_string());
+            let pad = if s.is_uppercase() { " " } else { "" };
+            let _ = write!(
+                completions,
+                "{preamble}'-{s}', '-{s}{pad}', [CompletionResultType]::ParameterName, '{tip}')"
+            );
         }
-        if let Some(longs) = arg.get_long_and_visible_aliases() {
-            let tooltip = escape(arg.get_help(), longs[0].to_owned());
-            for l in longs {
-                let _ = write!(
-                    completions,
-                    "{preamble}'--{l}', '--{l}', [CompletionResultType]::ParameterName, '{tooltip}')"
-                );
-            }
+        if let Some(l) = arg.long {
+            let tip = tooltip(arg, l.to_owned());
+            let _ = write!(
+                completions,
+                "{preamble}'--{l}', '--{l}', [CompletionResultType]::ParameterName, '{tip}')"
+            );
         }
     }
     format!(
@@ -362,22 +343,22 @@ fn fish_escape(text: &str, comma: bool) -> String {
     }
 }
 
-fn fish_help(help: &StyledStr) -> String {
-    fish_escape(&help.to_string().replace('\n', " "), false)
+fn fish_help(help: &str) -> String {
+    fish_escape(&help.replace('\n', " "), false)
 }
 
-fn fish(cmd: &Command, name: &str) -> String {
+fn fish(doc: &Doc, name: &str) -> String {
     let mut out = String::new();
-    for arg in named_args(cmd) {
+    for arg in named() {
         let _ = write!(out, "complete -c {name}");
-        for short in arg.get_short_and_visible_aliases().unwrap_or_default() {
+        if let Some(short) = arg.short {
             let _ = write!(out, " -s {short}");
         }
-        for long in arg.get_long_and_visible_aliases().unwrap_or_default() {
+        if let Some(long) = arg.long {
             let _ = write!(out, " -l {}", fish_escape(long, false));
         }
-        if let Some(help) = arg.get_help() {
-            let _ = write!(out, " -d '{}'", fish_help(help));
+        if let Some(help) = doc.help(arg) {
+            let _ = write!(out, " -d '{}'", fish_help(&help));
         }
         out.push_str(&fish_values(arg));
         out.push('\n');
@@ -385,8 +366,8 @@ fn fish(cmd: &Command, name: &str) -> String {
     out
 }
 
-fn fish_values(arg: &Arg) -> String {
-    if !takes_values(arg) {
+fn fish_values(arg: &Spec) -> String {
+    if !arg.takes_value() {
         return String::new();
     }
     if let Some(values) = possible_values(arg) {
@@ -394,40 +375,29 @@ fn fish_values(arg: &Arg) -> String {
             " -r -f -a \"{}\"",
             values
                 .iter()
-                .filter(|v| !v.is_hide_set())
                 .map(|v| format!(
                     "{}\\t'{}'",
-                    fish_escape(v.get_name(), true),
-                    fish_help(v.get_help().unwrap_or(&StyledStr::new()))
+                    fish_escape(v.name, true),
+                    fish_help(v.help.unwrap_or_default())
                 ))
                 .collect::<Vec<_>>()
                 .join("\n")
         );
     }
-    match arg.get_value_hint() {
-        ValueHint::Unknown => " -r",
-        ValueHint::AnyPath | ValueHint::FilePath | ValueHint::ExecutablePath => " -r -F",
-        ValueHint::DirPath => " -r -f -a \"(__fish_complete_directories)\"",
-        ValueHint::CommandString | ValueHint::CommandName => {
-            " -r -f -a \"(__fish_complete_command)\""
-        }
-        ValueHint::Username => " -r -f -a \"(__fish_complete_users)\"",
-        ValueHint::Hostname => " -r -f -a \"(__fish_print_hostnames)\"",
-        _ => " -r -f",
+    match hint(arg) {
+        Hint::Unknown => " -r",
+        Hint::AnyPath => " -r -F",
     }
     .to_owned()
 }
 
-fn zsh(cmd: &Command, name: &str) -> String {
+fn zsh(doc: &Doc, name: &str) -> String {
     let mut segments = vec![String::from("_arguments \"${_arguments_options[@]}\" : \\")];
     segments.extend(
-        [zsh_opts(cmd), zsh_flags(cmd), zsh_positionals(cmd)]
+        [zsh_opts(doc), zsh_flags(doc), zsh_positionals(doc)]
             .into_iter()
             .filter(|s| !s.is_empty()),
     );
-    if cmd.is_allow_external_subcommands_set() {
-        segments.push(String::from("\"*::external_command:_default\" \\"));
-    }
     segments.push(String::from("&& ret=0"));
     format!(
         "#compdef {name}
@@ -490,147 +460,108 @@ fn zsh_escape_value(text: &str) -> String {
         .replace(' ', "\\ ")
 }
 
-fn zsh_values(arg: &Arg) -> Option<String> {
+fn zsh_values(arg: &Spec) -> String {
     if let Some(values) = possible_values(arg) {
-        let visible = values.iter().filter(|v| !v.is_hide_set());
-        if visible.clone().any(|v| v.get_help().is_some()) {
-            return Some(format!(
+        if values.iter().any(|v| v.help.is_some()) {
+            return format!(
                 "(({}))",
-                visible
+                values
+                    .iter()
                     .map(|v| format!(
                         r#"{}\:"{}""#,
-                        zsh_escape_value(v.get_name()),
-                        zsh_escape_help(&help_text(v.get_help()))
+                        zsh_escape_value(v.name),
+                        zsh_escape_help(v.help.unwrap_or_default())
                     ))
                     .collect::<Vec<_>>()
                     .join("\n")
-            ));
+            );
         }
-        return Some(format!("({})", visible_names(&values, " ")));
+        return format!("({})", names(values, " "));
     }
-    let hint = match arg.get_value_hint() {
-        ValueHint::Unknown => "_default",
-        ValueHint::Other => "",
-        ValueHint::AnyPath | ValueHint::FilePath => "_files",
-        ValueHint::DirPath => "_files -/",
-        ValueHint::ExecutablePath => "_absolute_command_paths",
-        ValueHint::CommandName => "_command_names -e",
-        ValueHint::CommandString => "_cmdstring",
-        ValueHint::CommandWithArguments => "_cmdambivalent",
-        ValueHint::Username => "_users",
-        ValueHint::Hostname => "_hosts",
-        ValueHint::Url => "_urls",
-        ValueHint::EmailAddress => "_email_addresses",
-        _ => return None,
-    };
-    Some(hint.to_owned())
+    match hint(arg) {
+        Hint::Unknown => "_default",
+        Hint::AnyPath => "_files",
+    }
+    .to_owned()
 }
 
-fn zsh_conflicts(cmd: &Command, arg: &Arg) -> String {
-    let conflicts = cmd.get_arg_conflicts_with(arg);
-    if conflicts.is_empty() {
+fn zsh_conflicts(arg: &Spec) -> String {
+    if arg.conflicts.is_empty() {
         return String::new();
     }
-    let names: Vec<String> = conflicts
+    let names: Vec<String> = arg
+        .conflicts
         .iter()
+        .map(|id| &SPECS[find(id)])
         .flat_map(|c| {
-            c.get_short()
+            c.short
                 .map(|s| format!("-{s}"))
                 .into_iter()
-                .chain(c.get_long().map(|l| format!("--{l}")))
+                .chain(c.long.map(|l| format!("--{l}")))
         })
         .collect();
     format!("({})", names.join(" "))
 }
 
-fn zsh_multiple(arg: &Arg) -> &'static str {
-    if matches!(arg.get_action(), ArgAction::Count | ArgAction::Append) {
+fn zsh_multiple(arg: &Spec) -> &'static str {
+    if matches!(arg.action, Action::Count | Action::Append) {
         "*"
     } else {
         ""
     }
 }
 
-fn zsh_opts(cmd: &Command) -> String {
+fn zsh_opts(doc: &Doc) -> String {
     let mut ret = vec![];
-    for o in cmd.get_opts() {
-        let help = zsh_escape_help(&help_text(o.get_help()));
-        let conflicts = zsh_conflicts(cmd, o);
+    for o in opts() {
+        let help = zsh_escape_help(&doc.help(o).unwrap_or_default());
+        let conflicts = zsh_conflicts(o);
         let multiple = zsh_multiple(o);
-        let vn = o
-            .get_value_names()
-            .map_or_else(|| " ".to_owned(), |v| v[0].to_string());
-        let vc = match zsh_values(o) {
-            Some(val) => format!(":{vn}:{val}"),
-            None => format!(":{vn}: "),
-        };
-        let vc = match o.get_num_args().map_or(1, |n| n.min_values()) {
+        let vc = format!(":{}:{}", o.value, zsh_values(o));
+        let vc = match o.min {
             0 => format!(":{vc}"),
             min => vc.repeat(min),
         };
-        for short in o.get_short_and_visible_aliases().unwrap_or_default() {
+        if let Some(short) = o.short {
             ret.push(format!("'{conflicts}{multiple}-{short}+[{help}]{vc}' \\"));
         }
-        for long in o.get_long_and_visible_aliases().unwrap_or_default() {
+        if let Some(long) = o.long {
             ret.push(format!("'{conflicts}{multiple}--{long}=[{help}]{vc}' \\"));
         }
     }
     ret.join("\n")
 }
 
-fn zsh_flags(cmd: &Command) -> String {
+fn zsh_flags(doc: &Doc) -> String {
     let mut ret = vec![];
-    for f in flags(cmd) {
-        let help = zsh_escape_help(&help_text(f.get_help()));
-        let conflicts = zsh_conflicts(cmd, f);
+    for f in flags() {
+        let help = zsh_escape_help(&doc.help(f).unwrap_or_default());
+        let conflicts = zsh_conflicts(f);
         let multiple = zsh_multiple(f);
-        if let Some(short) = f.get_short() {
+        if let Some(short) = f.short {
             ret.push(format!("'{conflicts}{multiple}-{short}[{help}]' \\"));
-            for alias in f.get_visible_short_aliases().unwrap_or_default() {
-                ret.push(format!("'{conflicts}{multiple}-{alias}[{help}]' \\"));
-            }
         }
-        if let Some(long) = f.get_long() {
+        if let Some(long) = f.long {
             ret.push(format!("'{conflicts}{multiple}--{long}[{help}]' \\"));
-            for alias in f.get_visible_aliases().unwrap_or_default() {
-                ret.push(format!("'{conflicts}{multiple}--{alias}[{help}]' \\"));
-            }
         }
     }
     ret.join("\n")
 }
 
-fn zsh_positionals(cmd: &Command) -> String {
+fn zsh_positionals(doc: &Doc) -> String {
     let mut ret = vec![];
-    let mut catch_all_emitted = false;
-    for arg in cmd.get_positionals() {
-        let multi = arg.get_num_args().is_some_and(|n| n.max_values() > 1);
-        if catch_all_emitted && (arg.is_last_set() || multi) {
-            continue;
-        }
-        let cardinality = if multi && !cmd.has_subcommands() {
-            if let Some(t) = arg.get_value_terminator() {
-                format!("*{}:", zsh_escape_value(t))
-            } else {
-                catch_all_emitted = true;
-                "*:".to_owned()
-            }
-        } else if arg.is_required_set() {
-            String::new()
-        } else {
-            ":".to_owned()
-        };
-        let help = arg
-            .get_help()
+    for arg in positionals() {
+        let help = doc
+            .help(arg)
             .map_or_else(String::new, |h| format!(" -- {h}"))
             .replace('[', "\\[")
             .replace(']', "\\]")
             .replace('\'', "'\\''")
             .replace(':', "\\:");
         ret.push(format!(
-            "'{cardinality}:{}{help}:{}' \\",
-            arg.get_id(),
-            zsh_values(arg).unwrap_or_default()
+            "':{}{help}:{}' \\",
+            arg.id,
+            zsh_values(arg)
         ));
     }
     ret.join("\n")

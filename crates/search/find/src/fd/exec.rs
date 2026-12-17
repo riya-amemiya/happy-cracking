@@ -4,8 +4,6 @@ use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::process::{self, Stdio};
 
-use anyhow::{Result, bail};
-
 use super::{Exit, merge_exits, print_error};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -348,7 +346,7 @@ pub(super) struct CommandSet {
 }
 
 impl CommandSet {
-    pub(super) fn new<I, T, S>(input: I) -> Result<CommandSet>
+    pub(super) fn new<I, T, S>(input: I) -> Result<CommandSet, String>
     where
         I: IntoIterator<Item = T>,
         T: IntoIterator<Item = S>,
@@ -359,11 +357,11 @@ impl CommandSet {
             commands: input
                 .into_iter()
                 .map(CommandTemplate::new)
-                .collect::<Result<_>>()?,
+                .collect::<Result<_, String>>()?,
         })
     }
 
-    pub(super) fn new_batch<I, T, S>(input: I) -> Result<CommandSet>
+    pub(super) fn new_batch<I, T, S>(input: I) -> Result<CommandSet, String>
     where
         I: IntoIterator<Item = T>,
         T: IntoIterator<Item = S>,
@@ -376,14 +374,17 @@ impl CommandSet {
                 .map(|args| {
                     let cmd = CommandTemplate::new(args)?;
                     if cmd.number_of_tokens() > 1 {
-                        bail!("Only one placeholder allowed for batch commands");
+                        return Err("Only one placeholder allowed for batch commands".to_owned());
                     }
                     if cmd.args[0].has_tokens() {
-                        bail!("First argument of exec-batch is expected to be a fixed executable");
+                        return Err(
+                            "First argument of exec-batch is expected to be a fixed executable"
+                                .to_owned(),
+                        );
                     }
                     Ok(cmd)
                 })
-                .collect::<Result<Vec<_>>>()?,
+                .collect::<Result<Vec<_>, String>>()?,
         })
     }
 
@@ -579,7 +580,7 @@ struct CommandTemplate {
 }
 
 impl CommandTemplate {
-    fn new<I, S>(input: I) -> Result<CommandTemplate>
+    fn new<I, S>(input: I) -> Result<CommandTemplate, String>
     where
         I: IntoIterator<Item = S>,
         S: AsRef<str>,
@@ -589,7 +590,7 @@ impl CommandTemplate {
             .map(|a| FormatTemplate::parse(a.as_ref()))
             .collect();
         if args.is_empty() {
-            bail!("No executable provided for --exec or --exec-batch");
+            return Err("No executable provided for --exec or --exec-batch".to_owned());
         }
         if !args.iter().any(FormatTemplate::has_tokens) {
             args.push(FormatTemplate::Tokens(vec![Token::Placeholder]));
