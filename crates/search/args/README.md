@@ -12,12 +12,12 @@ cargo add hc-args
 
 | Item | Contents |
 | --- | --- |
-| `Command` | A command: its name, about text, option table, groups, subcommands, the word of its help texts that is replaced with the program name, whether a subcommand is required or the command is hidden, and the help heading it is listed under |
+| `Command` | A command: its name, about text, option table, groups, subcommands, the word of its help texts that is replaced with the program name, whether a subcommand is required, the command is hidden, or its arguments stay unparsed, and the help heading it is listed under |
 | `Spec`, `flag`, `opt`, `positional` | One option or positional argument, built with `const` methods: short name, aliases, value count, `Action`, `Kind`, whether it is required, conflicts, overrides, requirements, default and missing values, terminator, and help texts |
 | `Kind`, `Choice`, `choice`, `described` | The value kind of an argument: a flag, text, a path, text checked by a function, or one of a list of choices |
 | `Group` | Arguments that conflict with the same arguments and appear together in the usage line |
 | `parse` | Parses the arguments after the program name into `Matches`, or returns `Stop` for help, version, or a refused command line |
-| `Matches` | The values of each argument (`has`, `take`, `texts`, `paths`, `parsed`, `occurrences`) and the chosen subcommand (`subcommand`) |
+| `Matches` | The values of each argument (`has`, `take`, `texts`, `paths`, `parsed`, `occurrences`), the chosen subcommand (`subcommand`), and the unparsed arguments of a subcommand that keeps them (`raw`) |
 | `help` | `render`, `print`, and `Paint`, the help text with the layout and colors of clap 4 |
 | `complete` | `generate` and `Shell`, the completion scripts for bash, elvish, fish, PowerShell, and zsh |
 

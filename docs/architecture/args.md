@@ -37,8 +37,10 @@ so a table is a `static`.
 
 The bits of a `Spec` are `HIDE`, `HIDE_SHORT`, `REQUIRE_EQUALS`, `HYPHEN`,
 `HIDE_PV`, `HIDE_DEFAULT`, `EXCLUSIVE`, and `REQUIRED`. A `Command` takes
-`HIDE`, which keeps it out of the help of its parent, and `REQUIRED`, which
-refuses its command line without a subcommand. `flag`, `opt`, and `positional` start a
+`HIDE`, which keeps it out of the help of its parent, `REQUIRED`, which
+refuses its command line without a subcommand, and `HYPHEN`, which leaves
+its arguments unparsed for `Matches::raw`, so that the caller hands them to
+another parser. `flag`, `opt`, and `positional` start a
 `Spec`, and `choice` and `described` build a `Choice` with aliases or with a
 help text. Positional indices start at 1.
 
@@ -48,7 +50,11 @@ help text. Positional indices start at 1.
 `Parser::walk` reads `--` as the end of the options, `--name` and
 `--name=value` through `long`, and clusters of short names through `short`.
 An argument after an option that takes a value is its value, unless the
-argument is an option itself and the option has no `HYPHEN` bit. A bare word
+argument is an option itself and the option has no `HYPHEN` bit. When the
+next positional argument has the `HYPHEN` bit, a word that starts with `-`
+and names no option of the command is its value, as `allow_hyphen_values`
+of clap reads it, and an `Append` positional argument with the bit takes
+every argument after its first value. A bare word
 in the first position selects a subcommand when the command has any, and an
 unknown word is refused with the closest subcommand name as a tip. Any other
 bare word fills the next positional argument. `convert` turns each value
@@ -72,7 +78,8 @@ refusal that the caller finds after the parse, such as an invalid command of
 `Matches` hands out the values by id. `has` answers whether an argument was
 given, `take` and `one` move the values out, `texts`, `paths`, and `parsed`
 convert them, `occurrences` keeps the values of each occurrence apart, and
-`subcommand` gives the name and the `Matches` of the chosen subcommand.
+`subcommand` gives the name and the `Matches` of the chosen subcommand, and
+`raw` gives the arguments of a `HYPHEN` command.
 
 ## Help and completions
 
@@ -94,5 +101,5 @@ option that takes one.
 | `spec.rs` | `Command`, `Spec`, `Action`, `Kind`, `Choice`, `Group`, the bits, the builders, and `rename` |
 | `parse.rs` | `parse`, `Parser`, `Matches`, `Value`, `Stop`, the error texts, and the usage line |
 | `help.rs` | `render`, `layout`, `print`, `Paint`, and the unit test of the wrapping |
-| `tests.rs` | Unit tests of required arguments, subcommands, and the subcommand sections of the help |
+| `tests.rs` | Unit tests of required arguments, subcommands, unparsed subcommands, dash words, and the subcommand sections of the help |
 | `complete.rs` | `generate`, `Shell`, `SHELLS`, and `SHELL_VALUES` |
