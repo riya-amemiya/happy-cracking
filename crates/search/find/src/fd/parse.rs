@@ -142,7 +142,10 @@ struct Parser<'a> {
     pending: Option<(usize, Vec<OsString>)>,
 }
 
-pub(super) fn parse(name: &str, args: Vec<OsString>) -> Result<(Opts, Option<Option<Shell>>), Stop> {
+pub(super) fn parse(
+    name: &str,
+    args: Vec<OsString>,
+) -> Result<(Opts, Option<Option<Shell>>), Stop> {
     let mut parser = Parser {
         name,
         entries: Vec::new(),
@@ -242,7 +245,8 @@ fn did_you_mean<'c>(value: &str, candidates: impl Iterator<Item = &'c str>) -> O
 }
 
 fn direct(key: Key) -> Vec<Key> {
-    let keys = |ids: &[&str]| -> Vec<Key> { ids.iter().map(|id| Key::Arg(cli::find(id))).collect() };
+    let keys =
+        |ids: &[&str]| -> Vec<Key> { ids.iter().map(|id| Key::Arg(cli::find(id))).collect() };
     match key {
         Key::Group => keys(&EXECS_CONFLICTS),
         Key::Arg(i) => {
@@ -458,7 +462,11 @@ impl Parser<'_> {
                 help::display(&SPECS[i]),
                 paint.reset
             );
-            Err(finish_error(paint, text, Some(&self.usage(&used, &[], paint))))
+            Err(finish_error(
+                paint,
+                text,
+                Some(&self.usage(&used, &[], paint)),
+            ))
         } else {
             self.react(i, Vec::new(), true)
         }
@@ -639,7 +647,11 @@ impl Parser<'_> {
                 self.remove(Key::Arg(j));
             }
         }
-        match self.entries.iter_mut().find(|entry| entry.key == Key::Arg(i)) {
+        match self
+            .entries
+            .iter_mut()
+            .find(|entry| entry.key == Key::Arg(i))
+        {
             Some(entry) => entry.groups.push(Vec::new()),
             None => self.entries.push(Entry {
                 key: Key::Arg(i),
@@ -709,7 +721,11 @@ impl Parser<'_> {
                 paint.invalid, paint.reset, paint.literal, paint.reset
             );
         }
-        let names: Vec<&str> = SPECS[i].choices().iter().map(|choice| choice.name).collect();
+        let names: Vec<&str> = SPECS[i]
+            .choices()
+            .iter()
+            .map(|choice| choice.name)
+            .collect();
         if !names.is_empty() {
             let listed: Vec<String> = names
                 .iter()
@@ -862,8 +878,7 @@ impl Parser<'_> {
             .filter(|&r| {
                 !exclusive
                     && gather(&potential, Key::Arg(r)).is_empty()
-                    && !(EXECS.contains(&SPECS[r].id)
-                        && !gather(&potential, Key::Group).is_empty())
+                    && !(EXECS.contains(&SPECS[r].id) && !gather(&potential, Key::Group).is_empty())
             })
             .collect();
         if missing.is_empty() {
@@ -905,7 +920,14 @@ impl Parser<'_> {
     fn take(&mut self, id: &str) -> Option<Vec<Value>> {
         let key = Key::Arg(cli::find(id));
         let at = self.entries.iter().position(|entry| entry.key == key)?;
-        Some(self.entries.remove(at).groups.into_iter().flatten().collect())
+        Some(
+            self.entries
+                .remove(at)
+                .groups
+                .into_iter()
+                .flatten()
+                .collect(),
+        )
     }
 
     fn one(&mut self, id: &str) -> Option<Value> {
@@ -947,15 +969,13 @@ impl Parser<'_> {
             .enumerate()
             .filter(|(_, id)| self.has(Key::Arg(cli::find(id))))
             .fold(0, |acc, (bit, _)| acc | 1 << bit);
-        let shell = self
-            .take("gen_completions")
-            .map(|values| {
-                values
-                    .into_iter()
-                    .next()
-                    .and_then(Value::choice)
-                    .map(|c| SHELL_VALUES[c])
-            });
+        let shell = self.take("gen_completions").map(|values| {
+            values
+                .into_iter()
+                .next()
+                .and_then(Value::choice)
+                .map(|c| SHELL_VALUES[c])
+        });
         let command = match self.occurrences("exec") {
             Some(commands) => Some(CommandSet::new(commands)),
             None => self.occurrences("exec_batch").map(CommandSet::new_batch),

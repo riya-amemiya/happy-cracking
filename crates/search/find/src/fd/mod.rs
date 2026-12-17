@@ -333,9 +333,11 @@ fn construct_config(mut opts: Opts, pattern_regexps: &[String]) -> Result<Config
     };
     let command = match opts.exec.command.take() {
         Some(cmd) => Some(cmd),
-        None if flags.has(Flag::ListDetails) => Some(CommandSet::new_batch([
-            determine_ls_command(colored_output)?,
-        ])?),
+        None if flags.has(Flag::ListDetails) => {
+            Some(CommandSet::new_batch([determine_ls_command(
+                colored_output,
+            )?])?)
+        }
         None => None,
     };
     let has_command = command.is_some();
@@ -516,10 +518,12 @@ fn ensure_use_hidden_option_for_leading_dot_pattern(
             .iter()
             .any(|pat| smart::pattern_matches_strings_with_leading_dot(pat))
     {
-        Err("The pattern(s) seems to only match files with a leading dot, but hidden files are \
+        Err(
+            "The pattern(s) seems to only match files with a leading dot, but hidden files are \
             filtered by default. Consider adding -H/--hidden to search hidden files as well \
             or adjust your search pattern(s)."
-            .to_owned())
+                .to_owned(),
+        )
     } else {
         Ok(())
     }
