@@ -3,7 +3,7 @@ use super::{LoadReport, MAX_URL_LEN, Prepared, build_request, head, new_histogra
 use hc_error::{Context, Result};
 use hc_url::Url;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use rustls::pki_types::{CertificateDer, Der, ServerName, TrustAnchor, UnixTime};
 use rustls::{
     ClientConfig, ClientConnection, DigitallySignedStruct, Error as TlsError, SignatureScheme,
 };
@@ -550,7 +550,11 @@ fn tls_setup(prep: &Prepared) -> Result<TlsSetup> {
             .with_no_client_auth()
     } else {
         let mut roots = rustls::RootCertStore::empty();
-        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        roots.extend(hc_roots::TLS_SERVER_ROOTS.iter().map(|anchor| TrustAnchor {
+            subject: Der::from_slice(anchor.subject),
+            subject_public_key_info: Der::from_slice(anchor.subject_public_key_info),
+            name_constraints: anchor.name_constraints.map(Der::from_slice),
+        }));
         builder.with_root_certificates(roots).with_no_client_auth()
     };
     Ok(TlsSetup {

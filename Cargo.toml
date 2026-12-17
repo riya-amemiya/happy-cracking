@@ -28,6 +28,7 @@ members = [
     "crates/tools/analysis",
     "crates/tools/crack",
     "crates/tools/net",
+    "crates/tools/roots",
     "crates/tools/solve",
     "crates/tools/tls-provider",
 ]
@@ -61,6 +62,7 @@ hc-net = { path = "crates/tools/net", version = "=1.8.0" }
 hc-noise = { path = "crates/crypto/noise", version = "=1.8.0" }
 hc-pcre = { path = "crates/search/pcre", version = "=1.8.0" }
 hc-re = { path = "crates/search/re", version = "=1.8.0" }
+hc-roots = { path = "crates/tools/roots", version = "=1.8.0" }
 hc-solve = { path = "crates/tools/solve", version = "=1.8.0" }
 hc-symmetric = { path = "crates/crypto/symmetric", version = "=1.8.0" }
 hc-tls-provider = { path = "crates/tools/tls-provider", version = "=1.8.0" }
