@@ -7,6 +7,8 @@ and the command line of `happy-cracking`, and `hc-internal` re-exports it as
 `hc_internal::args`. Without its `derive` feature the crate depends on no
 other crate. The feature adds `hc-args-derive` in `crates/search/args-derive`,
 a proc-macro crate without dependencies that writes the table of an enum.
+`Reader` reads a command line one token at a time without a table, and
+`hc-find` tells its two syntaxes apart with it.
 
 ```mermaid
 flowchart TD
@@ -105,6 +107,34 @@ convert them, `occurrences` keeps the values of each occurrence apart, and
 `subcommand` gives the name and the `Matches` of the chosen subcommand, and
 `raw` gives the arguments of a `HYPHEN` command.
 
+## Reading without a table
+
+`Reader` in `reader.rs` walks a slice of arguments and is an iterator of
+`Token`, for a caller that matches on its few options itself and needs no
+`Command`, no help, and no completions. It borrows the arguments. On Unix
+it allocates nothing, and elsewhere it copies only a value that is not
+UTF-8.
+
+| Argument | Tokens |
+| --- | --- |
+| `--name` and `--name=value` | `Long("name")` |
+| `-abc` | `Short('a')`, `Short('b')`, `Short('c')` |
+| `-`, a bare word, and every argument after the first `--` | `Value` with the argument |
+| The first `--` | None |
+
+After the token of an option, `value` gives its value: the text after `=`,
+the rest of the short cluster without a leading `=`, or else the next
+argument, whatever it starts with. `attached` gives only the first two and
+leaves the next argument, for an option whose value is optional. A value
+after `=` that neither of them took makes the next item an `Err` with the
+whole argument, so `--help=1` does not pass as `--help`. A long name or a
+short letter that is not UTF-8 is such an `Err` too. `rest` hands out the
+arguments that are left as they are and ends the tokens, and `word` is the
+argument that the last token came from, for the text of an error.
+
+`fd_token` of `hc-find` reads one argument with a `Reader` to tell whether
+it is an fd option, as [hfind](hfind.md) describes.
+
 ## Help and completions
 
 `help::render` writes the about text, the usage line, one section of the
@@ -129,6 +159,7 @@ option that takes one.
 | --- | --- |
 | `spec.rs` | `Command`, `Spec`, `Action`, `Kind`, `Choice`, `Group`, the bits, the builders, and `rename` |
 | `parse.rs` | `parse`, `Parser`, `Matches`, `Value`, `Stop`, the `help` subcommand, the error texts, and the usage line |
+| `reader.rs` | `Reader`, `Token`, and their unit tests |
 | `help.rs` | `render`, `layout`, `print`, `Paint`, and the unit test of the wrapping |
 | `derive.rs` | `Subcommand`, `Field` and its implementations, `HELP`, `arg`, `field`, `field_or`, the `const` helpers of the derived tables, and the unit tests of the derive macros |
 | `tests.rs` | Unit tests of required arguments, subcommands, unparsed subcommands, dash words, the `help` subcommand, the empty command line, repeated options, `unless`, the tips, and the help texts |

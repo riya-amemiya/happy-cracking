@@ -1,6 +1,9 @@
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
+use std::slice;
+
+use hc_args::{Reader, Token};
 
 use super::Positionals;
 use super::expr::{self, Expr};
@@ -178,8 +181,8 @@ const FD_LONG_FLAG: &[&str] = &[
     "strip-cwd-prefix",
     "gen-completions",
 ];
-const FD_SHORT_FLAG: &[u8] = b"HIusigFalLp0q1hV";
-const FD_SHORT_VALUE: &[u8] = b"dEteSocjC";
+const FD_SHORT_FLAG: &str = "HIusigFalLp0q1hV";
+const FD_SHORT_VALUE: &str = "dEteSocjC";
 
 enum FdToken {
     Flag,
@@ -187,41 +190,36 @@ enum FdToken {
     Exec,
 }
 
-fn fd_token(tok: &[u8]) -> Option<FdToken> {
-    if let Some(long) = tok.strip_prefix(b"--") {
-        let (name, attached) = match long.iter().position(|&b| b == b'=') {
-            Some(eq) => (&long[..eq], true),
-            None => (long, false),
-        };
-        let name = std::str::from_utf8(name).ok()?;
-        return if name == "exec" || name == "exec-batch" {
-            Some(FdToken::Exec)
-        } else if FD_LONG_VALUE.contains(&name) {
-            Some(if attached {
-                FdToken::Flag
-            } else {
-                FdToken::Value
-            })
-        } else if FD_LONG_FLAG.contains(&name) {
-            Some(FdToken::Flag)
-        } else {
-            None
-        };
-    }
-    let cluster = tok.strip_prefix(b"-").filter(|c| !c.is_empty())?;
-    for (i, c) in cluster.iter().enumerate() {
-        let last = i + 1 == cluster.len();
-        if matches!(c, b'x' | b'X') {
-            return Some(FdToken::Exec);
-        }
-        if FD_SHORT_VALUE.contains(c) {
-            return Some(if last { FdToken::Value } else { FdToken::Flag });
-        }
-        if !FD_SHORT_FLAG.contains(c) {
-            return None;
+fn fd_token(arg: &OsString) -> Option<FdToken> {
+    let mut reader = Reader::new(slice::from_ref(arg));
+    let mut flags = None;
+    while let Some(token) = reader.next() {
+        match token {
+            Ok(Token::Long("exec" | "exec-batch") | Token::Short('x' | 'X')) => {
+                return Some(FdToken::Exec);
+            }
+            Ok(Token::Long(name)) if FD_LONG_VALUE.contains(&name) => {
+                return Some(valued(&mut reader));
+            }
+            Ok(Token::Short(letter)) if FD_SHORT_VALUE.contains(letter) => {
+                return Some(valued(&mut reader));
+            }
+            Ok(Token::Long(name)) if FD_LONG_FLAG.contains(&name) => return Some(FdToken::Flag),
+            Ok(Token::Short(letter)) if FD_SHORT_FLAG.contains(letter) => {
+                flags = Some(FdToken::Flag);
+            }
+            _ => return None,
         }
     }
-    Some(FdToken::Flag)
+    flags
+}
+
+fn valued(reader: &mut Reader<'_>) -> FdToken {
+    if reader.attached().is_some() {
+        FdToken::Flag
+    } else {
+        FdToken::Value
+    }
 }
 
 pub(crate) fn positionals(name: &str) -> Positionals {
@@ -250,7 +248,7 @@ pub(crate) fn mode(args: &[OsString], positionals: Positionals) -> Mode {
         if FIND_GLOBALS.contains(&text) || NEUTRAL.contains(&text) || AMBIGUOUS.contains(&text) {
             continue;
         }
-        match fd_token(tok) {
+        match fd_token(&args[i - 1]) {
             Some(FdToken::Flag) => fd_flag = true,
             Some(FdToken::Value) => {
                 fd_flag = true;
@@ -528,11 +526,14 @@ mod tests {
         for (args, name) in fd {
             assert_eq!(mode_of(args, name), Mode::Fd, "{args:?} {name}");
         }
-        assert!(matches!(fd_token(b"--max-depth"), Some(FdToken::Value)));
-        assert!(fd_token(b"--nonsense").is_none());
-        assert!(fd_token(b"-").is_none());
-        assert!(matches!(fd_token(b"-Hd"), Some(FdToken::Value)));
-        assert!(matches!(fd_token(b"-d2"), Some(FdToken::Flag)));
-        assert!(matches!(fd_token(b"-HX"), Some(FdToken::Exec)));
+        assert!(matches!(
+            fd_token(&"--max-depth".into()),
+            Some(FdToken::Value)
+        ));
+        assert!(fd_token(&"--nonsense".into()).is_none());
+        assert!(fd_token(&"-".into()).is_none());
+        assert!(matches!(fd_token(&"-Hd".into()), Some(FdToken::Value)));
+        assert!(matches!(fd_token(&"-d2".into()), Some(FdToken::Flag)));
+        assert!(matches!(fd_token(&"-HX".into()), Some(FdToken::Exec)));
     }
 }
