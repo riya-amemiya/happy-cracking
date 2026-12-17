@@ -509,7 +509,6 @@ version = "1.8.0"
 dependencies = [
  "hc-re",
  "memchr",
- "rustix",
 ]
 
 [[package]]
