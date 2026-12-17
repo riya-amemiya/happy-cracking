@@ -1,6 +1,6 @@
 # hc-noise
 
-ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points, and the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake from the [happy-cracking](https://github.com/riya-amemiya/happy-cracking) project, written in safe Rust with no dependencies. `hc-tls-provider` takes its ChaCha20-Poly1305, X25519, and Ed25519 points from this crate, and `hc-internal` re-exports it as `noise`.
+ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points, the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake, and ChaCha20 random generators from the [happy-cracking](https://github.com/riya-amemiya/happy-cracking) project, written in safe Rust with no dependencies. `hc-tls-provider` takes its ChaCha20-Poly1305, X25519, and Ed25519 points from this crate, and `hc-internal` re-exports it as `noise`.
 
 ## Installation
 
@@ -42,7 +42,7 @@ assert_eq!(&payload[..read], b"flag{noise}");
 | `x25519`   | X25519 of RFC 7748                                                                                |
 | `edwards`  | Edwards25519 points, their encoding, and fixed-base and variable-base multiplication              |
 | `field`    | Arithmetic modulo 2^255 - 19                                                                      |
-| `random`   | Random bytes from `/dev/urandom`                                                                  |
+| `random`   | Random bytes from `/dev/urandom`, a ChaCha20 generator for secrets (`Secret`, `secret`), one for other values (`Rng`), and indices under a bound without bias (`Below`) |
 
 ## Related crates
 

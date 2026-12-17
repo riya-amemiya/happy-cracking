@@ -10,7 +10,6 @@ repository.workspace = true
 aes.workspace = true
 hc-noise.workspace = true
 num-bigint.workspace = true
-rand.workspace = true
 rustls.workspace = true
 sha2.workspace = true
 

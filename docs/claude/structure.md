@@ -191,7 +191,7 @@ happy-cracking/
 │   │   │   │   ├── lib.rs            # Module list
 │   │   │   │   ├── noise.rs          # Noise_XX_25519_ChaChaPoly_BLAKE2s handshake and stateless transport
 │   │   │   │   ├── poly1305.rs       # Poly1305 on 44-bit limbs, with sixteen 26-bit lanes when AVX2 is enabled
-│   │   │   │   ├── random.rs         # Random bytes from /dev/urandom
+│   │   │   │   ├── random.rs         # Random bytes from /dev/urandom, the ChaCha20 generators Secret and Rng, and the unbiased indices of Below
 │   │   │   │   └── x25519.rs         # X25519 ladder and fixed-base public keys
 │   │   │   └── tests/
 │   │   │       ├── aead_test.rs
