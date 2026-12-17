@@ -302,17 +302,17 @@ dependencies = [
 name = "hc-fs"
 version = "1.8.0"
 dependencies = [
+ "hc-memchr",
  "hc-re",
  "hc-ucd",
- "memchr",
 ]
 
 [[package]]
 name = "hc-gnu"
 version = "1.8.0"
 dependencies = [
+ "hc-memchr",
  "hc-re",
- "memchr",
 ]
 
 [[package]]
@@ -320,9 +320,9 @@ name = "hc-grep"
 version = "1.8.0"
 dependencies = [
  "hc-json",
+ "hc-memchr",
  "hc-par",
  "hc-re",
- "memchr",
  "memmap2",
 ]
 
@@ -354,6 +354,7 @@ dependencies = [
  "hc-grep",
  "hc-inflate",
  "hc-json",
+ "hc-memchr",
  "hc-noise",
  "hc-par",
  "hc-pcre",
@@ -376,6 +377,10 @@ dependencies = [
  "hc-encoding",
  "hc-error",
 ]
+
+[[package]]
+name = "hc-memchr"
+version = "1.8.0"
 
 [[package]]
 name = "hc-net"
@@ -406,17 +411,17 @@ version = "1.8.0"
 name = "hc-pcre"
 version = "1.8.0"
 dependencies = [
+ "hc-memchr",
  "hc-re",
  "hc-ucd",
- "memchr",
 ]
 
 [[package]]
 name = "hc-re"
 version = "1.8.0"
 dependencies = [
+ "hc-memchr",
  "hc-ucd",
- "memchr",
  "regex",
 ]
 
@@ -479,8 +484,8 @@ dependencies = [
 name = "hc-walker"
 version = "1.8.0"
 dependencies = [
+ "hc-memchr",
  "hc-re",
- "memchr",
 ]
 
 [[package]]
@@ -525,7 +530,7 @@ name = "hrg"
 version = "1.8.0"
 dependencies = [
  "hc-internal",
- "memchr",
+ "hc-memchr",
  "memmap2",
  "rustix",
 ]

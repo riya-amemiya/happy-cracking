@@ -596,14 +596,14 @@ impl Read for VirtualReader<'_> {
 
 enum Raw<'a> {
     Map(memmap2::Mmap),
-    Buf(std::cell::RefMut<'a, Vec<u8>>),
+    Buf(std::cell::RefMut<'a, Vec<u8>>, usize),
 }
 
 impl Raw<'_> {
     fn bytes(&self) -> &[u8] {
         match self {
             Raw::Map(m) => m,
-            Raw::Buf(b) => b,
+            Raw::Buf(b, filled) => &b[..*filled],
         }
     }
 }
@@ -754,32 +754,26 @@ impl Searcher {
             return Ok(Raw::Map(map));
         }
         let mut buf = self.file_buffer.borrow_mut();
-        let Ok(want) = usize::try_from(len) else {
-            buf.clear();
-            file.read_to_end(&mut buf).map_err(S::Error::error_io)?;
-            return Ok(Raw::Buf(buf));
-        };
+        let want = usize::try_from(len).unwrap_or(0);
         if want == 0 {
             buf.clear();
             file.read_to_end(&mut buf).map_err(S::Error::error_io)?;
-            return Ok(Raw::Buf(buf));
+            let filled = buf.len();
+            return Ok(Raw::Buf(buf, filled));
         }
         if buf.len() < want {
             buf.resize(want, 0);
-        } else {
-            buf.truncate(want);
         }
         let mut filled = 0;
         while filled < want {
-            match file.read(&mut buf[filled..]) {
+            match file.read(&mut buf[filled..want]) {
                 Ok(0) => break,
                 Ok(n) => filled += n,
                 Err(err) if err.kind() == io::ErrorKind::Interrupted => {}
                 Err(err) => return Err(S::Error::error_io(err)),
             }
         }
-        buf.truncate(filled);
-        Ok(Raw::Buf(buf))
+        Ok(Raw::Buf(buf, filled))
     }
 
     fn search_reader_semantics<M, S>(
@@ -918,7 +912,7 @@ impl Searcher {
                 match parallel::check_region(data, checked, next, term, guard) {
                     parallel::Region::Binary => return Ok(Flow::Replay),
                     parallel::Region::LongLine => {
-                        if memchr::memchr(guard.byte, &data[next..]).is_some() {
+                        if hc_memchr::memchr(guard.byte, &data[next..]).is_some() {
                             return Ok(Flow::Replay);
                         }
                         guarded = false;
@@ -930,7 +924,7 @@ impl Searcher {
             let limit = if checked == data.len() {
                 data.len()
             } else {
-                memchr::memrchr(term, &data[..checked - DEFAULT_BUFFER_CAPACITY])
+                hc_memchr::memrchr(term, &data[..checked - DEFAULT_BUFFER_CAPACITY])
                     .map_or(0, |i| i + 1)
             };
             if !run_core(core, &data[..limit])? {
@@ -958,7 +952,7 @@ impl Searcher {
                 match shared.region(k).worst(ahead) {
                     parallel::Region::Binary => return Ok(Flow::Replay),
                     parallel::Region::LongLine => {
-                        if memchr::memchr(guard.byte, &data[start..]).is_some() {
+                        if hc_memchr::memchr(guard.byte, &data[start..]).is_some() {
                             return Ok(Flow::Replay);
                         }
                         guarded = false;
@@ -1120,7 +1114,7 @@ impl Searcher {
         if self.config.binary.convert_byte() != Some(byte) {
             return self.read_by_line(matcher, data, first_read, Replay::resumed(sink, None));
         }
-        let offset = memchr::memchr(byte, data).unwrap_or(data.len()) as u64;
+        let offset = hc_memchr::memchr(byte, data).unwrap_or(data.len()) as u64;
         if !sink.binary_data(self, offset)? {
             return self.read_by_line(
                 matcher,

@@ -1,17 +1,17 @@
-use memchr::memmem::Finder;
+use hc_memchr::memmem::Finder;
 
 use super::super::matcher::Match;
 
 #[derive(Clone, Debug)]
 pub(super) struct FastLine {
-    finder: Finder<'static>,
+    finder: Finder,
 }
 
 impl FastLine {
     pub(super) fn from_literals(literals: &[Vec<u8>]) -> Option<FastLine> {
         match literals {
             [one] if !one.is_empty() => Some(FastLine {
-                finder: Finder::new(one).into_owned(),
+                finder: Finder::new(one),
             }),
             _ => None,
         }

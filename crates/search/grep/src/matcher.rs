@@ -1,6 +1,6 @@
 use std::fmt;
 
-use memchr::memchr;
+use hc_memchr::memchr;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct Match {

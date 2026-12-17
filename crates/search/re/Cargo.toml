@@ -7,8 +7,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+hc-memchr.workspace = true
 hc-ucd.workspace = true
-memchr.workspace = true
 
 [dev-dependencies]
 regex.workspace = true

@@ -8,9 +8,9 @@ repository.workspace = true
 
 [dependencies]
 hc-json.workspace = true
+hc-memchr.workspace = true
 hc-par.workspace = true
 hc-re.workspace = true
-memchr.workspace = true
 memmap2.workspace = true
 
 [lints]

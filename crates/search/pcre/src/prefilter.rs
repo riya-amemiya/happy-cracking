@@ -2,7 +2,7 @@ use super::ast::{Assert, Ast, CondKind, GroupKind, Newline, Node, Verb};
 use super::lits::Analysis;
 use super::prog::{Inst, Item, NONE, Prog};
 use super::start;
-use memchr::memmem;
+use hc_memchr::memmem;
 
 const HEX: &[u8; 16] = b"0123456789abcdef";
 
@@ -12,7 +12,7 @@ enum Searcher {
     Byte2(u8, u8),
     Byte3(u8, u8, u8),
     Table(Box<[bool; 256]>, bool),
-    Memmem(Box<memmem::Finder<'static>>),
+    Memmem(Box<memmem::Finder>),
     Multi(hc_re::Regex),
 }
 
@@ -36,9 +36,7 @@ impl Searcher {
             return Some(Searcher::from_bytes(&set));
         }
         if lits.len() == 1 {
-            return Some(Searcher::Memmem(Box::new(
-                memmem::Finder::new(&lits[0]).into_owned(),
-            )));
+            return Some(Searcher::Memmem(Box::new(memmem::Finder::new(&lits[0]))));
         }
         let mut pat = String::from("(?s-u:");
         for (i, l) in lits.iter().enumerate() {
@@ -62,9 +60,9 @@ impl Searcher {
     fn find(&self, hay: &[u8], p: usize) -> Option<usize> {
         let rest = &hay[p..];
         let i = match self {
-            Searcher::Byte(a) => memchr::memchr(*a, rest),
-            Searcher::Byte2(a, b) => memchr::memchr2(*a, *b, rest),
-            Searcher::Byte3(a, b, c) => memchr::memchr3(*a, *b, *c, rest),
+            Searcher::Byte(a) => hc_memchr::memchr(*a, rest),
+            Searcher::Byte2(a, b) => hc_memchr::memchr2(*a, *b, rest),
+            Searcher::Byte3(a, b, c) => hc_memchr::memchr3(*a, *b, *c, rest),
             Searcher::Table(t, false) => rest.iter().position(|&b| t[b as usize]),
             Searcher::Table(t, true) => {
                 let mut i = p;
@@ -101,7 +99,7 @@ pub struct Prefilter {
     interp: bool,
     searcher: Option<Searcher>,
     lead_rep: Option<Item>,
-    required: Option<memmem::Finder<'static>>,
+    required: Option<memmem::Finder>,
     lookback: usize,
 }
 
@@ -181,9 +179,7 @@ impl Prefilter {
         let required = if exact {
             None
         } else {
-            analysis
-                .required()
-                .map(|r| memmem::Finder::new(&r).into_owned())
+            analysis.required().map(|r| memmem::Finder::new(&r))
         };
         Prefilter {
             anchored,
@@ -248,8 +244,8 @@ impl Prefilter {
         }
         let hay = &hay[from..limit];
         let found = match other {
-            Some(o) => memchr::memchr2(r, o, hay),
-            None => memchr::memchr(r, hay),
+            Some(o) => hc_memchr::memchr2(r, o, hay),
+            None => hc_memchr::memchr(r, hay),
         };
         match found {
             Some(i) => {
@@ -277,8 +273,8 @@ impl Prefilter {
         if let Some((b, other)) = self.first {
             let rest = &hay[p..];
             let found = match other {
-                Some(o) => memchr::memchr2(b, o, rest),
-                None => memchr::memchr(b, rest),
+                Some(o) => hc_memchr::memchr2(b, o, rest),
+                None => hc_memchr::memchr(b, rest),
             };
             return found.map(|i| p + i);
         }
@@ -292,10 +288,10 @@ impl Prefilter {
 fn next_line_start(prog: &Prog, hay: &[u8], p: usize) -> Option<usize> {
     let from = p - 1;
     let q = match prog.newline {
-        Newline::Lf | Newline::CrLf => memchr::memchr(b'\n', &hay[from..]).map(|i| from + i + 1),
-        Newline::Cr => memchr::memchr(b'\r', &hay[from..]).map(|i| from + i + 1),
-        Newline::Nul => memchr::memchr(0, &hay[from..]).map(|i| from + i + 1),
-        Newline::AnyCrLf => memchr::memchr2(b'\n', b'\r', &hay[from..]).map(|i| {
+        Newline::Lf | Newline::CrLf => hc_memchr::memchr(b'\n', &hay[from..]).map(|i| from + i + 1),
+        Newline::Cr => hc_memchr::memchr(b'\r', &hay[from..]).map(|i| from + i + 1),
+        Newline::Nul => hc_memchr::memchr(0, &hay[from..]).map(|i| from + i + 1),
+        Newline::AnyCrLf => hc_memchr::memchr2(b'\n', b'\r', &hay[from..]).map(|i| {
             let q = from + i + 1;
             if hay[q - 1] == b'\r' && q < hay.len() && hay[q] == b'\n' {
                 q + 1

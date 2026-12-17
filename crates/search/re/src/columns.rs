@@ -1,4 +1,6 @@
-use super::prefilter::{Multi, frequency};
+use hc_memchr::frequency;
+
+use super::prefilter::Multi;
 
 type Mask = u128;
 type Flags = [u8; STEP];

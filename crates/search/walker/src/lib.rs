@@ -247,7 +247,7 @@ pub fn strip_prefix<'a, P: AsRef<Path> + ?Sized>(prefix: &P, path: &'a Path) -> 
 #[must_use]
 pub fn is_file_name(path: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
-    memchr::memchr(b'/', path.as_os_str().as_bytes()).is_none()
+    hc_memchr::memchr(b'/', path.as_os_str().as_bytes()).is_none()
 }
 
 #[cfg(not(unix))]
@@ -263,7 +263,7 @@ pub fn file_name<P: AsRef<Path> + ?Sized>(path: &P) -> Option<&OsStr> {
     if path.is_empty() || path.last() == Some(&b'.') {
         return None;
     }
-    let last_slash = memchr::memrchr(b'/', path).map_or(0, |i| i + 1);
+    let last_slash = hc_memchr::memrchr(b'/', path).map_or(0, |i| i + 1);
     Some(OsStr::from_bytes(&path[last_slash..]))
 }
 

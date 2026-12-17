@@ -1,4 +1,5 @@
-use memchr::memmem::Finder;
+use hc_memchr::frequency;
+use hc_memchr::memmem::Finder;
 
 use super::columns::{BRIEF, Columns, Seen};
 use super::hir::{Class, Hir};
@@ -11,11 +12,12 @@ const MAX_LENGTH: usize = 16;
 const MAX_CLASS: u32 = 16;
 const MAX_SET: usize = 4;
 const MIN_SET_LENGTH: usize = 3;
+const AHEAD: usize = 32;
 pub(crate) const WINDOW: usize = 32 << 10;
 
 #[derive(Clone, Debug)]
 pub(crate) enum Prefilter {
-    Substring(Box<Finder<'static>>),
+    Substring(Box<Finder>),
     Byte1(u8),
     Byte2(u8, u8),
     Byte3(u8, u8, u8),
@@ -31,7 +33,7 @@ pub(crate) enum Prefilter {
 /// costs more than one pass over that rest.
 #[derive(Clone, Debug)]
 pub(crate) struct Set {
-    pub(crate) finders: Box<[Finder<'static>]>,
+    pub(crate) finders: Box<[Finder]>,
     columns: Option<Columns>,
 }
 
@@ -41,7 +43,7 @@ impl Set {
     fn start(&self, hay: &[u8], at: usize, memo: &mut Memo) -> Option<usize> {
         match &self.columns {
             Some(columns) if hay.len().saturating_sub(at) <= BRIEF => {
-                columns.short(hay, at).map(|(start, _)| start)
+                memo.keep(columns.short(hay, at))
             }
             _ => set_start(&self.finders, hay, at, hay.len(), memo),
         }
@@ -53,10 +55,7 @@ impl Set {
     fn first(&self, hay: &[u8], at: usize) -> Option<(usize, usize)> {
         match &self.columns {
             Some(columns) if hay.len().saturating_sub(at) <= BRIEF => columns.short(hay, at),
-            _ => {
-                let start = find_first(&self.finders, hay, at, hay.len())?;
-                Some((start, set_len(&self.finders, &hay[start..])))
-            }
+            _ => find_first(&self.finders, hay, at, hay.len()),
         }
     }
 }
@@ -90,7 +89,7 @@ pub(crate) struct Rare {
 /// three bytes or more, and by two byte offsets otherwise.
 #[derive(Clone, Debug)]
 pub(crate) enum Dense {
-    Set(Box<[Finder<'static>]>),
+    Set(Box<[Finder]>),
     Columns(Box<Columns>),
 }
 
@@ -149,6 +148,75 @@ impl Stretch {
     }
 }
 
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Ahead {
+    found: [usize; AHEAD],
+    next: usize,
+    len: usize,
+    from: usize,
+    done: usize,
+    asked: bool,
+}
+
+impl Ahead {
+    fn reset(&mut self) {
+        self.asked = false;
+        self.from = usize::MAX;
+    }
+
+    #[inline]
+    pub(crate) fn find(&mut self, finder: &Finder, hay: &[u8], at: usize) -> Option<usize> {
+        if self.from <= at
+            && let Some(&q) = self.found[..self.len].get(self.next)
+            && q >= at
+            && self
+                .next
+                .checked_sub(1)
+                .is_none_or(|back| self.found[back] < at)
+        {
+            self.next += 1;
+            return Some(q);
+        }
+        self.refill(finder, hay, at)
+    }
+
+    #[inline(never)]
+    fn refill(&mut self, finder: &Finder, hay: &[u8], at: usize) -> Option<usize> {
+        if !self.asked {
+            self.asked = true;
+            self.from = usize::MAX;
+            return hay
+                .get(at..)
+                .and_then(|rest| finder.find(rest))
+                .map(|i| at + i);
+        }
+        let mut from = at;
+        if self.from <= at && at <= self.done {
+            while let Some(back) = self.next.checked_sub(1)
+                && self.found[back] >= at
+            {
+                self.next = back;
+            }
+            while let Some(&q) = self.found[..self.len].get(self.next) {
+                self.next += 1;
+                if q >= at {
+                    return Some(q);
+                }
+            }
+            if self.done >= hay.len() {
+                return None;
+            }
+            from = self.done;
+        }
+        let (len, done) = finder.find_many(hay, from, &mut self.found);
+        self.next = usize::from(len > 0);
+        self.len = len;
+        self.from = from;
+        self.done = done;
+        self.found[..len].first().copied()
+    }
+}
+
 /// What one literal of a [`Prefilter::Set`] learned from its last scan,
 /// which started at `from` and ended with its window: `found` is the first
 /// place from there on where the literal starts, or `usize::MAX` when the
@@ -193,6 +261,7 @@ enum Phase {
 /// hands to a pattern that is only literals.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Memo {
+    pub(crate) ahead: Ahead,
     set: Vec<Known>,
     phase: Phase,
     seen: Seen,
@@ -203,6 +272,7 @@ pub(crate) struct Memo {
 
 impl Memo {
     pub(crate) fn reset(&mut self) {
+        self.ahead.reset();
         self.phase = Phase::First;
         self.seen.reset();
         self.fresh = true;
@@ -423,7 +493,7 @@ impl Multi {
 /// scan left in the cache, instead of each literal running ahead to its own
 /// next occurrence.
 fn find_set(
-    finders: &[Finder<'static>],
+    finders: &[Finder],
     hay: &[u8],
     at: usize,
     until: usize,
@@ -433,6 +503,7 @@ fn find_set(
     while lo < until {
         let hi = ((lo / WINDOW + 1) * WINDOW).min(until);
         let mut start = usize::MAX;
+        let mut len = 0;
         for (finder, slot) in finders.iter().zip(&mut memo.set) {
             if lo < slot.from || slot.last < lo {
                 let end = (hi + finder.needle().len() - 1).min(hay.len());
@@ -443,9 +514,13 @@ fn find_set(
                     found,
                 };
             }
-            start = start.min(slot.found);
+            if slot.found < start {
+                start = slot.found;
+                len = finder.needle().len();
+            }
         }
         if start != usize::MAX {
+            memo.len = len;
             return Some(start);
         }
         lo = hi;
@@ -465,20 +540,22 @@ const GROWTH: usize = 4;
 /// matches reads each literal up to that candidate and no further. The
 /// chunks start small because the scan of the first literal has no hit to
 /// stop at.
-fn find_first(finders: &[Finder<'static>], hay: &[u8], at: usize, until: usize) -> Option<usize> {
+fn find_first(finders: &[Finder], hay: &[u8], at: usize, until: usize) -> Option<(usize, usize)> {
     let mut lo = at;
     let mut step = FIRST;
     while lo < until {
         let hi = lo.saturating_add(step).min(until);
         let mut start = hi;
+        let mut len = 0;
         for finder in finders {
             let end = (start + finder.needle().len() - 1).min(hay.len());
             if let Some(p) = finder.find(&hay[lo..end]) {
                 start = lo + p;
+                len = finder.needle().len();
             }
         }
         if start < hi {
-            return Some(start);
+            return Some((start, len));
         }
         lo = hi;
         step = (step * GROWTH).min(WINDOW);
@@ -491,7 +568,7 @@ fn find_first(finders: &[Finder<'static>], hay: &[u8], at: usize, until: usize) 
 /// candidate, and [`find_set`] looks for the candidates after that one.
 #[inline]
 fn set_start(
-    finders: &[Finder<'static>],
+    finders: &[Finder],
     hay: &[u8],
     at: usize,
     until: usize,
@@ -503,7 +580,7 @@ fn set_start(
             if found.is_some() {
                 memo.phase = Phase::Second;
             }
-            return found;
+            return memo.keep(found);
         }
         Phase::Second => {
             memo.set.fill(UNKNOWN);
@@ -517,7 +594,7 @@ fn set_start(
 /// The length of the first literal of a set that `rest` starts with. The
 /// scans of a set return a place and not a literal, so the length is looked
 /// up only for a search that has a use for it.
-fn set_len(finders: &[Finder<'static>], rest: &[u8]) -> usize {
+fn set_len(finders: &[Finder], rest: &[u8]) -> usize {
     finders
         .iter()
         .map(Finder::needle)
@@ -600,9 +677,9 @@ impl Rare {
         let [a, b, c] = self.bytes;
         let tail = hay.get(at + self.offset..)?;
         let i = match self.count {
-            1 => memchr::memchr(a, tail),
-            2 => memchr::memchr2(a, b, tail),
-            _ => memchr::memchr3(a, b, c, tail),
+            1 => hc_memchr::memchr(a, tail),
+            2 => hc_memchr::memchr2(a, b, tail),
+            _ => hc_memchr::memchr3(a, b, c, tail),
         }?;
         Some(at + i)
     }
@@ -654,8 +731,9 @@ impl Rare {
             let until = memo.stretch.until;
             if memo.stretch.crowded {
                 let found = match dense {
-                    Dense::Set(finders) => set_start(finders, hay, at, until, memo)
-                        .map(|start| (start, set_len(finders, &hay[start..]))),
+                    Dense::Set(finders) => {
+                        set_start(finders, hay, at, until, memo).map(|start| (start, memo.len))
+                    }
                     Dense::Columns(columns) => columns.find(hay, at, until, &mut memo.seen),
                 };
                 if found.is_some() || until == hay.len() {
@@ -725,7 +803,10 @@ impl Prefilter {
     pub(crate) fn len(&self, hay: &[u8], start: usize, memo: &Memo) -> usize {
         match self {
             Prefilter::Substring(f) => f.needle().len(),
-            Prefilter::Set(set) => set_len(&set.finders, &hay[start..]),
+            Prefilter::Set(set) => match memo.len {
+                0 => set_len(&set.finders, &hay[start..]),
+                len => len,
+            },
             Prefilter::Byte1(_) | Prefilter::Byte2(..) | Prefilter::Byte3(..) => 1,
             Prefilter::Multi(_) | Prefilter::Columns(_) | Prefilter::Rare(_) => memo.len,
         }
@@ -759,9 +840,9 @@ impl Prefilter {
         let rest = hay.get(at..)?;
         let found = match self {
             Prefilter::Substring(f) => f.find(rest).map(|i| (i, f.needle().len())),
-            Prefilter::Byte1(a) => memchr::memchr(*a, rest).map(|i| (i, 1)),
-            Prefilter::Byte2(a, b) => memchr::memchr2(*a, *b, rest).map(|i| (i, 1)),
-            Prefilter::Byte3(a, b, c) => memchr::memchr3(*a, *b, *c, rest).map(|i| (i, 1)),
+            Prefilter::Byte1(a) => hc_memchr::memchr(*a, rest).map(|i| (i, 1)),
+            Prefilter::Byte2(a, b) => hc_memchr::memchr2(*a, *b, rest).map(|i| (i, 1)),
+            Prefilter::Byte3(a, b, c) => hc_memchr::memchr3(*a, *b, *c, rest).map(|i| (i, 1)),
             Prefilter::Multi(m) => return m.find(hay, at),
             Prefilter::Set(set) => return set.first(hay, at),
             Prefilter::Rare(rare) => return rare.plain(hay, at),
@@ -780,21 +861,22 @@ impl Prefilter {
     /// which costs a set 34 instructions for each call.
     #[inline]
     pub(crate) fn find(&self, hay: &[u8], at: usize, memo: &mut Memo) -> Option<usize> {
-        if let Prefilter::Set(set) = self {
-            return set.start(hay, at, memo);
+        match self {
+            Prefilter::Set(set) => set.start(hay, at, memo),
+            Prefilter::Substring(f) => memo.ahead.find(f, hay, at),
+            _ => self.search(hay, at, memo),
         }
-        self.search(hay, at, memo)
     }
 
     /// [`Prefilter::find`] as one function for every kind of prefilter.
     fn search(&self, hay: &[u8], at: usize, memo: &mut Memo) -> Option<usize> {
         let rest = hay.get(at..)?;
         let found = match self {
-            Prefilter::Substring(f) => f.find(rest),
+            Prefilter::Substring(f) => return memo.ahead.find(f, hay, at),
             Prefilter::Set(set) => return set.start(hay, at, memo),
-            Prefilter::Byte1(a) => memchr::memchr(*a, rest),
-            Prefilter::Byte2(a, b) => memchr::memchr2(*a, *b, rest),
-            Prefilter::Byte3(a, b, c) => memchr::memchr3(*a, *b, *c, rest),
+            Prefilter::Byte1(a) => hc_memchr::memchr(*a, rest),
+            Prefilter::Byte2(a, b) => hc_memchr::memchr2(*a, *b, rest),
+            Prefilter::Byte3(a, b, c) => hc_memchr::memchr3(*a, *b, *c, rest),
             Prefilter::Multi(m) => return memo.keep(m.find(hay, at)),
             Prefilter::Columns(columns) => {
                 let span = columns_span(columns, hay, at, memo);
@@ -979,7 +1061,7 @@ pub(crate) fn build(hir: &Hir, narrow: bool) -> Option<Prefilter> {
         return Some(if lit.len() == 1 {
             Prefilter::Byte1(lit[0])
         } else {
-            Prefilter::Substring(Box::new(Finder::new(lit).into_owned()))
+            Prefilter::Substring(Box::new(Finder::new(lit)))
         });
     }
     if lits.iter().all(|l| l.len() == 1) {
@@ -1032,10 +1114,8 @@ pub(crate) fn build(hir: &Hir, narrow: bool) -> Option<Prefilter> {
     }
 }
 
-fn finders(lits: &[Vec<u8>]) -> Box<[Finder<'static>]> {
-    lits.iter()
-        .map(|lit| Finder::new(lit).into_owned())
-        .collect()
+fn finders(lits: &[Vec<u8>]) -> Box<[Finder]> {
+    lits.iter().map(|lit| Finder::new(lit)).collect()
 }
 
 pub(crate) const RARE: u32 = 60;
@@ -1090,35 +1170,6 @@ pub(crate) fn rate(needle: &[u8]) -> u32 {
         [u32::MAX, _] => u32::MAX,
         [f, u32::MAX] => f * 1000,
         [a, b] => a * b,
-    }
-}
-
-pub(crate) fn frequency(byte: u8) -> u32 {
-    match byte {
-        b' ' => 150,
-        b'e' => 90,
-        b't' => 65,
-        b'a' => 60,
-        b'o' | b'i' | b'n' => 55,
-        b's' | b'r' => 50,
-        b'h' => 35,
-        b'l' => 32,
-        b'd' => 30,
-        b'c' => 25,
-        b'u' => 22,
-        b'm' | b'\n' => 20,
-        b'f' => 18,
-        b'p' => 16,
-        b'g' => 15,
-        b'w' => 13,
-        b'y' => 12,
-        b'b' => 11,
-        b'0'..=b'9' => 10,
-        b'v' => 8,
-        b'A'..=b'Z' => frequency(byte.to_ascii_lowercase()) / 10 + 1,
-        b'k' | b'.' | b',' | b'_' | b'-' | b'/' | b':' | b'(' | b')' | b'=' => 5,
-        b'!'..=b'~' => 2,
-        _ => 1,
     }
 }
 

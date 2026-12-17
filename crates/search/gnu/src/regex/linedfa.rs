@@ -495,19 +495,19 @@ impl LineDfa {
             match &self.skip[(off / nc) as usize] {
                 Skip::None => {}
                 Skip::One(a) => {
-                    let Some(k) = memchr::memchr(*a, &buf[i..]) else {
+                    let Some(k) = hc_memchr::memchr(*a, &buf[i..]) else {
                         break 'outer;
                     };
                     i += k;
                 }
                 Skip::Two(a, b) => {
-                    let Some(k) = memchr::memchr2(*a, *b, &buf[i..]) else {
+                    let Some(k) = hc_memchr::memchr2(*a, *b, &buf[i..]) else {
                         break 'outer;
                     };
                     i += k;
                 }
                 Skip::Three(a, b, c) => {
-                    let Some(k) = memchr::memchr3(*a, *b, *c, &buf[i..]) else {
+                    let Some(k) = hc_memchr::memchr3(*a, *b, *c, &buf[i..]) else {
                         break 'outer;
                     };
                     i += k;

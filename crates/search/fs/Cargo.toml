@@ -7,8 +7,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+hc-memchr.workspace = true
 hc-re.workspace = true
-memchr.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 hc-ucd.workspace = true

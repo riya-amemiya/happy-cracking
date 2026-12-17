@@ -2,7 +2,7 @@
 
 `hc-grep` in `crates/search/grep` is the line search library behind the
 ripgrep-style search of `hrg`, and `hc-internal` re-exports it as
-`hc_internal::grep`. It depends on `hc-json`, `hc-par`, `hc-re`, `memchr`,
+`hc_internal::grep`. It depends on `hc-json`, `hc-memchr`, `hc-par`, `hc-re`,
 and `memmap2`. Outside the tests, each of its five public modules
 uses only the modules above it in the table. `Flags` in
 `crates/search/grep/src/lib.rs` is the `u32` bit set in which the builders of
@@ -148,7 +148,7 @@ flowchart TD
     anchor -- "yes" --> nolt["matcher has no line terminator"]
     anchor -- "no" --> lt["matcher keeps the configured terminator"]
     lt --> fast{"fixed path, one non-empty literal, no WORD or WHOLE_LINE"}
-    fast -- "yes" --> fl["FastLine over memchr::memmem::Finder"]
+    fast -- "yes" --> fl["FastLine over hc_memchr::memmem::Finder"]
 ```
 
 `build_fixed` escapes every pattern with `hc_re::escape`, joins them into

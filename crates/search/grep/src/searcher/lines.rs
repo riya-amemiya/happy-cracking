@@ -1,4 +1,4 @@
-use memchr::{memchr, memrchr};
+use hc_memchr::{memchr, memrchr};
 
 use super::super::matcher::{LineTerminator, Match};
 
