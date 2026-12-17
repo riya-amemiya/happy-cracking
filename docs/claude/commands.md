@@ -25,6 +25,9 @@ cargo run -p hfd --bin hfind -- <args>
 
 # The re bench of hc-re, which bench.yml runs on the head and the base of a pull request
 cargo bench -p hc-re --bench re
+
+# The hc-noise timings, which bench.yml runs on macOS for the head and the base of a pull request
+cargo run --release --manifest-path .github/bench/noise/Cargo.toml
 ```
 
 The commands of the fuzz targets are in [Fuzzing](fuzzing.md).

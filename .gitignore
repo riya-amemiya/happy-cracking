@@ -1,4 +1,5 @@
 /target
+/.github/bench/noise/target
 /.claude
 /fuzz/target
 /fuzz/artifacts
