@@ -65,6 +65,7 @@ flowchart TD
         re["hc-re"]
         ucd["hc-ucd"]
         url["hc-url"]
+        json["hc-json"]
     end
     happy --> analysis
     happy --> cipher
@@ -81,6 +82,7 @@ flowchart TD
     math --> encoding
     hash --> encoding
     hash --> digest
+    hash --> json
     symmetric --> encoding
     analysis --> encoding
     crack --> encoding
@@ -90,6 +92,7 @@ flowchart TD
     net --> encoding
     net --> tls
     net --> url
+    net --> json
     tls --> noise
     crack --> digest
     crack --> noise
@@ -120,6 +123,7 @@ flowchart TD
     internal --> fs
     internal --> gnu
     internal --> grep
+    internal --> json
     internal --> noise
     internal --> pcre
     internal --> re
@@ -135,6 +139,7 @@ flowchart TD
     fs --> re
     fs --> ucd
     grep --> re
+    grep --> json
     gnu --> re
     pcre --> re
     pcre --> ucd
@@ -161,6 +166,7 @@ flowchart TD
 | `hc-pcre` | `ast`, `check`, `compile`, `error`, `lits`, `parse`, `possess`, `prefilter`, `prog`, `start`, `utf8check`, `vm` | PCRE2 compatible backtracking engine behind `--pcre2` of `hrg`, with the PCRE2 options, verbs, and error codes, and a literal prefilter that searches with `hc-re` |
 | `hc-ucd` | `charset`, `tables` | Unicode 17.0.0 tables of general categories, scripts, binary properties, grapheme breaks, bidi classes, case folding, PCRE2 property names, canonical decomposition and composition, joining types, and the IDNA mapping of UTS #46, with the `CharSet` range type and `nfc`, Normalization Form C of a string |
 | `hc-url` | `encode`, `host`, `idna`, `parse`, `punycode` | URL parser of the WHATWG URL Standard with relative resolution, IPv4 and IPv6 hosts, international domain names in ASCII with Punycode, and percent-encoding, behind `httpload` |
+| `hc-json` | `float`, `value`, `write` | JSON writer with compact and indented output through the `ToJson` trait, and JSON reader into a tree of `Value`, with no dependencies, behind the JSON printer of `hc-grep`, the summary of `hrg`, `jwt`, and `httpload` |
 | `hc-walker` | `default_types`, `dir`, `fsys`, `gitignore`, `glob`, `overrides`, `types`, `walk` | Sequential and parallel directory walks filtered by `.gitignore`, `.ignore`, the global and explicit ignore files, globs, overrides, and file types |
 | `hc-fs` | `gitconfig`, `ignore`, `nfc`, `unixhome` | The git ignore rules and the git configuration with its includes that the find syntax of `hfind` and the GNU recursion of `hgrep` read, NFC names on macOS, and the home directory of `~user` |
 | `hc-charset` | `cjk`, `data`, `machine`, `single_byte`, `unicode` | The choice of an encoding from a byte order mark or a label, and the streaming decoding of 40 encodings to UTF-8 |
@@ -170,7 +176,7 @@ flowchart TD
 | `hc-args-derive` | `case`, `item`, `table` | The `Subcommand` and `ValueEnum` derive macros, which read an enum with its `command` and `arg` attributes from the token stream and write the static table of `hc-args` and the code that fills the enum from the `Matches`, with no dependencies |
 | `hc-error` | `lib` | The error type that `main` and every `run()` of `happy-cracking` return, one pointer wide, which holds a message or a converted error under context messages, with the `Context` trait and the `err!` and `bail!` macros, in safe Rust with no dependencies |
 | `hc-find` | `args`, `expr`, `walk`, `fd` | The command lines of `hfd` and `hfind`, read as a find expression evaluated on its own preorder walk, or as an fd command line run on `hc-walker`, with `run`, which takes the arguments, the program name, and the reading of bare positional arguments, and `main`, which takes them from the process |
-| `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{args, encoding, find, gitconfig, gnu, grep, ignore, nfc, pcre, re, ucd, unixhome, url, walker}`, and of `hc-noise` as `hc_internal::noise` |
+| `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{args, encoding, find, gitconfig, gnu, grep, ignore, json, nfc, pcre, re, ucd, unixhome, url, walker}`, and of `hc-noise` as `hc_internal::noise` |
 | `hrg` | `app`, `escape`, `flags`, `gitfilter`, `gnu_search`, `gnuwalk`, `haystack`, `hiargs`, `hostname`, `matchers`, `messages`, `ordered`, `out`, `patterns`, `process`, `queue`, `worker`, `doc`, `bin` | The `hrg`, `hgrep`, and `hg` binaries, which take the GNU grep or the ripgrep meaning of a flag from the program name, and search with the GNU printer in the order of the walk or with the printers of `hc-grep` in parallel |
 | `hfd` | `bin` | The `hfd` and `hfind` binaries, which call `hc_internal::find::main` |
 
@@ -199,6 +205,7 @@ Each topic has its own file in `docs/architecture/`.
   - [Filesystem helpers](architecture/filesystem-helpers.md) covers the ignore rules, git configuration, name normalization, and home directory lookup of `hc-fs`.
 - [Charset](architecture/charset.md) covers how `hc-charset` picks an encoding from a byte order mark or a label and decodes it to UTF-8 in one call or as a stream.
 - [Searcher and printer](architecture/searcher-and-printer.md) covers the matcher, the searcher, and the printers of `hc-grep`.
+  - [JSON](architecture/json.md) covers how `hc-json` writes values as compact or indented JSON, formats numbers and strings, and reads a JSON text into a tree of values.
 - [GNU grep compatibility](architecture/gnu-grep-compatibility.md) covers `hc-gnu`.
 - [hc-internal](architecture/hc-internal.md) covers the public library that re-exports the search crates.
 - [hgrep](architecture/hgrep.md) covers the binaries of `hrg`, their argument parsing, and their search drivers.

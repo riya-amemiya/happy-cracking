@@ -25,6 +25,7 @@ The crate is imported as `hc_internal`. It is released together with `hrg`, `hfd
 | `re`        | Built-in regex engine with the syntax and leftmost-first matches of the `regex` crate (lazy DFA, PikeVM, literal prefilters), and pattern sets that report every pattern matching a haystack in one scan |
 | `ucd`       | Unicode 17.0.0 character data: general categories, scripts, grapheme breaks, case folding, the canonical decomposition and composition of code points (`decompose`, `compose`), Normalization Form C of a string (`nfc`), bidi classes, joining types, and the IDNA mapping table (`idna`) |
 | `url`       | URL parser of the WHATWG URL Standard with relative resolution, IDNA hosts, Punycode, and percent-encoding (`Url`, `Host`, `ParseError`) |
+| `json`      | JSON writer with compact and indented output and JSON reader into a tree of values (`ToJson`, `Out`, `to_string`, `parse`, `Value`) |
 | `encoding`  | Text encoding decoding for searched files (`Encoding`, `DecodeReader`)                     |
 | `gitconfig` | Git config file reading (`RepoOpts`, `read_config_file_with_limit`)                        |
 | `ignore`    | Ignore-file loading and glob-to-regex conversion                                           |
