@@ -401,8 +401,7 @@ fn host() -> &'static str {
         rustix::system::uname()
             .nodename()
             .to_str()
-            .map(str::to_owned)
-            .unwrap_or_default()
+            .map_or_else(|_| String::new(), str::to_owned)
     })
 }
 
