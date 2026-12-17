@@ -85,7 +85,7 @@ pub fn run(action: PortscanAction) -> Result<()> {
         }
         PortscanAction::Scan { target, args, all } => {
             let output = run_nmap(&target, args.as_deref())?;
-            print!("{output}");
+            print!("{}", display_nmap_output(&output));
             println!();
             println!("=== Common open ports ===");
             let ports = parse_nmap_output(&output);
@@ -266,7 +266,11 @@ pub fn run_nmap(target: &str, extra_args: Option<&str>) -> Result<String> {
     let stdout_text = stdout_result?;
     let stderr_text = stderr_result?;
     if !status.success() {
-        anyhow::bail!("nmap exited with {}: {}", status, stderr_text.trim());
+        anyhow::bail!(
+            "nmap exited with {}: {}",
+            status,
+            display_nmap_output(stderr_text.trim())
+        );
     }
     Ok(stdout_text)
 }
@@ -416,6 +420,21 @@ pub fn display_scan_text(text: &str) -> String {
             '\t' => out.push_str("\\t"),
             '\r' => out.push_str("\\r"),
             c if c.is_control() => {
+                let _ = write!(out, "U+{:04X}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+#[must_use]
+pub fn display_nmap_output(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\r' => out.push_str("\\r"),
+            c if c.is_control() && c != '\n' && c != '\t' => {
                 let _ = write!(out, "U+{:04X}", u32::from(c));
             }
             c => out.push(c),
