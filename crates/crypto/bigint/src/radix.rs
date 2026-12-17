@@ -57,14 +57,14 @@ const fn width(radix: u64) -> (u64, usize) {
 }
 
 fn spill<const RADIX: u64>(mut value: u64, digits: &mut [u8]) {
-    let mut pairs = digits.chunks_exact_mut(2);
-    for pair in &mut pairs {
+    let (pairs, rest) = digits.as_chunks_mut::<2>();
+    for pair in pairs {
         let both = value % (RADIX * RADIX);
         value /= RADIX * RADIX;
         pair[0] = (both % RADIX) as u8;
         pair[1] = (both / RADIX) as u8;
     }
-    if let [last] = pairs.into_remainder() {
+    if let [last] = rest {
         *last = value as u8;
     }
 }

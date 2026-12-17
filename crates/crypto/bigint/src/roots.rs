@@ -68,7 +68,7 @@ fn root_near(x: &BigUint, n: u32) -> BigUint {
     if low <= FLOAT_ROOT_BITS {
         return fixpoint(float_root(x, n), low + 2, step);
     }
-    let margin = u64::from(u32::BITS - n.leading_zeros()) + 3;
+    let margin = u64::from(n.ilog2()) + 4;
     let shift = (low - margin) / 2;
     let guess = ops::shl_ref(&root_near(&ops::shr_ref(x, shift * degree), n), shift);
     step(&guess)
