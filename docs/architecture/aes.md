@@ -6,23 +6,33 @@ it cannot call the AES instructions of the processor, and its three types
 compute the rounds with ordinary integer operations that LLVM turns into
 vector instructions where it can.
 
-- `Aes` runs eight blocks at a time in a bitsliced form and runs in constant
-  time.
+- `Aes` runs blocks in a bitsliced form, 8, 16, 32, or 64 at a time, and runs
+  in constant time. Its `Keystream` encrypts the counter blocks of one nonce
+  for counter mode, 32 or 128 at a time.
 - `TableAes` reads lookup tables indexed by bytes of the state, one block at
   a time, and chains the blocks of CBC encryption itself.
 - `HybridAes` runs one bitsliced pass of eight blocks and four table blocks
   side by side, which is faster than either alone on long runs of blocks.
 
 `hc-zip` decrypts WinZip AES entries with `apply_ctr_le` of `HybridAes`,
-counter mode over a 128-bit little-endian counter.
+counter mode over a 128-bit little-endian counter. `hc-tls-provider` computes
+AES-GCM with `Aes` and its `Keystream`, as [tls-provider.md](tls-provider.md)
+describes.
 
 ```mermaid
 flowchart TD
     winzip["hc_zip::winzip"] --> hybrid["HybridAes"]
+    gcm["hc_tls_provider::gcm"] --> aes
+    gcm --> stream["Keystream"]
     hybrid --> table["TableAes"]
     hybrid --> keys["fixslice::RoundKeys"]
     aes["Aes"] --> keys
+    stream --> keys
+    keys --> wide["wide, 32 blocks"]
+    keys --> sliced["sliced, 128 counter blocks"]
     keys --> sbox["sbox::forward, sbox::inverse"]
+    wide --> sbox
+    sliced --> sbox
     keys --> schedule["table::expand_key"]
     table --> schedule
     table --> te["TE, TD, SBOX, INV_SBOX"]
@@ -52,14 +62,24 @@ its 16 lanes of `u8`, written so that LLVM can compile it to 128-bit vector
 instructions of SSE2 and NEON.
 
 `sbox::forward` computes the S-box on the eight planes with a circuit of 113
-gates, 81 XOR and 32 AND, and `sbox::inverse` computes the inverse S-box with
-127 gates, 93 XOR and 34 AND. The constant `0x63` of the affine map is XORed
-into every round key but the first instead of into the state, so neither
-circuit needs a NOT.
+gates, 81 XOR and 32 AND, OR, or AND-NOT, and `sbox::inverse` computes the
+inverse S-box with 127 gates, 93 XOR and 34 AND. `forward` is generic over the
+word that holds a plane, `u8` lanes here, `u32` words in `wide`, `sliced`, and
+`sub_word`, and `u16` in the heads of `sliced`. It takes each input byte XORed
+with `INPUT_MASK`, `0x9c`, and returns the S-box XORed with `OUTPUT_MASK`,
+`0xbd`. Under those masks 21 of the nonlinear gates take one input inverted
+and 7 turn into OR, so an AND-NOT and the XOR after it compile to one `BCAX`
+instruction on Apple Silicon and an AND-NOT to one `PANDN` on SSE2.
+`ShiftRows` and `MixColumns` map a mask that is the same in every byte to
+itself, so the encryption round keys carry the masks: the first adds
+`INPUT_MASK`, each middle key `INPUT_MASK ^ OUTPUT_MASK`, and the last
+`OUTPUT_MASK`. The constant `0x63` of the affine map is XORed into every round
+key but the first instead of into the state, so neither circuit needs a NOT
+of its own.
 
 `ShiftRows` is never applied to the state. After round `r`, row `j` lies `j·r`
 positions short of where FIPS-197 has it, and the whole state is rotated by
-the number of columns that `frame_after(r)` returns, because `mix` takes the
+the number of columns in `FRAMES[r]`, because `mix` takes the
 neighbouring columns of `MixColumns` from three lane permutations whose shifts
 depend on `r % 4`. `place` lays out the round key of round `r` in the same
 positions and also spreads each bit of a key byte over the eight blocks.
@@ -72,10 +92,73 @@ backwards with `unmix`, which applies `premix` before `mix`, and its round
 keys are built by `inverse` the first time a key decrypts, in a
 `OnceLock<Box<Schedule>>`, so a key that only encrypts never builds them.
 
-`Aes::encrypt_blocks` and `Aes::decrypt_blocks` run full passes of eight
-blocks and pad the last pass with zero blocks. The lanes are permuted with
+`Aes::decrypt_blocks` runs full passes of eight blocks and pads the last pass
+with zero blocks. `Aes::encrypt_blocks` runs pairs of 32-block passes over
+each 64 blocks, then 32-block passes, and pads a rest of 25 to 31 blocks into
+one more 32-block pass, as the next section describes. A smaller rest runs in
+passes of eight blocks, and on aarch64 in passes of 16 through `encrypt_two`,
+which feeds the 32 lanes of two eight-block states to one S-box call, with a
+rest of 9 to 15 blocks padded into one such pass. The lanes are permuted with
 indices fixed at compile time, and no step reads memory at an address that
 depends on the key or the data or branches on them.
+
+## 32 blocks in 32-bit lanes
+
+`wide` holds 32 blocks as four groups of eight. A state is four columns, and
+a column is eight bit planes of one `u32` for each group. Byte `r` of the
+word of plane `p`, group `g`, and column `c` holds bit `p` of byte `4c + r` of
+the eight blocks of group `g`, one block in each bit, which is the bit order
+of `fixslice` with the four rows of a column in one word. A plane of a column
+over the four groups is 128 bits, one vector register of SSE2 or NEON.
+`load` and `store` move the blocks in and out with three rounds of bit swaps
+across the eight words of a group. In `mix` the next row of a column is the
+word rotated by 8 bits and the row after it the word rotated by 16, so
+`MixColumns` costs rotations instead of lane permutations, and the
+neighbouring columns follow the same frames as in `fixslice`. `spread` turns
+each placed round key of `RoundKeys` into the words of the four groups, and
+`RoundKeys` builds these keys in a `OnceLock<Box<[wide::Key; MAX_ROUNDS + 1]>>` the first
+time a call reaches a 32-block pass. `rounds` is the one copy of the round
+loop for one state and for a pair of states, kept out of line so that its
+S-box and its mixing stay inlined in it.
+
+## Counter keystreams
+
+`Aes::keystream` takes a 12-byte nonce and returns a `Keystream`, whose `fill`
+writes the encryption of the counter blocks from a given counter on, each the
+nonce followed by the counter as a big-endian `u32` that wraps after
+`u32::MAX`. Counter blocks of one nonce share their first 12 bytes, the first
+three columns of the state, and the passes of the keystream compute those
+bytes once instead of once for each block.
+
+- `wide::head` adds the first round key to the three nonce columns and runs
+  their S-box once for each `Keystream`. Each 32-block pass then adds the
+  first key and runs the first S-box on the counter column alone.
+- `sliced` holds 128 blocks as 16 bytes of eight planes of 128 bits, one
+  block in each bit. A run of 128 counters that starts at a multiple of 128
+  differs only in the low seven bits of byte 15, whose planes are the fixed
+  `PATTERNS` of the block indexes, so the first S-box runs on that byte
+  alone. `MixColumns` of the first round carries the counter into the first
+  column only, so the second S-box runs on four bytes, and `Head` holds the
+  other three first-round bytes of that column and the 12 bytes after the second S-box
+  of the other columns. `sliced::head` computes them with the S-box circuit on
+  `u16` planes of the 16 bytes, once for each run of 256 counters, which share
+  every byte but the last. The rounds from the third on run on all 16 bytes,
+  and `store` takes the last `ShiftRows` through `source`, turns the planes
+  back into blocks, and adds the last round key. `RoundKeys` builds the keys
+  of `sliced`, the masked key bytes of each round and their bits spread to
+  whole words, in a `OnceLock` the first time a keystream reaches a 128-block
+  pass.
+
+`fill` runs a whole run of 128 counters through `sliced` and copies the part
+from the first counter on when the first counter is not a multiple of 128
+but lies 1 to 32 counters into its run and the request reaches the end of the
+run, as AES-GCM does when it starts at counter 1. It then runs the runs of 128
+that follow from a multiple of 128 through `sliced`, the next multiples of 32
+through `wide`, and the last 0 to 31 counter blocks through `encrypt_blocks`.
+A `Keystream` keeps both heads between calls and computes a new `sliced`
+head only when the counter reaches another run of 256. The counters and the
+nonce choose no address and no branch that depends on the key, so the
+keystream runs in constant time as `Aes` does.
 
 ## TableAes
 
@@ -138,10 +221,11 @@ counters, the first-round column without that byte and the four second-round
 columns without those lookups, and then finishes the second round of each
 counter with one lookup for the first round and four for the second.
 `RoundKeys::encrypt_counters_with` places the second-round states of eight
-counters in the bitsliced layout that `frame_after(2)` and two shifts give,
-which takes the even rows of each column from the next column and the odd
-rows from the column before, and runs the bitsliced pass and `K` table blocks
-from the third round. A group of `apply_ctr_le` is eight bitsliced and four
+counters in the bitsliced layout that `FRAMES[2]` and two shifts give, which
+takes the even rows of each column from the next column and the odd rows from
+the column before, XORs `INPUT_MASK` into every byte, because the table rounds
+leave the state without the mask that the masked round keys would have added,
+and runs the bitsliced pass and `K` table blocks from the third round. A group of `apply_ctr_le` is eight bitsliced and four
 table blocks, as in `encrypt_blocks`, which `zipcrack` on WinZip AES entries
 ran faster than six table blocks on the x86_64 runner of CI and as fast on
 the Apple Silicon runner, and blocks that do not fill a group run through the
@@ -164,5 +248,13 @@ and returns the last ciphertext as the next IV. It also compares
 4,100 bytes, from counters that cross a run of 256 and that wrap past the
 largest 128-bit value. `aes_test.rs` checks `Aes`
 against the FIPS-197 examples and the ECB vectors of NIST for the three key
-lengths, and compares every run from 1 to 20 blocks with `TableAes`.
-`zip_test.rs` of `hc-zip` checks the WinZip AES entries of each strength.
+lengths, and compares with `TableAes` every run from 1 to 20 blocks and runs
+of 24 to 130 blocks, which reach the 16-block, 32-block, and 64-block passes
+and their padded rests. `keystream_test.rs` compares `Keystream::fill` with
+`TableAes` encrypting each counter block for the three key lengths, from
+counters 1 to 32 into a run of 128, from multiples of 128, from counters past
+the first 32 of a run, and across the wrap after `u32::MAX`, and fills one
+`Keystream` from consecutive and distant counters so that it keeps and
+replaces its heads. `zip_test.rs` of `hc-zip` checks the WinZip AES entries
+of each strength, and `gcm_test.rs` of `hc-tls-provider` checks AES-GCM over
+every length class of its keystream and its GHASH.

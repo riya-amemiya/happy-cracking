@@ -1,8 +1,10 @@
-use core::array::from_fn;
+use core::array::{from_fn, from_mut};
+use core::ops::{BitAnd, BitOr, BitXor, Not};
 use std::sync::OnceLock;
 
 use crate::sbox;
 use crate::table::{TableAes, expand_key};
+use crate::{sliced, wide};
 
 pub(crate) const BATCH: usize = 8;
 
@@ -12,7 +14,7 @@ const LANES: usize = 16;
 
 type Lanes = [u8; LANES];
 
-type State = [Lanes; 8];
+pub(crate) type State = [Lanes; 8];
 
 const ALL_ROWS: usize = 0b1111;
 
@@ -88,6 +90,60 @@ fn add(state: &mut State, key: &State) {
 }
 
 #[inline]
+fn sub_bytes(state: &mut State) {
+    let mut planes = state.map(|lanes| lanes.map(Lane));
+    sbox::forward(&mut planes);
+    *state = planes.map(|lanes| lanes.map(|Lane(byte)| byte));
+}
+
+#[inline]
+fn sub_bytes_two(states: &mut [State; 2]) {
+    let mut planes: [[Lane; 2 * LANES]; 8] =
+        from_fn(|bit| from_fn(|lane| Lane(states[lane / LANES][bit][lane % LANES])));
+    sbox::forward(&mut planes);
+    for (bit, plane) in planes.iter().enumerate() {
+        for (lane, Lane(byte)) in plane.iter().enumerate() {
+            states[lane / LANES][bit][lane % LANES] = *byte;
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Lane(u8);
+
+impl BitAnd for Lane {
+    type Output = Self;
+
+    fn bitand(self, other: Self) -> Self {
+        Self(self.0 & other.0)
+    }
+}
+
+impl BitOr for Lane {
+    type Output = Self;
+
+    fn bitor(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+}
+
+impl BitXor for Lane {
+    type Output = Self;
+
+    fn bitxor(self, other: Self) -> Self {
+        Self(self.0 ^ other.0)
+    }
+}
+
+impl Not for Lane {
+    type Output = Self;
+
+    fn not(self) -> Self {
+        Self(!self.0)
+    }
+}
+
+#[inline]
 fn sum(left: &State, right: &State) -> State {
     let mut out = *left;
     add(&mut out, right);
@@ -129,15 +185,20 @@ fn unframe(state: &mut State, frame: usize) {
 }
 
 #[inline]
-fn mix<const BACK: usize, const TWICE: usize>(state: &mut State, key: &State) {
-    let rotated = permuted::<0, 1, ALL_ROWS>(state);
-    let pair = sum(&permuted::<BACK, 0, ALL_ROWS>(state), &rotated);
-    let twice = permuted::<TWICE, 2, ALL_ROWS>(&pair);
-    for lane in 0..LANES {
-        let [p0, p1, p2, p3, p4, p5, p6, p7] = from_fn(|bit| pair[bit][lane]);
-        let doubled = [p7, p0 ^ p7, p1, p2 ^ p7, p3 ^ p7, p4, p5, p6];
-        for (bit, plane) in state.iter_mut().enumerate() {
-            plane[lane] = rotated[bit][lane] ^ doubled[bit] ^ twice[bit][lane] ^ key[bit][lane];
+fn mix<const BACK: usize, const TWICE: usize, const N: usize>(
+    states: &mut [State; N],
+    key: &State,
+) {
+    for state in states {
+        let rotated = permuted::<0, 1, ALL_ROWS>(state);
+        let pair = sum(&permuted::<BACK, 0, ALL_ROWS>(state), &rotated);
+        let twice = permuted::<TWICE, 2, ALL_ROWS>(&pair);
+        for lane in 0..LANES {
+            let [p0, p1, p2, p3, p4, p5, p6, p7] = from_fn(|bit| pair[bit][lane]);
+            let doubled = [p7, p0 ^ p7, p1, p2 ^ p7, p3 ^ p7, p4, p5, p6];
+            for (bit, plane) in state.iter_mut().enumerate() {
+                plane[lane] = rotated[bit][lane] ^ doubled[bit] ^ twice[bit][lane] ^ key[bit][lane];
+            }
         }
     }
 }
@@ -159,19 +220,19 @@ fn unmix(state: &mut State, round: usize, key: &State) {
     match round % 4 {
         1 => {
             premix::<2>(state);
-            mix::<3, 2>(state, key);
+            mix::<3, 2, 1>(from_mut(state), key);
         }
         2 => {
             premix::<0>(state);
-            mix::<2, 0>(state, key);
+            mix::<2, 0, 1>(from_mut(state), key);
         }
         3 => {
             premix::<2>(state);
-            mix::<1, 2>(state, key);
+            mix::<1, 2, 1>(from_mut(state), key);
         }
         _ => {
             premix::<0>(state);
-            mix::<0, 0>(state, key);
+            mix::<0, 0, 1>(from_mut(state), key);
         }
     }
 }
@@ -201,7 +262,7 @@ const PLACEMENTS: [[[u8; LANES]; 4]; 4] = placements();
 const EVEN_ROWS: u32 = 0x00ff_00ff;
 
 const fn places_second_round_by_rows() -> bool {
-    let placement = PLACEMENTS[frame_after(2)][2];
+    let placement = PLACEMENTS[FRAMES[2]][2];
     let mut lane = 0;
     while lane < LANES {
         let row = lane % 4;
@@ -217,12 +278,15 @@ const fn places_second_round_by_rows() -> bool {
 const _: () = assert!(places_second_round_by_rows());
 
 fn place(key: &Lanes, frame: usize, shifts: usize) -> State {
-    let bytes = u128::from_le_bytes(
-        PLACEMENTS[frame % 4][shifts % 4].map(|index| key[usize::from(index) % LANES]),
-    );
+    let placed = PLACEMENTS[frame % 4][shifts % 4].map(|index| key[usize::from(index) % LANES]);
+    let (halves, _) = placed.as_chunks::<8>();
+    let halves = [0, 1].map(|half| u64::from_le_bytes(halves[half]));
     from_fn(|bit| {
-        let ones = bytes >> bit & 0x0101_0101_0101_0101_0101_0101_0101_0101;
-        (ones * 0xff).to_le_bytes()
+        let [low, high] = halves.map(|half| ((half >> bit) & 0x0101_0101_0101_0101) * 0xff);
+        let mut plane = [0; LANES];
+        plane[..8].copy_from_slice(&low.to_le_bytes());
+        plane[8..].copy_from_slice(&high.to_le_bytes());
+        plane
     })
 }
 
@@ -238,17 +302,21 @@ pub(crate) struct RoundKeys {
     bytes: [Lanes; MAX_ROUNDS + 1],
     encrypt: Schedule,
     decrypt: OnceLock<Box<Schedule>>,
+    wide: OnceLock<Box<[wide::Key; MAX_ROUNDS + 1]>>,
+    sliced: OnceLock<Box<[sliced::Key]>>,
 }
 
-const fn frame_after(round: usize) -> usize {
-    let mut frame = 0;
+const fn frames() -> [usize; MAX_ROUNDS + 1] {
+    let mut frames = [0; MAX_ROUNDS + 1];
     let mut step = 1;
-    while step <= round {
-        frame = (frame + 4 - step % 4) % 4;
+    while step <= MAX_ROUNDS {
+        frames[step] = (frames[step - 1] + 4 - step % 4) % 4;
         step += 1;
     }
-    frame
+    frames
 }
+
+const FRAMES: [usize; MAX_ROUNDS + 1] = frames();
 
 impl RoundKeys {
     pub(crate) fn new(key: &[u8]) -> Option<Self> {
@@ -258,20 +326,29 @@ impl RoundKeys {
             let fold = if round == 0 { 0 } else { 0x63 };
             from_fn(|lane| round_words[round][lane / 4].to_le_bytes()[lane % 4] ^ fold)
         });
+        let masked = |round: usize, mask: u8| bytes[round].map(|byte| byte ^ mask);
         let encrypt = Schedule {
             keys: from_fn(|round| match round {
-                0 => place(&bytes[0], 0, 0),
-                _ if round < rounds => place(&bytes[round], frame_after(round), round % 4),
-                _ if round == rounds => place(&bytes[round], frame_after(rounds - 1), 0),
+                0 => place(&masked(0, sbox::INPUT_MASK), 0, 0),
+                _ if round < rounds => place(
+                    &masked(round, sbox::INPUT_MASK ^ sbox::OUTPUT_MASK),
+                    FRAMES[round],
+                    round % 4,
+                ),
+                _ if round == rounds => {
+                    place(&masked(round, sbox::OUTPUT_MASK), FRAMES[rounds - 1], 0)
+                }
                 _ => State::default(),
             }),
-            frame: frame_after(rounds - 1),
+            frame: FRAMES[rounds - 1],
         };
         Some(Self {
             rounds,
             bytes,
             encrypt,
             decrypt: OnceLock::new(),
+            wide: OnceLock::new(),
+            sliced: OnceLock::new(),
         })
     }
 
@@ -300,16 +377,18 @@ impl RoundKeys {
         let mut state = *blocks;
         transpose(&mut state);
         add(&mut state, &keys[0]);
-        for (round, key) in keys[..rounds].iter().enumerate().skip(1) {
-            sbox::forward(&mut state);
+        for (round, key) in keys[..=rounds].iter().enumerate().skip(1) {
+            sub_bytes(&mut state);
+            if round == rounds {
+                break;
+            }
             match round % 4 {
-                1 => mix::<3, 2>(&mut state, key),
-                2 => mix::<2, 0>(&mut state, key),
-                3 => mix::<1, 2>(&mut state, key),
-                _ => mix::<0, 0>(&mut state, key),
+                1 => mix::<3, 2, 1>(from_mut(&mut state), key),
+                2 => mix::<2, 0, 1>(from_mut(&mut state), key),
+                3 => mix::<1, 2, 1>(from_mut(&mut state), key),
+                _ => mix::<0, 0, 1>(from_mut(&mut state), key),
             }
         }
-        sbox::forward(&mut state);
         if rounds % 4 == 2 {
             swap_odd_rows(&mut state);
         }
@@ -317,6 +396,99 @@ impl RoundKeys {
         unframe(&mut state, self.encrypt.frame);
         transpose(&mut state);
         *blocks = state;
+    }
+
+    pub(crate) fn encrypt_two(&self, blocks: &mut [[u8; 16]; 2 * BATCH]) {
+        let rounds = self.rounds;
+        let keys = &self.encrypt.keys;
+        let (halves, _) = blocks.as_chunks_mut::<BATCH>();
+        let mut states: [State; 2] = from_fn(|half| halves[half]);
+        for state in &mut states {
+            transpose(state);
+            add(state, &keys[0]);
+        }
+        for (round, key) in keys[..=rounds].iter().enumerate().skip(1) {
+            sub_bytes_two(&mut states);
+            if round == rounds {
+                break;
+            }
+            match round % 4 {
+                1 => mix::<3, 2, 2>(&mut states, key),
+                2 => mix::<2, 0, 2>(&mut states, key),
+                3 => mix::<1, 2, 2>(&mut states, key),
+                _ => mix::<0, 0, 2>(&mut states, key),
+            }
+        }
+        for state in &mut states {
+            if rounds % 4 == 2 {
+                swap_odd_rows(state);
+            }
+            add(state, &keys[rounds]);
+            unframe(state, self.encrypt.frame);
+            transpose(state);
+        }
+        for (half, state) in halves.iter_mut().zip(states) {
+            *half = state;
+        }
+    }
+
+    fn wide_keys(&self) -> &[wide::Key] {
+        &self
+            .wide
+            .get_or_init(|| Box::new(self.encrypt.keys.each_ref().map(wide::spread)))
+            [..=self.rounds]
+    }
+
+    pub(crate) fn encrypt_wide(&self, blocks: &mut [[u8; 16]; wide::BLOCKS]) {
+        wide::encrypt(self.wide_keys(), self.encrypt.frame, blocks);
+    }
+
+    pub(crate) fn encrypt_pair(&self, blocks: &mut [[u8; 16]; 2 * wide::BLOCKS]) {
+        wide::encrypt_pair(self.wide_keys(), self.encrypt.frame, blocks);
+    }
+
+    fn sliced_keys(&self) -> &[sliced::Key] {
+        self.sliced.get_or_init(|| {
+            let rounds = self.rounds;
+            self.bytes[..=rounds]
+                .iter()
+                .enumerate()
+                .map(|(round, bytes)| {
+                    let mask = match round {
+                        0 => sbox::INPUT_MASK,
+                        _ if round < rounds => sbox::INPUT_MASK ^ sbox::OUTPUT_MASK,
+                        _ => sbox::OUTPUT_MASK,
+                    };
+                    sliced::Key::new(bytes.map(|byte| byte ^ mask))
+                })
+                .collect()
+        })
+    }
+
+    pub(crate) fn sliced_head(&self, nonce: &[u8; 12], first: u32) -> sliced::Head {
+        sliced::head(self.sliced_keys(), nonce, first)
+    }
+
+    pub(crate) fn encrypt_sliced(
+        &self,
+        head: &sliced::Head,
+        first: u32,
+        blocks: &mut [[u8; 16]; sliced::BLOCKS],
+    ) {
+        sliced::encrypt_counters(self.sliced_keys(), head, first, blocks);
+    }
+
+    pub(crate) fn counter_head(&self, nonce: &[u8; 12]) -> wide::Head {
+        wide::head(self.wide_keys(), nonce)
+    }
+
+    pub(crate) fn encrypt_counters(
+        &self,
+        head: &wide::Head,
+        first: u32,
+        blocks: &mut [[u8; 16]; wide::BLOCKS],
+    ) {
+        wide::encrypt_counters(self.wide_keys(), self.encrypt.frame, head, first, blocks);
     }
 
     pub(crate) fn decrypt(&self, blocks: &mut [[u8; 16]; BATCH]) {
@@ -364,8 +536,9 @@ impl RoundKeys {
         let mut state = second.map(|s| {
             let mut lanes = [0; LANES];
             for (group, bytes) in lanes.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                *bytes = (s[(group + 1) % 4] & EVEN_ROWS | s[(group + 3) % 4] & !EVEN_ROWS)
-                    .to_le_bytes();
+                *bytes = ((s[(group + 1) % 4] & EVEN_ROWS | s[(group + 3) % 4] & !EVEN_ROWS)
+                    ^ u32::from_ne_bytes([sbox::INPUT_MASK; 4]))
+                .to_le_bytes();
             }
             lanes
         });
@@ -387,10 +560,10 @@ impl RoundKeys {
         for (round, key) in keys[..rounds].iter().enumerate().skip(FIRST) {
             sbox::forward(&mut state);
             match round % 4 {
-                1 => mix::<3, 2>(&mut state, key),
-                2 => mix::<2, 0>(&mut state, key),
-                3 => mix::<1, 2>(&mut state, key),
-                _ => mix::<0, 0>(&mut state, key),
+                1 => mix::<3, 2, 1>(from_mut(&mut state), key),
+                2 => mix::<2, 0, 1>(from_mut(&mut state), key),
+                3 => mix::<1, 2, 1>(from_mut(&mut state), key),
+                _ => mix::<0, 0, 1>(from_mut(&mut state), key),
             }
             table.round(&mut words, round);
         }

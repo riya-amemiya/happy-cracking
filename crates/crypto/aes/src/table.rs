@@ -115,16 +115,21 @@ pub(crate) fn expand_key(
     for (word, bytes) in words.iter_mut().zip(key.as_chunks::<4>().0) {
         *word = u32::from_le_bytes(*bytes);
     }
+    let total = 4 * (rounds + 1);
     let mut rcon = 1u8;
-    for i in nk..4 * (rounds + 1) {
-        let mut temp = words[i - 1];
-        if i % nk == 0 {
-            temp = sub_word(temp.rotate_right(8)) ^ u32::from(rcon);
-            rcon = xtime(rcon);
-        } else if nk > 6 && i % nk == 4 {
-            temp = sub_word(temp);
+    let mut last = words[nk - 1];
+    for start in (nk..total).step_by(nk) {
+        for i in start..(start + nk).min(total) {
+            let mut temp = last;
+            if i == start {
+                temp = sub_word(temp.rotate_right(8)) ^ u32::from(rcon);
+                rcon = xtime(rcon);
+            } else if nk > 6 && i - start == 4 {
+                temp = sub_word(temp);
+            }
+            last = words[i - nk] ^ temp;
+            words[i] = last;
         }
-        words[i] = words[i - nk] ^ temp;
     }
     Some((rounds, words))
 }

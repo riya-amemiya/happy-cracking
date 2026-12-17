@@ -1,6 +1,6 @@
 # hc-aes
 
-AES-128, AES-192, and AES-256 block ciphers from the [happy-cracking](https://github.com/riya-amemiya/happy-cracking) project, written in safe Rust with no dependencies. `hc-zip` decrypts WinZip AES entries with `HybridAes`.
+AES-128, AES-192, and AES-256 block ciphers from the [happy-cracking](https://github.com/riya-amemiya/happy-cracking) project, written in safe Rust with no dependencies. `hc-zip` decrypts WinZip AES entries with `HybridAes`, and `hc-tls-provider` computes AES-GCM with `Aes` and its `Keystream`.
 
 ## Installation
 
@@ -19,6 +19,15 @@ let mut blocks = [*b"flag{aes-block!}"; 4];
 aes.encrypt_blocks(&mut blocks);
 aes.decrypt_blocks(&mut blocks);
 assert_eq!(blocks[0], *b"flag{aes-block!}");
+
+let nonce = [0x42; 12];
+let mut stream = [[0u8; BLOCK]; 300];
+aes.keystream(&nonce).fill(2, &mut stream);
+let mut counter = [0u8; BLOCK];
+counter[..12].copy_from_slice(&nonce);
+counter[12..].copy_from_slice(&2u32.to_be_bytes());
+aes.encrypt_block(&mut counter);
+assert_eq!(stream[0], counter);
 
 let hybrid = HybridAes::new(&key).expect("a key of 16, 24, or 32 bytes");
 let mut many = [[7u8; BLOCK]; 100];
@@ -44,15 +53,17 @@ assert_eq!(block, [0u8; BLOCK]);
 
 | Type        | Contents                                                                                                             |
 | ----------- | -------------------------------------------------------------------------------------------------------------------- |
-| `Aes`       | Encryption and decryption in constant time, eight blocks per bitsliced pass                                          |
+| `Aes`       | Encryption and decryption in constant time, encryption in bitsliced passes of 8, 16, 32, or 64 blocks and decryption in passes of 8 |
+| `Keystream` | The encrypted counter blocks of a 12-byte nonce and a 32-bit big-endian counter, as AES-GCM uses them, in constant time and in passes of up to 128 blocks, from `Aes::keystream` |
 | `TableAes`  | Encryption and decryption of one block, and CBC encryption, through lookup tables whose reads depend on the data and the key |
 | `HybridAes` | Encryption and decryption of many blocks, a bitsliced pass of eight blocks with four table blocks beside it, and `apply_ctr_le`, counter mode over a 128-bit little-endian counter, for data that is not secret from the machine it runs on |
 
-`new` of all three types takes a key of 16, 24, or 32 bytes and returns `None` for any other length.
+`new` of `Aes`, `TableAes`, and `HybridAes` takes a key of 16, 24, or 32 bytes and returns `None` for any other length.
 
 ## Related crates
 
 - [`hc-zip`](https://crates.io/crates/hc-zip): ZIP reading whose WinZip AES entries are decrypted with `HybridAes`
+- [`hc-tls-provider`](https://crates.io/crates/hc-tls-provider): the TLS provider whose AES-GCM runs on `Aes` and its `Keystream`
 
 ## License
 

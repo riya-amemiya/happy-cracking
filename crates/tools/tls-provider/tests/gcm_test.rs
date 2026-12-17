@@ -1,6 +1,7 @@
 mod common;
 
 use common::unhex;
+use hc_aes::TableAes;
 use hc_tls_provider::gcm::AesGcm;
 
 const NONCE_HEX: &str = "0104070a0d101316191c1f22";
@@ -11,6 +12,51 @@ const PLAINTEXT: &str = "b5daff24496e93b8dd02274c7196bbe0";
 
 fn nonce() -> [u8; 12] {
     unhex(NONCE_HEX).try_into().unwrap()
+}
+
+fn multiply(x: u128, h: u128) -> u128 {
+    let mut product = 0;
+    let mut v = h;
+    for bit in (0..128).rev() {
+        if x >> bit & 1 == 1 {
+            product ^= v;
+        }
+        v = if v & 1 == 1 {
+            v >> 1 ^ 0xe1_u128 << 120
+        } else {
+            v >> 1
+        };
+    }
+    product
+}
+
+fn reference_seal(key: &[u8], nonce: &[u8; 12], aad: &[u8], data: &mut [u8]) -> [u8; 16] {
+    let table = TableAes::new(key).unwrap();
+    let counter_block = |counter: u32| {
+        let mut block = [0; 16];
+        block[..12].copy_from_slice(nonce);
+        block[12..].copy_from_slice(&counter.to_be_bytes());
+        table.encrypt_block(&mut block);
+        block
+    };
+    for (counter, chunk) in (2..).zip(data.chunks_mut(16)) {
+        for (byte, key) in chunk.iter_mut().zip(counter_block(counter)) {
+            *byte ^= key;
+        }
+    }
+    let mut h = [0; 16];
+    table.encrypt_block(&mut h);
+    let h = u128::from_be_bytes(h);
+    let mut y = 0;
+    for part in [aad, &*data] {
+        for chunk in part.chunks(16) {
+            let mut block = [0; 16];
+            block[..chunk.len()].copy_from_slice(chunk);
+            y = multiply(y ^ u128::from_be_bytes(block), h);
+        }
+    }
+    let lengths = ((aad.len() as u128 * 8) << 64) | (data.len() as u128 * 8);
+    (multiply(y ^ lengths, h) ^ u128::from_be_bytes(counter_block(1))).to_be_bytes()
 }
 
 #[test]
@@ -62,6 +108,64 @@ fn open_rejects_bad_tag_and_keeps_ciphertext() {
     let ciphertext = data.clone();
     assert!(gcm.open(&nonce(), b"", &mut data, &tag).is_err());
     assert_eq!(data, ciphertext);
+}
+
+#[test]
+fn seal_and_open_match_a_bitwise_reference_at_every_length() {
+    for key in [KEY_128, KEY_256] {
+        let key = unhex(key);
+        let gcm = AesGcm::new(&key).unwrap();
+        for (aad_len, len) in [
+            (0, 0),
+            (0, 1),
+            (13, 16),
+            (16, 96),
+            (17, 96),
+            (0, 97),
+            (20, 255),
+            (0, 256),
+            (5, 2015),
+            (0, 2016),
+            (0, 2017),
+            (64, 4096),
+            (3, 40_000),
+            (0, 33),
+            (13, 300),
+            (0, 70_001),
+            (16, 17),
+        ] {
+            let aad: Vec<u8> = (0..aad_len).map(|index| index as u8).collect();
+            let plaintext: Vec<u8> = (0..len).map(|index| (index * 31 + 7) as u8).collect();
+            let mut expected = plaintext.clone();
+            let expected_tag = reference_seal(&key, &nonce(), &aad, &mut expected);
+            let mut data = plaintext.clone();
+            let tag = gcm.seal(&nonce(), &aad, &mut data);
+            assert!(
+                data == expected,
+                "{aad_len} bytes of aad, {len} bytes of text"
+            );
+            assert_eq!(
+                tag, expected_tag,
+                "{aad_len} bytes of aad, {len} bytes of text"
+            );
+            gcm.open(&nonce(), &aad, &mut data, &tag).unwrap();
+            assert!(
+                data == plaintext,
+                "{aad_len} bytes of aad, {len} bytes of text"
+            );
+        }
+    }
+}
+
+#[test]
+fn open_rejects_bad_tag_on_long_text_and_keeps_ciphertext() {
+    let gcm = AesGcm::new(&unhex(KEY_128)).unwrap();
+    let mut data: Vec<u8> = (0..5000).map(|index| (index * 7) as u8).collect();
+    let mut tag = gcm.seal(&nonce(), b"flag{aad}", &mut data);
+    tag[0] ^= 0x80;
+    let ciphertext = data.clone();
+    assert!(gcm.open(&nonce(), b"flag{aad}", &mut data, &tag).is_err());
+    assert!(data == ciphertext);
 }
 
 #[test]

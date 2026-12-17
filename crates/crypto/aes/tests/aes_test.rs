@@ -86,7 +86,7 @@ fn compare_with_table_aes(
         random.fill(&mut key);
         let aes = Aes::new(&key).unwrap();
         let table = TableAes::new(&key).unwrap();
-        for len in 1..=20 {
+        for len in (1..=20).chain([24, 25, 31, 32, 33, 48, 63, 64, 65, 97, 130]) {
             let mut blocks = vec![[0; 16]; len];
             random.fill(blocks.as_flattened_mut());
             let mut expected = blocks.clone();

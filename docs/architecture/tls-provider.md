@@ -9,8 +9,9 @@ signature schemes that map to them, and random bytes. The crate implements
 AES-GCM, the P-256 and P-384 curves, DER parsing, HMAC, HKDF, and the ECDSA,
 Ed25519, and RSA checks itself. It takes ChaCha20-Poly1305, X25519, the
 Edwards25519 points, and random bytes from `hc-noise` of the workspace, which
-[noise.md](noise.md) describes, the AES block function from `aes`, SHA-2 from
-`sha2`, and big integers from `hc-bigint` of the workspace, which
+[noise.md](noise.md) describes, the AES block function and its counter
+keystream from `hc-aes` of the workspace, which [aes.md](aes.md) describes,
+SHA-2 from `sha2`, and big integers from `hc-bigint` of the workspace, which
 [bigint.md](bigint.md) describes. [tls.md](tls.md) describes how
 `hc-tls` and `hc-x509` use it.
 
@@ -26,7 +27,8 @@ flowchart TD
     scheme --> alg
     aead --> gcm["gcm::AesGcm"]
     aead --> chacha["hc_noise::aead"]
-    gcm --> aescrate["aes"]
+    gcm --> hcaes["hc_aes::Aes and Keystream"]
+    gcm --> ghash["ghash::Key and Tables"]
     hash --> sha2["sha2"]
     hmac --> sha2
     kx --> x25519["hc_noise::x25519"]
@@ -44,25 +46,59 @@ flowchart TD
 
 ## AEAD
 
-`aead::Aead` has the variants `AesGcm(gcm::AesGcm)` and
+`aead::Aead` has the variants `AesGcm(Box<gcm::AesGcm>)` and
 `ChaCha20Poly1305([u8; 32])`. `Aead::aes_gcm` accepts keys of 16 or 32 bytes
 and `Aead::chacha20_poly1305` keys of 32 bytes, and both return `None` for any
 other length. `seal` encrypts in place and returns the tag of `TAG_LEN`, 16
-bytes. `open` checks the tag before it decrypts, so a refused buffer still
-holds the ciphertext, and refuses a tag of any length other than `TAG_LEN`.
-`open_appended` splits the tag off the end of the buffer and
-returns `AeadError` when the buffer is shorter than `TAG_LEN`.
+bytes. `open` leaves a refused buffer holding the ciphertext, and refuses a
+tag of any length other than `TAG_LEN`. `open_appended` splits the tag off
+the end of the buffer and returns `AeadError` when the buffer is shorter than
+`TAG_LEN`.
 
-`gcm::AesGcm` holds an `Aes128` or `Aes256` of the `aes` crate in a `Box`
-and the hash key `h`, the encryption of a zero block. A counter block is the
+`gcm::AesGcm` holds an `Aes` of `hc-aes`, the hash key in a
+`OnceLock<ghash::Key>`, the GHASH tables in a `OnceLock<ghash::Tables>`, and
+the number of text bytes that the key has hashed. A counter block is the
 12-byte nonce followed by a big-endian 32-bit counter. The keystream starts at
 counter 2. The tag is GHASH over the zero-padded additional data, the
 zero-padded ciphertext, and a block with both lengths in bits, XORed with the
-encryption of counter block 1. `Ghash::block` multiplies without lookup
-tables. `bmul64` builds a 64-bit carry-less product from masked integer
-multiplications, `block` takes six such products, three of the 64-bit halves
-and three of their bit-reversed forms, and folds the 256-bit result back with
-shifts.
+encryption of counter block 1, and the hash key `H` is the encryption of a
+zero block.
+
+- A record with at most 16 bytes of additional data and 96 bytes of text, as
+  the handshake messages and alerts of TLS 1.3 are, encrypts counter blocks 1
+  to 7 and a zero block in one call of `encrypt_blocks`, so the first such
+  record of a key gets `H` from the same pass.
+- A longer record takes its keystream from `Keystream::fill`, first counters
+  1 to 127, which hold the tag mask and the first 2016 bytes, and then runs
+  of 128 counters, 2048 bytes each, which are the 128-block passes of
+  `hc-aes`. `seal` encrypts each piece and hashes it while it is still in the
+  cache, and `open` hashes each piece and then decrypts it. When the tag does
+  not match, `open` runs the keystream over the buffer once more, so the
+  buffer holds the ciphertext again before `AeadError` returns.
+
+`ghash::Power` multiplies by one power of `H` in GF(2^128) without lookup
+tables. It splits the operand and the power into their 64-bit halves and the
+XOR of the halves, three products of Karatsuba, and builds each 64-bit
+carry-less product from 16 integer multiplications of the bits spaced four
+apart. The power leaves out its lowest four bits in those multiplications, so
+at most 15 one bits meet in a sum and no carry reaches the next bit of the
+same class, and the four bits come back as masked XORs. The products of a
+group of blocks add up unreduced in `Sums`, and `finish` reduces them once
+per group. A message of fewer than 16 blocks is hashed with `H` alone, one
+block per group. From 16 blocks on, `Key` builds `H^4` to `H` once by
+`ladder` and hashes groups of four blocks, the first group shortened so that
+the length block meets `H`.
+
+After a key has hashed 32 KiB of text, `AesGcm` builds `Tables` once: for
+each of the powers `H^ROWS` to `H`, with `ROWS` 16 on aarch64 and 8 on other
+targets, the 256 products of the power with a byte in the first position of a
+block. A block adds the entry of each of its 16 bytes to the accumulator of
+that byte position, `total` folds the 16 accumulators into one value with
+multiplications by `x^8`, `x^16`, `x^32`, and `x^64`, and every `ROWS` blocks
+the hash so far is multiplied by `H^ROWS`. The tables take 32 KiB, or 64 KiB
+on aarch64, and are indexed by the bytes of the ciphertext, the additional
+data, and the lengths, which the record carries in the clear, and never by a
+byte of the key, `H`, or the plaintext.
 
 The ChaCha20-Poly1305 form of `Aead` seals with `seal_in_place` and opens
 with `open_in_place` of `hc_noise::aead`, which take the Poly1305 key from
@@ -252,12 +288,12 @@ because it answers a `CertificateRequest` with an empty `Certificate`.
 
 | Crate | Version in `[workspace.dependencies]` | Used by | For |
 | --- | --- | --- | --- |
-| `aes` | `0.9.4` | `gcm` | the AES-128 and AES-256 block functions |
+| `hc-aes` | `=1.8.0`, the workspace crate | `gcm` | the AES-128 and AES-256 block functions and the counter keystream |
 | `hc-bigint` | `=1.8.0`, the workspace crate | `ecdsa`, `ed25519`, `rsa` | `BigUint` arithmetic of the signature checks |
 | `hc-noise` | `=1.8.0`, the workspace crate | `aead`, `ed25519`, `kx`, `random` | ChaCha20-Poly1305, X25519, the Edwards25519 points, and the random bytes of `secret` |
 | `sha2` | `0.11.3` | `digest`, `hash`, `hmac` | SHA-256, SHA-384, and SHA-512 |
 
-`hc-bigint` and `hc-noise` are the two workspace crates that the crate depends on.
+`hc-aes`, `hc-bigint`, and `hc-noise` are the three workspace crates that the crate depends on.
 
 ## Tests
 
@@ -276,7 +312,7 @@ do not. The tests of ChaCha20, Poly1305, X25519, and the field live in
 | `digest_test.rs` | SHA-256, SHA-384, and SHA-512 of `abc`, SHA-512 of empty input, joined parts, output lengths, and the shape of the `DigestInfo` prefixes |
 | `ecdsa_test.rs` | P-256 with SHA-256 and P-384 with SHA-384, a wrong hash or curve, zero components, components at the order, trailing data, a missing component, and an invalid key |
 | `ed25519_test.rs` | tests 1 and 2 of RFC 8032, a CTF message, wrong messages and lengths, a non-canonical `s`, `s` plus the order, an undecodable key, and a modified R |
-| `gcm_test.rs` | key lengths, AES-128 and AES-256 known answers, round trips, and refused tags and additional data that leave the ciphertext as it was |
+| `gcm_test.rs` | key lengths, AES-128 and AES-256 known answers, round trips, refused tags and additional data that leave the ciphertext as it was, also on a 5000-byte text, and `seal` and `open` against a bitwise GHASH over `TableAes` counter blocks for lengths from 0 to 70,001 bytes, which reach the short records, the Horner and the four-power GHASH, the 128-counter pieces, and the tables after 32 KiB |
 | `hash_test.rs` | SHA-256 and SHA-384 of `abc` and of empty input, the refusal of SHA-512, `alg`, updates in parts, `current` before later updates, and the independence of a clone |
 | `hmac_test.rs` | RFC 4231 for the three hashes, parts against their concatenation, tag lengths, the first and the third case of RFC 5869, info parts, and the requested length of `hkdf_expand` |
 | `kx_test.rs` | group ids, `from_id`, the group of a share, an agreement in each group, and refused shares of the wrong length, of low order, off the curve, in the wrong encoding, and from the other curve |
