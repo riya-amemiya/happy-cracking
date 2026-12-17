@@ -2,10 +2,8 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use hc_noise::noise::{Handshake, Keypair, Role};
-use hc_noise::{aead, blake2s, chacha20, poly1305, x25519};
+use hc_noise::{aead, blake2s, chacha20, poly1305, random, x25519};
 
-const KEY: [u8; 32] = [7; 32];
-const NONCE: [u8; 12] = [3; 12];
 const VOLUME: u32 = 64 << 20;
 
 fn rate(name: &str, size: usize, mut step: impl FnMut()) {
@@ -31,11 +29,21 @@ fn time(name: &str, count: u32, mut step: impl FnMut()) {
     println!("{name} us\t{micros:.2}\tlower");
 }
 
-fn handshake() {
-    let guest = Keypair::from_secret([1; 32]);
-    let host = Keypair::from_secret([2; 32]);
-    let mut initiator = Handshake::new(Role::Initiator, &guest, Keypair::from_secret([3; 32]), b"");
-    let mut responder = Handshake::new(Role::Responder, &host, Keypair::from_secret([4; 32]), b"");
+fn handshake(secrets: &[[u8; 32]; 4]) {
+    let guest = Keypair::from_secret(secrets[0]);
+    let host = Keypair::from_secret(secrets[1]);
+    let mut initiator = Handshake::new(
+        Role::Initiator,
+        &guest,
+        Keypair::from_secret(secrets[2]),
+        b"",
+    );
+    let mut responder = Handshake::new(
+        Role::Responder,
+        &host,
+        Keypair::from_secret(secrets[3]),
+        b"",
+    );
     let mut message = [0; 96];
     for step in 0..3 {
         let (writer, reader) = if step == 1 {
@@ -52,14 +60,23 @@ fn handshake() {
     ));
 }
 
+fn random<const N: usize>() -> [u8; N] {
+    let mut bytes = [0; N];
+    random::fill(&mut bytes).unwrap();
+    bytes
+}
+
 fn main() {
+    let key = random();
+    let nonce = random();
+    let secrets = std::array::from_fn(|_| random());
     for size in [64, 1000, 4096, 65519] {
         let plain = vec![0x5a; size];
         let mut sealed = vec![0; size + aead::TAG];
         rate("aead seal", size, || {
             black_box(aead::seal(
-                &KEY,
-                &NONCE,
+                &key,
+                &nonce,
                 &[],
                 black_box(&plain),
                 &mut sealed,
@@ -68,8 +85,8 @@ fn main() {
         let mut opened = vec![0; size];
         rate("aead open", size, || {
             black_box(aead::open(
-                &KEY,
-                &NONCE,
+                &key,
+                &nonce,
                 &[],
                 black_box(&sealed),
                 &mut opened,
@@ -77,7 +94,7 @@ fn main() {
             .unwrap();
         });
     }
-    let cipher = chacha20::ChaCha20::new(&KEY, &NONCE);
+    let cipher = chacha20::ChaCha20::new(&key, &nonce);
     for size in [64, 1000, 65536] {
         let input = vec![0x5a; size];
         let mut output = vec![0; size];
@@ -89,7 +106,7 @@ fn main() {
     for size in [64, 1000, 65536] {
         let input = vec![0x5a; size];
         rate("poly1305 mac", size, || {
-            black_box(poly1305::mac(&KEY, black_box(&input)));
+            black_box(poly1305::mac(&key, black_box(&input)));
         });
     }
     let block = [0x5a; 64];
@@ -97,7 +114,7 @@ fn main() {
         black_box(blake2s::hash(&[black_box(&block)]));
     });
     time("x25519", 1 << 12, || {
-        black_box(x25519::x25519(black_box(&KEY), &x25519::BASE_POINT));
+        black_box(x25519::x25519(black_box(&key), &x25519::BASE_POINT));
     });
-    time("noise handshake", 1 << 10, handshake);
+    time("noise handshake", 1 << 10, || handshake(&secrets));
 }
