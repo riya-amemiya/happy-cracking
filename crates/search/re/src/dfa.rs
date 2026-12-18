@@ -21,6 +21,14 @@ pub(crate) trait Skip {
     const ACTIVE: bool;
 
     fn next(&mut self, at: usize) -> Result<Option<usize>, GaveUp>;
+
+    fn past(&self) -> usize {
+        0
+    }
+
+    fn prefix(&self) -> &[u8] {
+        &[]
+    }
 }
 
 /// The scan that never skips.
@@ -34,6 +42,20 @@ impl Skip for NoSkip {
     }
 }
 
+pub(crate) struct Prefixed<'a>(pub(crate) &'a [u8]);
+
+impl Skip for Prefixed<'_> {
+    const ACTIVE: bool = false;
+
+    fn next(&mut self, at: usize) -> Result<Option<usize>, GaveUp> {
+        Ok(Some(at))
+    }
+
+    fn prefix(&self) -> &[u8] {
+        self.0
+    }
+}
+
 /// A skip given as a closure.
 pub(crate) struct Jump<F>(pub(crate) F);
 
@@ -42,6 +64,22 @@ impl<F: FnMut(usize) -> Result<Option<usize>, GaveUp>> Skip for Jump<F> {
 
     fn next(&mut self, at: usize) -> Result<Option<usize>, GaveUp> {
         (self.0)(at)
+    }
+}
+
+pub(crate) struct Past<F>(pub(crate) F, pub(crate) usize);
+
+impl<F: FnMut(usize) -> Result<Option<(usize, usize)>, GaveUp>> Skip for Past<F> {
+    const ACTIVE: bool = true;
+
+    fn next(&mut self, at: usize) -> Result<Option<usize>, GaveUp> {
+        let found = (self.0)(at)?;
+        self.1 = found.map_or(0, |(_, end)| end);
+        Ok(found.map(|(start, _)| start))
+    }
+
+    fn past(&self) -> usize {
+        self.1
     }
 }
 
@@ -99,6 +137,8 @@ pub(crate) struct Cache {
     next: SparseSet,
     clears: usize,
     memory: usize,
+    after: [u32; Kind::COUNT],
+    past: [u32; Kind::COUNT],
 }
 
 /// The context of each byte with the properties that no assertion of the
@@ -176,6 +216,8 @@ impl Dfa {
             next: SparseSet::new(nfa.states.len()),
             clears: 0,
             memory: 0,
+            after: [UNKNOWN; Kind::COUNT],
+            past: [UNKNOWN; Kind::COUNT],
         };
         self.reset(&mut cache);
         cache
@@ -186,6 +228,8 @@ impl Dfa {
         cache.keys.clear();
         cache.map.clear();
         cache.starts = [UNKNOWN; Kind::COUNT];
+        cache.after = [UNKNOWN; Kind::COUNT];
+        cache.past = [UNKNOWN; Kind::COUNT];
         cache.memory = 0;
         cache.trans.resize(self.stride, DEAD);
         cache.trans.resize(self.stride * 2, self.stride as u32);
@@ -360,6 +404,43 @@ impl Dfa {
         Ok(value)
     }
 
+    #[cold]
+    #[inline(never)]
+    fn after(
+        &self,
+        nfa: &Nfa,
+        cache: &mut Cache,
+        ctx: Kind,
+        start: u32,
+        prefix: &[u8],
+        past: bool,
+    ) -> Result<u32, GaveUp> {
+        let quit_id = self.stride as u32;
+        let clears = cache.clears;
+        let mut s = if past && self.looks.unicode_word {
+            DEAD
+        } else {
+            start
+        };
+        for &b in prefix.iter().take(if s == DEAD { 0 } else { prefix.len() }) {
+            let t = self.advance(nfa, cache, s, usize::from(self.classes[usize::from(b)]))?;
+            if t & (MATCH | START) != 0 || t & MASK <= quit_id {
+                s = DEAD;
+                break;
+            }
+            s = t;
+        }
+        if cache.clears != clears {
+            return Ok(DEAD);
+        }
+        if past {
+            cache.past[ctx.index()] = s;
+        } else {
+            cache.after[ctx.index()] = s;
+        }
+        Ok(s)
+    }
+
     #[inline]
     fn advance(
         &self,
@@ -389,6 +470,16 @@ impl Dfa {
             .map(|(end, _)| end)
     }
 
+    #[inline(never)]
+    fn stay(&self, cache: &Cache, hay: &[u8], s: u32, t: u32, mut j: usize) -> usize {
+        while j < hay.len()
+            && cache.trans[s as usize + usize::from(self.classes[usize::from(hay[j])])] == t
+        {
+            j += 1;
+        }
+        j
+    }
+
     pub(crate) fn scan_fwd<S: Skip>(
         &self,
         nfa: &Nfa,
@@ -407,17 +498,44 @@ impl Dfa {
                 Some(c) => i = c,
             }
         }
-        let mut s =
-            self.start_state(nfa, cache, self.context(i.checked_sub(1).map(|p| hay[p]))?)?;
+        let ctx = self.context(i.checked_sub(1).map(|p| hay[p]))?;
+        let mut s = self.start_state(nfa, cache, ctx)?;
+        let prefix = skip.prefix();
+        if !prefix.is_empty() {
+            let after = match cache.after[ctx.index()] {
+                UNKNOWN => self.after(nfa, cache, ctx, s, prefix, false)?,
+                known => known,
+            };
+            if after != DEAD {
+                s = after;
+                i += prefix.len();
+            }
+        }
+        if S::ACTIVE && skip.past() > i {
+            let end = skip.past();
+            let past = match cache.past[ctx.index()] {
+                UNKNOWN => self.after(nfa, cache, ctx, s, &hay[i..end], true)?,
+                known => known,
+            };
+            if past != DEAD {
+                s = past;
+                i = end;
+            }
+        }
         let mut last = None;
         let len = hay.len();
-        while i < len {
-            let class = usize::from(self.classes[usize::from(hay[i])]);
-            let t = cache.trans[s as usize + class];
-            if t < MASK && t > quit_id {
+        'scan: while i < len {
+            let trans = &cache.trans[..];
+            let mut class = usize::from(self.classes[usize::from(hay[i])]);
+            let mut t = trans[s as usize + class];
+            while t < MASK && t > quit_id {
                 s = t;
                 i += 1;
-                continue;
+                if i >= len {
+                    break 'scan;
+                }
+                class = usize::from(self.classes[usize::from(hay[i])]);
+                t = trans[s as usize + class];
             }
             let t = if t == UNKNOWN {
                 self.transition(nfa, cache, s, class)?
@@ -437,13 +555,33 @@ impl Dfa {
             if n == quit_id {
                 return Err(GaveUp);
             }
+            if n == s && (!S::ACTIVE || t & START == 0) {
+                let j = self.stay(cache, hay, s, t, i + 1);
+                if t & MATCH != 0 {
+                    last = Some(j - 1);
+                }
+                i = j;
+                continue;
+            }
             i += 1;
             if S::ACTIVE && t & START != 0 && last.is_none() {
                 match skip.next(i)? {
                     None => return Ok((None, hay.len())),
                     Some(c) if c > i => {
                         i = c;
-                        s = self.start_state(nfa, cache, self.context(Some(hay[c - 1]))?)?;
+                        let ctx = self.context(Some(hay[c - 1]))?;
+                        s = self.start_state(nfa, cache, ctx)?;
+                        let end = skip.past();
+                        if end > i {
+                            let past = match cache.past[ctx.index()] {
+                                UNKNOWN => self.after(nfa, cache, ctx, s, &hay[i..end], true)?,
+                                known => known,
+                            };
+                            if past != DEAD {
+                                s = past;
+                                i = end;
+                            }
+                        }
                         continue;
                     }
                     Some(_) => {}
@@ -549,29 +687,47 @@ impl Dfa {
         hay: &[u8],
         at: usize,
         end: usize,
+        earliest: bool,
     ) -> Result<Option<usize>, GaveUp> {
         cache.clears = 0;
         let quit_id = self.stride as u32;
         let mut s = self.start_state(nfa, cache, self.context(hay.get(end).copied())?)?;
         let mut last = None;
         let mut i = end;
-        while i > at {
+        'scan: while i > at {
+            let trans = &cache.trans[..];
             i -= 1;
-            let class = usize::from(self.classes[usize::from(hay[i])]);
-            let t = cache.trans[s as usize + class];
-            if t < MASK && t > quit_id {
+            let mut class = usize::from(self.classes[usize::from(hay[i])]);
+            let mut t = trans[s as usize + class];
+            while t < MASK && t > quit_id {
                 s = t;
-                continue;
+                if i == at {
+                    break 'scan;
+                }
+                i -= 1;
+                class = usize::from(self.classes[usize::from(hay[i])]);
+                t = trans[s as usize + class];
             }
             let t = if t == UNKNOWN {
                 self.transition(nfa, cache, s, class)?
             } else {
                 t
             };
+            let n = t & MASK;
+            if earliest && t & MATCH != 0 {
+                return Ok(Some(i + 1));
+            }
+            if n == s {
+                while i > at
+                    && cache.trans[s as usize + usize::from(self.classes[usize::from(hay[i - 1])])]
+                        == t
+                {
+                    i -= 1;
+                }
+            }
             if t & MATCH != 0 {
                 last = Some(i + 1);
             }
-            let n = t & MASK;
             if n == DEAD {
                 return Ok(last);
             }

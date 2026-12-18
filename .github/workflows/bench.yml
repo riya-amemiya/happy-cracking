@@ -42,7 +42,7 @@ jobs:
       - name: Build
         run: |
           for side in base head; do
-            cargo bench --manifest-path "$side/Cargo.toml" -p hc-re --bench re --no-run --message-format=json \
+            (cd "$side" && cargo bench -p hc-re --bench re --no-run --message-format=json) \
               | jq -r 'select(.executable != null and .target.name == "re") | .executable' > "$side.path"
           done
 
@@ -75,7 +75,7 @@ jobs:
       - name: Build
         run: |
           for side in base head; do
-            cargo build --manifest-path "$side/Cargo.toml" --release -p hrg -p hfd
+            (cd "$side" && cargo build --release -p hrg -p hfd)
           done
 
       - name: Compare

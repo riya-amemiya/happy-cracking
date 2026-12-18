@@ -4,7 +4,7 @@
 name of `hrg` uses: basic, extended, and fixed string patterns with their
 leftmost-longest matching, the character classes of the C and UTF-8 locales,
 `GREP_COLORS`, the `--include`, `--exclude`, and `--exclude-dir` patterns,
-and the layout of output lines. It depends on `hc-re` and `memchr`, and
+and the layout of output lines. It depends on `hc-re` and `hc-memchr`, and
 `hc-internal` re-exports it as `hc_internal::gnu`. It has no dependency on
 `hc-grep`. `hrg` joins the two crates with an adapter that implements the
 `hc-grep` matcher traits on a `hc-gnu` matcher, as the section on the
@@ -185,7 +185,7 @@ flowchart TD
 included, of the first selected line at or after `at`. Its candidates come
 from `LineDfa::find`, from a `LitFinder` followed by a check of the line, or
 from `shortest_match_at` of the `hc-re` regex. A `LitFinder` is a
-`memchr::memmem::Finder` for one literal, and an `hc-re` byte alternation for
+`hc_memchr::memmem::Finder` for one literal, and an `hc-re` byte alternation for
 more. `Matcher::find_at(line, at)` returns one match span in a line. When
 no `GnuSet` decides, it builds its `Engine` on its first call, with the
 translated regex as a prefilter, so a search that only selects lines never

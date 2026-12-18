@@ -106,9 +106,9 @@ use std::ops::{Deref, DerefMut, Range};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::thread::LocalKey;
 
-use memchr::memmem::Finder;
+use hc_memchr::memmem::Finder;
 
-use dfa::{Jump, NoSkip};
+use dfa::{Jump, NoSkip, Past, Prefixed};
 use hir::{Hir, Look};
 use parse::{Flags, Options};
 use prefilter::Prefilter;
@@ -369,7 +369,7 @@ struct Inner {
     exact: bool,
     prefilter: Option<Prefilter>,
     split: Option<split::Split>,
-    literal: Option<Finder<'static>>,
+    literal: Option<Finder>,
     pool: Mutex<Vec<Cache>>,
 }
 
@@ -692,13 +692,14 @@ impl Inner {
         let Parts {
             split: Some(scache),
             afwd,
+            memo,
             ..
         } = &mut **cache
         else {
             return self.find_unanchored(cache, hay, at);
         };
-        let found = found.or_else(|| inner.literal(hay, at));
-        let start = match inner.after(scache, hay, at, found, &mut None) {
+        let found = found.or_else(|| inner.first(hay, at, &mut memo.ahead));
+        let start = match inner.after(scache, hay, at, found, &mut None, &mut memo.ahead) {
             Ok(Some(start)) => start,
             Ok(None) => return None,
             Err(dfa::GaveUp) => return self.find_unanchored(cache, hay, at),
@@ -728,6 +729,10 @@ impl Inner {
             let start = pf.find(hay, at, &mut cache.memo)?;
             return Some((start, start + pf.len(hay, start, &cache.memo)));
         }
+        let prefix: &[u8] = match pf {
+            Prefilter::Substring(f) => f.needle(),
+            _ => &[],
+        };
         let mut budget = (hay.len() - at).saturating_mul(2).saturating_add(BUDGET);
         let mut start = if let Some(start) = first {
             cache.memo.passed();
@@ -736,10 +741,14 @@ impl Inner {
             pf.find(hay, at, &mut cache.memo)?
         };
         loop {
-            match self
-                .afwd
-                .scan_fwd(&self.nfa, &mut cache.afwd, hay, start, false, NoSkip)
-            {
+            match self.afwd.scan_fwd(
+                &self.nfa,
+                &mut cache.afwd,
+                hay,
+                start,
+                false,
+                Prefixed(prefix),
+            ) {
                 Ok((Some(end), _)) => return Some((start, end)),
                 Ok((None, reach)) => {
                     let spent = reach - start + 1;
@@ -803,7 +812,10 @@ impl Inner {
                     hay,
                     at,
                     earliest,
-                    Jump(|i| inner.next(cache, hay, i, &mut last)),
+                    Past(
+                        |i| inner.next(cache, hay, i, &mut last, &mut memo.ahead, true),
+                        0,
+                    ),
                 )
             }
             _ => self.fwd.find_fwd(&self.nfa, fwd, hay, at, earliest, NoSkip),
@@ -847,7 +859,10 @@ impl Inner {
             }
             (None, Some(inner), Some(cache)) => {
                 let mut last = None;
-                if inner.after(cache, hay, at, first, &mut last)?.is_none() {
+                if inner
+                    .after(cache, hay, at, first, &mut last, &mut memo.ahead)?
+                    .is_none()
+                {
                     return Ok(None);
                 }
                 self.fwd.find_fwd(
@@ -856,7 +871,10 @@ impl Inner {
                     hay,
                     at,
                     true,
-                    Jump(|i| inner.next(cache, hay, i, &mut last)),
+                    Past(
+                        |i| inner.next(cache, hay, i, &mut last, &mut memo.ahead, true),
+                        0,
+                    ),
                 )
             }
             _ => self.fwd.find_fwd(&self.nfa, fwd, hay, at, true, NoSkip),
@@ -890,7 +908,10 @@ impl Inner {
         at: usize,
         end: usize,
     ) -> Option<(usize, usize)> {
-        match self.rev.find_rev(&self.rnfa, &mut cache.rev, hay, at, end) {
+        match self
+            .rev
+            .find_rev(&self.rnfa, &mut cache.rev, hay, at, end, false)
+        {
             Ok(Some(start)) => Some((start, end)),
             _ => self.pike(cache, hay, at, false),
         }
@@ -992,7 +1013,7 @@ impl Regex {
         let nfa = nfa::compile(&parsed.hir, groups, false, term, size_limit).map_err(too_big)?;
         let rnfa = nfa::compile(&parsed.hir, groups, true, term, size_limit).map_err(too_big)?;
         let anchored = anchored_start(&parsed.hir);
-        let literal = prefilter::literal(&parsed.hir).map(|lit| Finder::new(&lit).into_owned());
+        let literal = prefilter::literal(&parsed.hir).map(|lit| Finder::new(&lit));
         let exact = !anchored && prefilter::exact(&parsed.hir);
         let split = if anchored || exact {
             None
@@ -1181,6 +1202,11 @@ impl<'h> Iterator for Matches<'_, 'h> {
     /// reverse scan.
     fn count(mut self) -> usize {
         let inner = self.guard.inner;
+        if let Some(lit) = &inner.literal
+            && !lit.needle().is_empty()
+        {
+            return literals(lit, self.hay, self.at);
+        }
         let mut count = 0;
         while let Some(end) = inner.find_end(&mut self.guard, self.hay, self.at) {
             if Some(end) == self.last {
@@ -1192,6 +1218,25 @@ impl<'h> Iterator for Matches<'_, 'h> {
             self.at = end;
         }
         count
+    }
+}
+
+fn literals(lit: &Finder, hay: &[u8], mut at: usize) -> usize {
+    let n = lit.needle().len();
+    let mut found = [0; 64];
+    let mut count = 0;
+    loop {
+        let (k, done) = lit.find_many(hay, at, &mut found);
+        if k == 0 {
+            return count;
+        }
+        for &q in &found[..k] {
+            if q >= at {
+                count += 1;
+                at = q + n;
+            }
+        }
+        at = at.max(done);
     }
 }
 

@@ -21,7 +21,7 @@ path = "src/bin/hg.rs"
 
 [dependencies]
 hc-internal.workspace = true
-memchr.workspace = true
+hc-memchr.workspace = true
 memmap2.workspace = true
 
 [target.'cfg(unix)'.dependencies]

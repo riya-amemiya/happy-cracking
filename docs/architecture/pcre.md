@@ -7,7 +7,7 @@ of `crates/app/hrg/src/matchers.rs`, which turns on `utf` and `ucp` unless
 Unicode is turned off. [hgrep.md](hgrep.md) describes that command line. The
 crate root exports `Regex`, `Config`, `MatchOptions`, `CaptureLocations`,
 `Error`, and `escape`, and re-exports `hc-ucd` as `ucd` and its `charset`
-module as `charset`. It depends on `hc-ucd`, on `hc-re`, and on `memchr`,
+module as `charset`. It depends on `hc-ucd`, on `hc-re`, and on `hc-memchr`,
 and `hc-internal` re-exports it as `hc_internal::pcre`.
 
 ```mermaid

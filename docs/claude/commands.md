@@ -30,6 +30,8 @@ cargo bench -p hc-re --bench re
 cargo run --release --manifest-path .github/bench/noise/Cargo.toml
 ```
 
+`.cargo/config.toml` builds every crate for `x86_64-unknown-linux-gnu` with `target-cpu=x86-64-v3`, so the compiler vectorizes the scans of `hc-memchr` with AVX2 registers. Cargo reads that file only when it runs inside the repository, and a `RUSTFLAGS` variable replaces those flags, so add `-C target-cpu=x86-64-v3` to it when setting it on that target.
+
 The commands of the fuzz targets are in [Fuzzing](fuzzing.md).
 
 ## CLI Usage Examples

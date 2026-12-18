@@ -3,7 +3,7 @@ use std::io;
 use std::path::Path;
 use std::sync::Arc;
 
-use memchr::memchr;
+use hc_memchr::memchr;
 
 use super::termcolor::{HyperlinkSpec, WriteColor};
 use super::util::DecimalFormatter;

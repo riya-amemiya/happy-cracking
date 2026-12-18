@@ -1,6 +1,6 @@
 # Architecture
 
-happy-cracking is a workspace of thirty-eight crates, which sit in four groups
+happy-cracking is a workspace of thirty-nine crates, which sit in four groups
 under `crates/`. `app` holds the three packages that install binaries:
 `happy-cracking`, the CTF command line and the library that re-exports the
 modules of the `hc-*` crates as `happy_cracking::crypto::<module>`, `hrg`,
@@ -14,7 +14,8 @@ the ZIP reader that `zipcrack` runs on, the automatic decoders and solvers,
 the network tools, the pure Rust TLS client that `httpload` runs on with
 its certificate checks and its cryptography, and the root certificates that
 it trusts. `search` holds the regular expression
-engines, their Unicode data, the directory walker, the filesystem helpers,
+engines, their Unicode data, the byte and substring search under them, the
+directory walker, the filesystem helpers,
 the encoding decoders, the JSON writer and reader, the DEFLATE decoder, the
 line searcher and printer, the GNU grep
 compatibility layer, the find and fd command lines behind `hfd`, and
@@ -80,6 +81,7 @@ flowchart TD
         json["hc-json"]
         par["hc-par"]
         inflate["hc-inflate"]
+        memchr["hc-memchr"]
     end
     happy --> analysis
     happy --> cipher
@@ -91,6 +93,7 @@ flowchart TD
     happy --> solve
     happy --> symmetric
     hrg --> internal
+    hrg --> memchr
     hfd --> internal
     cipher --> math
     math --> encoding
@@ -158,6 +161,7 @@ flowchart TD
     internal --> grep
     internal --> inflate
     internal --> json
+    internal --> memchr
     internal --> noise
     internal --> par
     internal --> pcre
@@ -171,14 +175,20 @@ flowchart TD
     find --> re
     find --> walker
     walker --> re
+    walker --> memchr
     fs --> re
+    fs --> memchr
     fs --> ucd
     grep --> re
     grep --> json
     grep --> par
+    grep --> memchr
     gnu --> re
+    gnu --> memchr
     pcre --> re
+    pcre --> memchr
     pcre --> ucd
+    re --> memchr
     re --> ucd
     url --> ucd
 ```
@@ -211,6 +221,7 @@ flowchart TD
 | `hc-json` | `float`, `value`, `write` | JSON writer with compact and indented output through the `ToJson` trait, and JSON reader into a tree of `Value`, with no dependencies, behind the JSON printer of `hc-grep`, the summary of `hrg`, `jwt`, and `httpload` |
 | `hc-par` | `lib` | Parallel searches and maps over index ranges and slices on helper threads that `std::thread::scope` starts and joins for each loop, with a process-wide limit of helper threads, in safe Rust with no dependencies, behind the line searcher of `hc-grep`, the GNU search of `hrg`, `hashcrack`, `zipcrack`, `jwt crack`, and `enigma crack` |
 | `hc-inflate` | `lib` | Decoder of raw DEFLATE and zlib streams with an output limit, of a raw stream handed over in pieces one at a time, and of the start of a stream into its output, a truncated stream, or an invalid one, with no dependencies, behind `hc-zip` |
+| `hc-memchr` | `lib`, `memmem` | The first and the last place of one, two, or three bytes, the count of a byte, the frequency rank of a byte, and a substring `Finder`, in safe Rust with no dependencies, behind `hc-re`, `hc-pcre`, `hc-gnu`, `hc-grep`, `hc-fs`, `hc-walker`, and `hrg` |
 | `hc-walker` | `default_types`, `dir`, `fsys`, `gitignore`, `glob`, `overrides`, `types`, `walk` | Sequential and parallel directory walks filtered by `.gitignore`, `.ignore`, the global and explicit ignore files, globs, overrides, and file types |
 | `hc-fs` | `gitconfig`, `ignore`, `nfc`, `unixhome` | The git ignore rules and the git configuration with its includes that the find syntax of `hfind` and the GNU recursion of `hgrep` read, NFC names on macOS, and the home directory of `~user` |
 | `hc-charset` | `cjk`, `data`, `machine`, `single_byte`, `unicode` | The choice of an encoding from a byte order mark or a label, and the streaming decoding of 40 encodings to UTF-8 |
@@ -220,7 +231,7 @@ flowchart TD
 | `hc-args-derive` | `case`, `item`, `table` | The `Subcommand` and `ValueEnum` derive macros, which read an enum with its `command` and `arg` attributes from the token stream and write the static table of `hc-args` and the code that fills the enum from the `Matches`, with no dependencies |
 | `hc-error` | `lib` | The error type that `main` and every `run()` of `happy-cracking` return, one pointer wide, which holds a message or a converted error under context messages, with the `Context` trait and the `err!` and `bail!` macros, in safe Rust with no dependencies |
 | `hc-find` | `args`, `expr`, `walk`, `fd` | The command lines of `hfd` and `hfind`, read as a find expression evaluated on its own preorder walk, or as an fd command line run on `hc-walker`, with `run`, which takes the arguments, the program name, and the reading of bare positional arguments, and `main`, which takes them from the process |
-| `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{args, encoding, find, gitconfig, gnu, grep, ignore, inflate, json, nfc, par, pcre, re, ucd, unixhome, url, walker}`, and of `hc-noise` as `hc_internal::noise` |
+| `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{args, encoding, find, gitconfig, gnu, grep, ignore, inflate, json, memchr, nfc, par, pcre, re, ucd, unixhome, url, walker}`, and of `hc-noise` as `hc_internal::noise` |
 | `hrg` | `app`, `escape`, `flags`, `gitfilter`, `gnu_search`, `gnuwalk`, `haystack`, `hiargs`, `hostname`, `matchers`, `messages`, `ordered`, `out`, `patterns`, `process`, `queue`, `worker`, `doc`, `bin` | The `hrg`, `hgrep`, and `hg` binaries, which take the GNU grep or the ripgrep meaning of a flag from the program name, and search with the GNU printer in the order of the walk or with the printers of `hc-grep` in parallel |
 | `hfd` | `bin` | The `hfd` and `hfind` binaries, which call `hc_internal::find::main` |
 
@@ -250,6 +261,7 @@ Each topic has its own file in `docs/architecture/`.
   - [Root certificates](architecture/roots.md) covers the trust anchors of `hc-roots`, how they are laid out, and how they are generated from the CCADB report.
 - [Regex engine](architecture/regex-engine.md) covers `hc-re` from parsing to its matching engines, and its benchmark.
   - [PCRE](architecture/pcre.md) covers the PCRE2 compatible engine of `hc-pcre`.
+  - [Byte search](architecture/memchr.md) covers how `hc-memchr` finds one, two, or three bytes from either end, counts a byte, and finds a substring with blocks that the compiler turns into vector instructions.
   - [Unicode data](architecture/unicode-data.md) covers the tables of `hc-ucd` that both engines read, its canonical decomposition and composition, its Normalization Form C, and the IDNA mapping, bidi classes, and joining types that `hc-url` reads.
 - [Walker](architecture/walker.md) covers the parallel directory walker of `hc-walker`.
   - [Filesystem helpers](architecture/filesystem-helpers.md) covers the ignore rules, git configuration, name normalization, and home directory lookup of `hc-fs`.
