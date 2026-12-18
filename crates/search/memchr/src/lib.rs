@@ -91,16 +91,17 @@ pub fn memrchr(n: u8, hay: &[u8]) -> Option<usize> {
             return Some(len - BLOCK + k * LANE + LANE - 1 - (bit / 8) as usize);
         }
     }
-    let mut end = len - BLOCK;
-    end += (BLOCK - (hay.as_ptr().addr() + end) % BLOCK) % BLOCK;
-    while let Some(wide) = hay[..end].last_chunk::<WIDE>() {
+    let end = len - BLOCK;
+    let mut rest = &hay[..end + (BLOCK - (hay.as_ptr().addr() + end) % BLOCK) % BLOCK];
+    while let Some((head, wide)) = rest.split_last_chunk::<WIDE>() {
         if any!(wide, hit) {
             let blocks = wide.as_chunks::<BLOCK>().0;
             let k = usize::from(any!(&blocks[1], hit));
-            return Some(end - WIDE + k * BLOCK + last_in(&blocks[k], hit));
+            return Some(head.len() + k * BLOCK + last_in(&blocks[k], hit));
         }
-        end -= WIDE;
+        rest = head;
     }
+    let mut end = rest.len();
     while let Some(block) = hay[..end].last_chunk::<BLOCK>() {
         if any!(block, hit) {
             return Some(end - BLOCK + last_in(block, hit));
@@ -210,15 +211,16 @@ fn find(
             return Some(k * LANE + (bit / 8) as usize);
         }
     }
-    let mut at = BLOCK - (hay.as_ptr().addr() + BLOCK) % BLOCK;
-    while let Some(wide) = hay[at..].first_chunk::<WIDE>() {
+    let mut rest = &hay[BLOCK - (hay.as_ptr().addr() + BLOCK) % BLOCK..];
+    while let Some((wide, tail)) = rest.split_first_chunk::<WIDE>() {
         if any!(wide, hit) {
             let blocks = wide.as_chunks::<BLOCK>().0;
             let k = usize::from(!any!(&blocks[0], hit));
-            return Some(at + k * BLOCK + first_in(&blocks[k], hit));
+            return Some(len - rest.len() + k * BLOCK + first_in(&blocks[k], hit));
         }
-        at += WIDE;
+        rest = tail;
     }
+    let mut at = len - rest.len();
     while let Some(block) = hay[at..].first_chunk::<BLOCK>() {
         if any!(block, hit) {
             return Some(at + first_in(block, hit));

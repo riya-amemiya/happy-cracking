@@ -382,10 +382,24 @@ impl Finder {
         let c = &hay[self.i2..self.i2 + count];
         let (b1, b2) = (self.b1, self.b2);
         let mut work = 0;
-        let mut p = 0;
+        let (xs, _) = a.as_chunks::<WIDE>();
+        let (ys, _) = c.as_chunks::<WIDE>();
+        for (i, (x, y)) in xs.iter().zip(ys).enumerate() {
+            if hits!(x, y, b1, b2) {
+                let p = i * WIDE;
+                if let Some(q) = self.first(hay, bits(x, y, b1, b2), p, &mut work) {
+                    return Some(q);
+                }
+                if work > 4 * p + 1024 {
+                    return self.two_way.find(&self.needle, hay, p + WIDE);
+                }
+            }
+        }
+        let mut p = xs.len() * WIDE;
         while let (Some(x), Some(y)) = (a[p..].first_chunk::<BLOCK>(), c[p..].first_chunk()) {
             if hits!(x, y, b1, b2) {
-                if let Some(q) = self.first(hay, gather(&both(x, y, b1, b2)), p, &mut work) {
+                let bits = u64::from(gather(&both(x, y, b1, b2)));
+                if let Some(q) = self.first(hay, bits, p, &mut work) {
                     return Some(q);
                 }
                 if work > 4 * p + 1024 {
@@ -398,13 +412,13 @@ impl Finder {
         if p < count && hits!(x, y, b1, b2) {
             let shift = p + BLOCK - count;
             let bits = gather(&both(x, y, b1, b2)) >> shift << shift;
-            return self.first(hay, bits, count - BLOCK, &mut work);
+            return self.first(hay, u64::from(bits), count - BLOCK, &mut work);
         }
         None
     }
 
     #[inline]
-    fn first(&self, hay: &[u8], mut bits: u32, start: usize, work: &mut usize) -> Option<usize> {
+    fn first(&self, hay: &[u8], mut bits: u64, start: usize, work: &mut usize) -> Option<usize> {
         while bits != 0 {
             let q = start + bits.trailing_zeros() as usize;
             if self.verify(hay, q, work) {
@@ -643,7 +657,7 @@ fn pair(needle: &[u8]) -> (usize, usize) {
     let i1 = (0..needle.len()).min_by_key(|&i| rank(i)).unwrap_or(0);
     let other = (0..needle.len())
         .filter(|&i| needle[i] != needle[i1])
-        .min_by_key(|&i| rank(i));
+        .min_by_key(|&i| (rank(i), usize::MAX - i.abs_diff(i1)));
     let i2 = other.unwrap_or(usize::from(i1 == 0));
     (i1, i2)
 }

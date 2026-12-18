@@ -68,7 +68,12 @@ and the first 16 bytes that hold a match give the place from their two words
 with the SWAR expression, which costs less than the minimum over 64 bytes. The
 blocks after it start at a multiple of 64 in memory, so no load crosses a
 cache line, and the blocks of 128 make one mask test for two blocks on a long
-haystack without a match.
+haystack without a match. The loop over the blocks of 128 moves the start of
+a slice instead of an index into the haystack, so each load reads from one
+register plus a constant. With an index, a build for `x86-64-v3` turns each
+AVX2 compare that reads memory into two operations, fewer blocks fit in the
+window of the processor at once, and a scan for an absent byte in 120 MB of
+text ran at about 0.87 of the speed of `memchr` instead of about 1.
 The window test of `memchr2` and `memchr3` takes the minimum of the `xor` of
 a byte with each needle, which is zero only where one of them matched, and
 their block test combines the compares with each needle.
@@ -98,7 +103,9 @@ pick the rarest bytes of a literal with it.
 
 `memmem::Finder::new` keeps the needle and picks places in it with `pair`,
 the place of its rarest byte and the place of the rarest byte that differs
-from that one, and with `third`, a third place, the first of the needle
+from that one, the one farthest from the first place among equally rare
+bytes, because bytes next to each other in a needle tend to occur next to
+each other in text too, such as `#[` in Rust source, and with `third`, a third place, the first of the needle
 unless one of the two takes it, and else the last. `find` compares, for each place of the
 haystack, the byte at the first place of the needle with the first rare
 byte and the byte at the second place with the second, so a candidate needs
@@ -113,7 +120,7 @@ both, and only a candidate is compared with the whole needle.
 | 8 to 15 candidate places | Two overlapping words |
 | 16 to 31 candidate places | Lanes of 16 places, the last one overlapping the one before |
 | 32 or more candidate places, needle of up to 16 bytes | `short`, blocks of 64 places and a last block of 64 that overlaps the one before, or blocks of 32 below 64 places |
-| 32 or more candidate places, longer needle | `blocks`, blocks of 32 places with `TwoWay` behind them |
+| 32 or more candidate places, longer needle | `blocks`, blocks of 64 places and then blocks of 32, with `TwoWay` behind them |
 
 `short` tests a block of 64 places with one vector test of both bytes. A
 block that holds a candidate gets the mask of its candidates from `raw`,
@@ -142,8 +149,11 @@ of the blocks of 64 that end 16 bytes before the end of the haystack, so a
 haystack in which both rare bytes are common does not compare the needle at
 most places.
 
-`blocks` tests blocks of 32 places and gathers the candidates of a block
-into a 32-bit mask with one multiplication for each 8 places. A needle of
+`blocks` tests blocks of 64 places with one vector test of both bytes and
+takes the candidates of a block that holds one from `bits`, in order, and
+tests the places after the last block of 64 in blocks of 32, whose
+candidates it gathers into a 32-bit mask with one multiplication for each 8
+places. A needle of
 more than 16 bytes compares its first 16 bytes as two words before the rest.
 `blocks` counts the bytes that the checks compare, and once a block finds
 the count past four times its offset plus 1024, it hands the rest of the
