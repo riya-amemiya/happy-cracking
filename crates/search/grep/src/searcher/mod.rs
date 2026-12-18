@@ -849,7 +849,7 @@ impl Searcher {
             let mut core = Core::new(self, matcher, sink, false);
             return self.drive_guarded(&mut core, data, guard, None);
         }
-        let shared = parallel::Shared::new(chunks.len(), threads);
+        let shared = parallel::Shared::new(chunks.len(), threads + 2);
         let job = parallel::Job {
             buf: data,
             finder,

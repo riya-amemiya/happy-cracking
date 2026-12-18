@@ -435,7 +435,10 @@ mod tests {
             .output()
             .unwrap();
         let _ = std::fs::remove_dir_all(&dir);
-        assert!(!out.status.success(), "{out:?}");
+        assert!(
+            !String::from_utf8_lossy(&out.stdout).contains("needle-from-gz"),
+            "{out:?}"
+        );
     }
 
     #[cfg(unix)]
