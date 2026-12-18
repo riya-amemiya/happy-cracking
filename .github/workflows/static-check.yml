@@ -59,6 +59,7 @@ jobs:
             os: ubuntu-latest
             rustflags: -C target-cpu=x86-64
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     env:
       RUSTFLAGS: ${{ matrix.rustflags }}
     steps:
