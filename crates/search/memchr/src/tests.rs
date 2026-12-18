@@ -114,6 +114,32 @@ fn memrchr_finds_a_byte_at_every_offset_of_every_length() {
 }
 
 #[test]
+fn memchr_and_memrchr_find_a_byte_at_every_offset_of_every_alignment() {
+    let mut buf = vec![b'x'; 400];
+    for start in 0..64 {
+        for len in [64, 65, 96, 127, 128, 129, 191, 192, 193, 255, 256, 257, 320] {
+            for at in 0..len {
+                buf[start + at] = b'y';
+                let hay = &buf[start..start + len];
+                assert_eq!(memchr(b'y', hay), Some(at), "start {start} length {len}");
+                assert_eq!(memrchr(b'y', hay), Some(at), "start {start} length {len}");
+                assert_eq!(
+                    memchr2(b'z', b'y', hay),
+                    Some(at),
+                    "start {start} length {len}"
+                );
+                assert_eq!(
+                    memchr3(b'z', b'w', b'y', hay),
+                    Some(at),
+                    "start {start} length {len}"
+                );
+                buf[start + at] = b'x';
+            }
+        }
+    }
+}
+
+#[test]
 fn memrchr_returns_none_when_the_byte_is_absent() {
     for len in 0..LENGTHS {
         assert_eq!(memrchr(b'y', &vec![b'x'; len]), None, "length {len}");

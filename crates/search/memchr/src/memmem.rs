@@ -8,6 +8,7 @@ const SHORT: usize = 16;
 const SPAN: usize = 8192;
 const DENSE: usize = 256;
 const START: usize = 1024;
+#[cfg(not(target_arch = "x86_64"))]
 const GATHER: u64 = 0x0002_0408_1020_4081;
 const DOWN: [u8; BLOCK] = {
     let mut down = [0; BLOCK];
@@ -531,6 +532,17 @@ fn both(x: &[u8; BLOCK], y: &[u8; BLOCK], b1: u8, b2: u8) -> [u8; BLOCK] {
     v
 }
 
+#[cfg(target_arch = "x86_64")]
+#[inline]
+fn bits(x: &[u8; WIDE], y: &[u8; WIDE], b1: u8, b2: u8) -> u64 {
+    let mut v = [0; WIDE];
+    for (out, (&a, &c)) in v.iter_mut().zip(x.iter().zip(y)) {
+        *out = 0u8.wrapping_sub(u8::from(a == b1) & u8::from(c == b2));
+    }
+    crate::simd::high_bits(&v)
+}
+
+#[cfg(not(target_arch = "x86_64"))]
 #[inline]
 fn bits(x: &[u8; WIDE], y: &[u8; WIDE], b1: u8, b2: u8) -> u64 {
     transpose(raw(x, y, b1, b2))
@@ -548,6 +560,7 @@ fn raw(x: &[u8; WIDE], y: &[u8; WIDE], b1: u8, b2: u8) -> u64 {
     load(&w, 0) | load(&w, WORD) << 1
 }
 
+#[cfg(not(target_arch = "x86_64"))]
 #[inline]
 fn transpose(mut x: u64) -> u64 {
     let t = (x ^ (x >> 7)) & 0x00AA_00AA_00AA_00AA;
@@ -567,6 +580,19 @@ fn triple(x: &[u8; WIDE], y: &[u8; WIDE], z: &[u8; WIDE], b1: u8, b2: u8, b3: u8
     pack(&v)
 }
 
+#[cfg(target_arch = "x86_64")]
+#[inline]
+fn pack(v: &[u8; WIDE]) -> u64 {
+    crate::simd::high_bits(v)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[inline]
+fn gather(v: &[u8; BLOCK]) -> u32 {
+    crate::simd::high_bits(v) as u32
+}
+
+#[cfg(not(target_arch = "x86_64"))]
 #[inline]
 fn pack(v: &[u8; WIDE]) -> u64 {
     let mut m = 0;
@@ -576,6 +602,7 @@ fn pack(v: &[u8; WIDE]) -> u64 {
     m
 }
 
+#[cfg(not(target_arch = "x86_64"))]
 #[inline]
 fn gather(v: &[u8; BLOCK]) -> u32 {
     let mut bits = 0;
