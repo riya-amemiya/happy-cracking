@@ -1,4 +1,5 @@
 use hc_symmetric::aes_cipher;
+use std::fmt::Write as _;
 
 #[test]
 fn test_ecb_roundtrip() {
@@ -176,4 +177,78 @@ fn cbc_encrypt_rejects_oversized_iv_hex() {
     let plaintext = "00112233445566778899aabbccddeeff";
     let err = aes_cipher::cbc_encrypt(plaintext, key, &iv).unwrap_err();
     assert!(err.to_string().contains("Denial of Service"));
+}
+
+#[test]
+fn ecb_encrypts_every_block_of_an_input_longer_than_one_chunk() {
+    let key = "2b7e151628aed2a6abf7158809cf4f3c";
+    let plaintext = "6bc1bee22e409f96e93d7e117393172a".repeat(600);
+    let result = aes_cipher::ecb_encrypt(&plaintext, key).unwrap();
+    assert_eq!(result, "3ad77bb40d7a3660a89ecaf32466ef97".repeat(600));
+    assert_eq!(aes_cipher::ecb_decrypt(&result, key).unwrap(), plaintext);
+}
+
+#[test]
+fn ecb_encrypts_and_decrypts_inputs_long_enough_for_the_hybrid_cipher() {
+    let key = "2b7e151628aed2a6abf7158809cf4f3c";
+    let plaintext = (0..2100u32).fold(String::new(), |mut text, i| {
+        write!(text, "{i:032x}").unwrap();
+        text
+    });
+    let encrypted = aes_cipher::ecb_encrypt(&plaintext, key).unwrap();
+    for (i, block) in encrypted.as_bytes().chunks(32).enumerate() {
+        let single = aes_cipher::ecb_encrypt(&format!("{i:032x}"), key).unwrap();
+        assert_eq!(single.as_bytes(), block, "block {i}");
+    }
+    assert_eq!(aes_cipher::ecb_decrypt(&encrypted, key).unwrap(), plaintext);
+}
+
+#[test]
+fn cbc_decrypts_inputs_long_enough_for_the_hybrid_cipher() {
+    let key = "2b7e151628aed2a6abf7158809cf4f3c";
+    let iv = "000102030405060708090a0b0c0d0e0f";
+    let plaintext = (0..2100u32).fold(String::new(), |mut text, i| {
+        write!(text, "{i:032x}").unwrap();
+        text
+    });
+    let encrypted = aes_cipher::cbc_encrypt(&plaintext, key, iv).unwrap();
+    assert_eq!(
+        aes_cipher::cbc_decrypt(&encrypted, key, iv).unwrap(),
+        plaintext
+    );
+}
+
+#[test]
+fn cbc_chains_blocks_across_chunks() {
+    let key = "2b7e151628aed2a6abf7158809cf4f3c";
+    let iv = "000102030405060708090a0b0c0d0e0f";
+    let plaintext = (0..600u32).fold(String::new(), |mut text, i| {
+        write!(text, "{i:032x}").unwrap();
+        text
+    });
+    let encrypted = aes_cipher::cbc_encrypt(&plaintext, key, iv).unwrap();
+    let blocks: Vec<&str> = encrypted
+        .as_bytes()
+        .chunks(32)
+        .map(|c| std::str::from_utf8(c).unwrap())
+        .collect();
+    for i in 1..blocks.len() {
+        let previous = u128::from_str_radix(blocks[i - 1], 16).unwrap();
+        let block = (i as u128) ^ previous;
+        let single = aes_cipher::ecb_encrypt(&format!("{block:032x}"), key).unwrap();
+        assert_eq!(single, blocks[i]);
+    }
+    assert_eq!(
+        aes_cipher::cbc_decrypt(&encrypted, key, iv).unwrap(),
+        plaintext
+    );
+}
+
+#[test]
+fn ecb_encrypt_rejects_invalid_hex_after_the_first_chunk() {
+    let key = "2b7e151628aed2a6abf7158809cf4f3c";
+    let mut plaintext = "6bc1bee22e409f96e93d7e117393172a".repeat(600);
+    plaintext.replace_range(9000..9001, "z");
+    let err = aes_cipher::ecb_encrypt(&plaintext, key).unwrap_err();
+    assert!(err.to_string().contains("Failed to decode hex input"));
 }

@@ -10,9 +10,11 @@
   `crates/crypto/math/tests/rsa_dos.rs`, expect a refusal within a time limit.
 - `decode_hex_with_limit` in `crates/crypto/encoding/src/hex.rs` never raises
   its limit above `MAX_HEX_BYTES`, 16 MiB, and refuses an input by its number
-  of characters before it decodes. `aes`, `otp`, `xor`, `bitrot`, and
-  `padding` of `hc-symmetric` rely on it. The keys of AES and DES decode with
-  the key length as the limit.
+  of characters before it decodes. `otp`, `xor`, `bitrot`, `padding`, and
+  `ecb-detect` of `aes` in `hc-symmetric` rely on it. The other subcommands of
+  `aes` refuse data longer than `MAX_AES_BYTES`, 16 MiB, in `bounded_aes_hex`
+  before `decode_text` decodes them in place. The keys of AES and DES decode
+  with the key length as the limit.
 - `base58` and `base62` check `MAX_BASE58_BYTES` and `MAX_BASE62_BYTES`,
   64 KiB, before the conversion to `BigUint`, and after the trim when they
   decode. `a1z26` refuses a third digit while it reads, before it converts the
@@ -135,9 +137,10 @@
   on the key or the data and take no branch on them, and the AES-GCM of
   `hc-tls-provider` runs on them. `TableAes` and the table blocks of
   `HybridAes` index their tables with bytes of the state, so their timing
-  depends on the cache, and only the WinZip AES entries of `hc-zip`, which
-  `zipcrack` decrypts with passwords that it tries itself, run on
-  `HybridAes`.
+  depends on the cache. Only the WinZip AES entries of `hc-zip`, which
+  `zipcrack` decrypts with passwords that it tries itself, and the `aes`
+  command of `hc-symmetric`, which takes its key and data from the command
+  line of the person who runs it, run on `TableAes` and `HybridAes`.
 - The encryption round keys of `fixslice`, `wide`, and `sliced` carry
   `INPUT_MASK` and `OUTPUT_MASK` of `sbox`, which `sbox::forward` expects on
   its inputs and leaves on its outputs, so a change to the masks or to the
@@ -153,13 +156,23 @@
   blocks, which reach the 16, 32, and 64-block passes, `keystream_test.rs`
   compares `Keystream::fill` with `TableAes` on each counter block from starts
   inside and at the edge of a run of 128 and across the wrap of the counter,
-  and `table_test.rs` compares `HybridAes` with `TableAes` on runs of 0 to 60
-  blocks, so a change to a round, the key schedule, a table, a pass, or the
-  split of `HybridAes` keeps all three types equal. `table_test.rs` also compares
-  `apply_ctr_le` with `TableAes` on each counter, including counters that
+  and `table_test.rs` compares `encrypt_blocks` and `decrypt_blocks` of
+  `HybridAes` and of `TableAes` with `TableAes` one block at a time on runs of
+  0 to 60 blocks, so a change to a round, the key schedule, a table, a pass,
+  the four blocks side by side of `TableAes`, or the split of `HybridAes`
+  keeps all three types equal. `plan` in `hybrid.rs` decides by processor
+  whether `HybridAes` pairs bitsliced passes at all, so these tests reach the
+  pairs only on a processor that pairs, such as every aarch64 runner.
+  `table_test.rs` also compares `apply_ctr_le` with `TableAes` on each
+  counter, including counters that
   change more than their low byte and that wrap, so a change to the
   precomputed first two rounds or to the bitsliced placement of the second
   round keeps the counter mode equal to the block cipher.
+- The processors that `plan` pairs, `ENCRYPT_HYBRID_BLOCKS` and
+  `DECRYPT_HYBRID_BLOCKS` of `aes_cipher`, and the 16 KiB pieces of its
+  output follow timings of the `aes` command against its base on the x86_64
+  and Apple Silicon runners of CI, and a change to them needs the same
+  timings.
 
 ## Output and pinned results
 
@@ -174,11 +187,12 @@
 - `crc32_forge_test.rs` checks that the suffix forged from bytes and from hex
   is the same and reaches the target for data of every length from 0 to 24
   bytes, and pins the suffix `7fd9a5c6` for `deadbeef` and `cafebabe`.
-- The SIMD and the scalar paths of `hex` match a byte by byte `{byte:02x}`
-  encoder and return the original bytes in their tests, and the decoder of
+- The steps of 32 and the scalar paths of `hex` match a byte by byte
+  `{byte:02x}` encoder and return the original bytes in their tests, and the
+  decoder of
   Quoted-Printable matches a byte by byte reference in its tests.
   `const` assertions in `nato.rs` and `semaphore.rs` stop the build when a
   decode table misses a code.
-- `unsafe` in these crates appears only in the two calls of
-  `crates/crypto/encoding/src/hex.rs` into its `#[target_feature]` functions.
-  `rot.rs` and `atbash.rs` stay scalar loops that LLVM vectorizes.
+- The crates of this file contain no `unsafe`. `hex` checks no CPU feature
+  at run time, and `rot.rs` and `atbash.rs` stay scalar loops that LLVM
+  vectorizes.

@@ -10,7 +10,7 @@
 commands of `ClassicCipherCommands`, whose design
 [Classic ciphers](classic-ciphers.md) explains.
 
-The block function of AES-128 comes from the `aes` crate. DES and Triple-DES,
+The block function of AES-128 comes from `hc-aes`. DES and Triple-DES,
 the ECB and CBC modes, RC4, the one-time pad, XOR and its
 attacks, bit rotation, and padding are written in the crate. It depends on
 `hc-encoding` for hex, and has no `unsafe` code.
@@ -56,30 +56,62 @@ the error of `decode_hex_with_limit`, and `des_cipher` decodes with
 | `bitrot` | `MAX_BITROT_BYTES`, 16777216 bytes | `hc_encoding::hex` | `Failed to decode hex input` |
 | `padding` | `MAX_PADDING_BYTES`, 16777216 bytes | `hc_encoding::hex` | `Failed to decode input hex` |
 
-The hex output of `aes_cipher`, `otp`, `xor cipher`, `bitrot`, and `padding`
-comes from `hc_encoding::hex::encode_bytes`, that of `des_cipher`,
+The hex output of `otp`, `xor cipher`, `bitrot`, and `padding` comes from
+`hc_encoding::hex::encode_bytes`, that of `aes_cipher` from
+`hc_encoding::hex::encode_to_slice`, that of `des_cipher`,
 `rc4 cipher-ascii`, the key and plaintext lines of `xor crack`, and the key
 fragments of `xor crib` from `hex::encode`, and that of `rc4 cipher` from the
 table `HEX_OUT` of `rc4`. All three write lowercase digits.
 
 ## AES-128
 
-`aes_cipher` uses `Aes128` of the `aes` crate and runs the modes itself.
-`require_aes_block_hex` refuses an empty input with `Input must not be empty`,
-a text of odd length as bad hex, and a byte count that is not a multiple of 16
-with `Input length must be a multiple of 16 bytes, got N bytes`, all from the
-length of the text before it is decoded. `crypt_aes_blocks` then decodes the
-text and passes each block of 16 bytes through a closure in place.
+`aes_cipher` runs the modes itself on `TableAes` and `HybridAes` of
+`hc-aes`. `require_aes_block_hex` refuses an empty input with
+`Input must not be empty`, a text of odd length as bad hex, and a byte count
+that is not a multiple of 16 with
+`Input length must be a multiple of 16 bytes, got N bytes`, all from the
+length of the text before it is decoded. `decode_text` then decodes the text
+with `decode_to_slice` into the front of the buffer that holds it, so no
+second buffer holds the data, and reports a bad digit through `invalid_digit`
+with its position in the whole text. `pieces` cuts the data into 16 bytes,
+which are decoded from a copy of their hex on the stack, then pieces that
+double up to 4096 bytes, then pieces of 4096 bytes, so each piece is written
+over hex that earlier pieces have already read.
 
-- ECB encrypts or decrypts each block alone.
+- ECB encryption runs on `TableAes`, four blocks side by side, when there are
+  fewer than `ENCRYPT_HYBRID_BLOCKS`, 1024 blocks on x86_64 and 2048
+  elsewhere, and on `HybridAes` from there. ECB decryption switches at
+  `DECRYPT_HYBRID_BLOCKS`, 2048 blocks. Below these counts, building the
+  bitsliced round keys and running the bitsliced code for the first time in a
+  process take longer than the pairs of `HybridAes` save. At 1024 blocks, the
+  pairs encrypted faster than `TableAes` on the AMD EPYC 7763 and 9V74 runners
+  of CI and slower on Apple M1, and decrypted slower on the 9V74. The count is
+  that of the whole input, so every piece of a long input runs on the same
+  type.
 - CBC encryption XORs each plaintext block with the previous ciphertext
-  block, the IV for the first, before it encrypts it. CBC decryption decrypts
-  each block, XORs it with the previous ciphertext block, and keeps the
-  ciphertext block for the next one.
+  block, the IV for the first, before it encrypts it, so each block waits for
+  the one before and `TableAes::cbc_encrypt_blocks` runs them one at a time.
+  CBC decryption copies up to `CBC_DECRYPT_BLOCKS`, 160 ciphertext blocks,
+  aside on the stack, decrypts them together with the type that ECB
+  decryption would use, and XORs each with the ciphertext block before it.
 - `ecb_detect` cuts the decoded bytes into blocks of 16, the last one possibly
   shorter, subtracts the number of distinct blocks, which a `HashSet`
   collects, from the number of blocks, and reports ECB when the difference is
   above 0. Input shorter than 16 bytes is never reported.
+
+`run` writes through the lock of standard output. Fewer than 32 KiB of data
+are encrypted whole, encoded in place from the back, and written with the
+newline in one `write_vectored`. More data are encrypted in pieces, a first
+piece of 16 KiB below 48 KiB of data and otherwise of half the data, at most
+32 KiB and in whole blocks, and then pieces of 16 KiB. Each piece is encoded
+into the back half of the buffer, which the hex text no longer needs, and
+written before the next piece is encrypted, the last one together with the
+newline. Pieces of 16 KiB finished sooner on the runners of
+CI than pieces of 4, 8, or 32 KiB and than one write of the whole text. The
+public functions
+`ecb_encrypt`, `ecb_decrypt`, `cbc_encrypt`, and `cbc_decrypt` go through
+`crypt_aes_blocks`, which encodes the whole result in place and returns it as
+a `String`.
 
 `parse_key` and `parse_iv` decode with a limit of 16 bytes, so a key or an IV
 longer than 32 hex characters is refused as Denial of Service, as

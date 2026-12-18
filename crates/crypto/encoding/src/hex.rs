@@ -29,8 +29,6 @@ pub fn run(action: HexAction) -> Result<()> {
 
 pub const MAX_HEX_BYTES: usize = 16 * 1024 * 1024;
 
-const HEX_LUT: [u8; 16] = *b"0123456789abcdef";
-
 const DECODE_LUT: [u8; 256] = {
     let mut t = [0xFFu8; 256];
     let mut i = 0;
@@ -64,18 +62,26 @@ pub fn decode_hex(hex_str: &str) -> Result<Vec<u8>> {
     if !src.len().is_multiple_of(2) {
         hc_error::bail!("Odd number of digits");
     }
-    decode_bytes(src).ok_or_else(|| invalid_digit(src))
+    decode_bytes(src).ok_or_else(|| invalid_digit(src, 0))
 }
 
-fn invalid_digit(src: &[u8]) -> hc_error::Error {
+#[must_use]
+pub fn invalid_digit(src: &[u8], start: usize) -> hc_error::Error {
     let index = src
         .iter()
         .position(|&byte| DECODE_LUT[usize::from(byte)] == 0xFF)
         .unwrap_or_default();
     hc_error::err!(
-        "Invalid character {:?} at position {index}",
-        char::from(src[index])
+        "Invalid character {:?} at position {}",
+        char::from(src.get(index).copied().unwrap_or_default()),
+        start + index
     )
+}
+
+#[must_use]
+#[inline]
+pub fn decode_to_slice(src: &[u8], dst: &mut [u8]) -> bool {
+    src.len() == dst.len() * 2 && decode_into(src, dst)
 }
 
 fn decode_bytes(src: &[u8]) -> Option<Vec<u8>> {
@@ -90,115 +96,66 @@ fn decode_bytes(src: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
+#[inline]
 fn decode_into(src: &[u8], dst: &mut [u8]) -> bool {
     debug_assert!(src.len().is_multiple_of(2));
     debug_assert!(dst.len() >= src.len() / 2);
-    #[cfg(target_arch = "x86_64")]
-    {
-        if is_x86_feature_detected!("ssse3") {
-            unsafe {
-                return decode_ssse3(src, dst);
-            }
-        }
+    let (wide, rest) = src.as_chunks::<32>();
+    let (head, tail) = dst.split_at_mut(wide.len() * 16);
+    let mut flags = [0u8; 16];
+    for (src, dst) in wide.iter().zip(head.as_chunks_mut::<16>().0) {
+        *dst = decode_wide(src, &mut flags);
     }
-    decode_scalar(src, dst)
+    flags == [0; 16] && decode_scalar(rest, tail)
 }
 
+fn nibble(digit: u8) -> (u8, u8) {
+    let number = digit.wrapping_sub(b'0');
+    let letter = (digit | 0x20).wrapping_sub(b'a');
+    (
+        number.min(letter.saturating_add(10)),
+        number.saturating_sub(9).min(letter.saturating_sub(5)),
+    )
+}
+
+fn nibbles(src: &[u8; 16], flags: &mut [u8; 16]) -> [u8; 16] {
+    let mut values = [0u8; 16];
+    for ((value, flag), &digit) in values.iter_mut().zip(flags.iter_mut()).zip(src) {
+        let (nibble, bad) = nibble(digit);
+        *value = nibble;
+        *flag |= bad;
+    }
+    values
+}
+
+#[inline]
+fn decode_wide(src: &[u8; 32], flags: &mut [u8; 16]) -> [u8; 16] {
+    let (halves, _) = src.as_chunks::<16>();
+    let first = nibbles(&halves[0], flags);
+    let second = nibbles(&halves[1], flags);
+    let mut words = [0u16; 16];
+    for (word, pair) in words.iter_mut().zip(
+        first
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .chain(second.as_chunks::<2>().0),
+    ) {
+        *word = u16::from_le_bytes(*pair);
+    }
+    words.map(|word| (word.wrapping_mul(0x1001) >> 8) as u8)
+}
+
+#[inline]
 fn decode_scalar(src: &[u8], dst: &mut [u8]) -> bool {
-    let mut i = 0;
-    while i < src.len() {
-        let h = DECODE_LUT[src[i] as usize];
-        let l = DECODE_LUT[src[i + 1] as usize];
-        if (h | l) == 0xFF {
-            return false;
-        }
-        dst[i / 2] = (h << 4) | l;
-        i += 2;
+    let mut invalid = 0;
+    for (byte, &[high, low]) in dst.iter_mut().zip(src.as_chunks::<2>().0) {
+        let (high, high_invalid) = nibble(high);
+        let (low, low_invalid) = nibble(low);
+        *byte = (high << 4) | low;
+        invalid |= high_invalid | low_invalid;
     }
-    true
-}
-
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "ssse3")]
-fn decode_ssse3(src: &[u8], dst: &mut [u8]) -> bool {
-    let mut i = 0;
-    while i + 32 <= src.len() {
-        let Some(n0) = ascii_nibbles(load16(&src[i..i + 16])) else {
-            return false;
-        };
-        let Some(n1) = ascii_nibbles(load16(&src[i + 16..i + 32])) else {
-            return false;
-        };
-        let p0 = pack_nibbles(n0);
-        let p1 = pack_nibbles(n1);
-        let o = i / 2;
-        dst[o..o + 8].copy_from_slice(&p0);
-        dst[o + 8..o + 16].copy_from_slice(&p1);
-        i += 32;
-    }
-    while i + 16 <= src.len() {
-        let Some(n0) = ascii_nibbles(load16(&src[i..i + 16])) else {
-            return false;
-        };
-        let p0 = pack_nibbles(n0);
-        dst[i / 2..i / 2 + 8].copy_from_slice(&p0);
-        i += 16;
-    }
-    decode_scalar(&src[i..], &mut dst[i / 2..])
-}
-
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "ssse3")]
-fn ascii_nibbles(v: std::arch::x86_64::__m128i) -> Option<std::arch::x86_64::__m128i> {
-    use std::arch::x86_64::{
-        _mm_add_epi8, _mm_and_si128, _mm_cmpgt_epi8, _mm_movemask_epi8, _mm_or_si128, _mm_set1_epi8,
-    };
-    let lower = _mm_or_si128(v, _mm_set1_epi8(0x20));
-    let is_digit = _mm_and_si128(
-        _mm_cmpgt_epi8(v, _mm_set1_epi8(b'0' as i8 - 1)),
-        _mm_cmpgt_epi8(_mm_set1_epi8(b'9' as i8 + 1), v),
-    );
-    let is_letter = _mm_and_si128(
-        _mm_cmpgt_epi8(lower, _mm_set1_epi8(b'a' as i8 - 1)),
-        _mm_cmpgt_epi8(_mm_set1_epi8(b'f' as i8 + 1), lower),
-    );
-    let valid = _mm_or_si128(is_digit, is_letter);
-    if _mm_movemask_epi8(valid) != 0xFFFF {
-        return None;
-    }
-    Some(_mm_add_epi8(
-        _mm_and_si128(v, _mm_set1_epi8(0x0f)),
-        _mm_and_si128(is_letter, _mm_set1_epi8(9)),
-    ))
-}
-
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "ssse3")]
-fn pack_nibbles(nibbles: std::arch::x86_64::__m128i) -> [u8; 8] {
-    use std::arch::x86_64::{
-        _mm_cvtsi128_si64, _mm_maddubs_epi16, _mm_packus_epi16, _mm_set1_epi16,
-    };
-    let packed16 = _mm_maddubs_epi16(nibbles, _mm_set1_epi16(0x0110));
-    let packed8 = _mm_packus_epi16(packed16, packed16);
-    _mm_cvtsi128_si64(packed8).to_le_bytes()
-}
-
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "sse2")]
-#[inline]
-fn load16(bytes: &[u8]) -> std::arch::x86_64::__m128i {
-    let x = u128::from_le_bytes(bytes[..16].try_into().expect("load16 takes 16 bytes"));
-    std::arch::x86_64::_mm_set_epi64x((x >> 64) as i64, x as i64)
-}
-
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "sse2")]
-#[inline]
-fn store16(v: std::arch::x86_64::__m128i) -> [u8; 16] {
-    use std::arch::x86_64::{_mm_cvtsi128_si64, _mm_unpackhi_epi64};
-    let lo = _mm_cvtsi128_si64(v) as u64;
-    let hi = _mm_cvtsi128_si64(_mm_unpackhi_epi64(v, v)) as u64;
-    ((u128::from(hi) << 64) | u128::from(lo)).to_le_bytes()
+    invalid == 0
 }
 
 #[must_use]
@@ -213,54 +170,67 @@ pub fn encode_bytes(src: &[u8]) -> String {
     String::from_utf8(out).expect("hex output is ASCII")
 }
 
+#[must_use]
+#[inline]
+pub fn encode_to_slice(src: &[u8], dst: &mut [u8]) -> bool {
+    if dst.len() != src.len() * 2 {
+        return false;
+    }
+    encode_into(src, dst);
+    true
+}
+
+#[cfg(target_arch = "aarch64")]
+#[inline]
 fn encode_into(src: &[u8], dst: &mut [u8]) {
     debug_assert!(dst.len() >= src.len() * 2);
-    #[cfg(target_arch = "x86_64")]
-    {
-        if is_x86_feature_detected!("ssse3") {
-            unsafe {
-                encode_ssse3(src, dst);
-            }
-            return;
-        }
-    }
     encode_scalar(src, dst);
 }
 
-fn encode_scalar(src: &[u8], dst: &mut [u8]) {
-    for (i, &b) in src.iter().enumerate() {
-        dst[i * 2] = HEX_LUT[(b >> 4) as usize];
-        dst[i * 2 + 1] = HEX_LUT[(b & 0x0f) as usize];
+#[cfg(not(target_arch = "aarch64"))]
+#[inline]
+fn encode_into(src: &[u8], dst: &mut [u8]) {
+    debug_assert!(dst.len() >= src.len() * 2);
+    let (wide, rest) = src.as_chunks::<32>();
+    let (head, tail) = dst.split_at_mut(wide.len() * 64);
+    for (src, dst) in wide.iter().zip(head.as_chunks_mut::<64>().0) {
+        *dst = encode_wide(src);
     }
+    encode_scalar(rest, tail);
 }
 
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "ssse3")]
-fn encode_ssse3(src: &[u8], dst: &mut [u8]) {
-    use std::arch::x86_64::{
-        _mm_and_si128, _mm_set1_epi8, _mm_setr_epi8, _mm_shuffle_epi8, _mm_srli_epi16,
-        _mm_unpackhi_epi8, _mm_unpacklo_epi8,
-    };
-    let lut = _mm_setr_epi8(
-        b'0' as i8, b'1' as i8, b'2' as i8, b'3' as i8, b'4' as i8, b'5' as i8, b'6' as i8,
-        b'7' as i8, b'8' as i8, b'9' as i8, b'a' as i8, b'b' as i8, b'c' as i8, b'd' as i8,
-        b'e' as i8, b'f' as i8,
-    );
-    let mask = _mm_set1_epi8(0x0f);
-    let mut i = 0;
-    while i + 16 <= src.len() {
-        let v = load16(&src[i..i + 16]);
-        let hi = _mm_and_si128(_mm_srli_epi16::<4>(v), mask);
-        let lo = _mm_and_si128(v, mask);
-        let hi_h = _mm_shuffle_epi8(lut, hi);
-        let lo_h = _mm_shuffle_epi8(lut, lo);
-        let t0 = store16(_mm_unpacklo_epi8(hi_h, lo_h));
-        let t1 = store16(_mm_unpackhi_epi8(hi_h, lo_h));
-        dst[i * 2..i * 2 + 16].copy_from_slice(&t0);
-        dst[i * 2 + 16..i * 2 + 32].copy_from_slice(&t1);
-        i += 16;
+fn high_digit(byte: u8) -> u8 {
+    let nibble = byte >> 4;
+    nibble + b'0' + (0u8.wrapping_sub(u8::from(nibble > 9)) & (b'a' - b'0' - 10))
+}
+
+fn low_digit(byte: u8) -> u8 {
+    let nibble = byte & 0x0f;
+    (nibble + b'0' + (0u8.wrapping_sub(u8::from(nibble > 9)) & (b'A' - b'0' - 10))) | 0x20
+}
+
+#[cfg(not(target_arch = "aarch64"))]
+#[inline]
+fn encode_wide(src: &[u8; 32]) -> [u8; 64] {
+    let high = src.map(high_digit);
+    let low = src.map(low_digit);
+    let mut out = [0u8; 64];
+    for (pair, (high, low)) in out
+        .as_chunks_mut::<2>()
+        .0
+        .iter_mut()
+        .zip(high.into_iter().zip(low))
+    {
+        *pair = [high, low];
     }
-    encode_scalar(&src[i..], &mut dst[i * 2..]);
+    out
+}
+
+#[inline]
+fn encode_scalar(src: &[u8], dst: &mut [u8]) {
+    for (pair, &byte) in dst.as_chunks_mut::<2>().0.iter_mut().zip(src) {
+        *pair = [high_digit(byte), low_digit(byte)];
+    }
 }
 
 pub fn decode(input: &str) -> Result<String> {
