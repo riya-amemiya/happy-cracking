@@ -1,0 +1,123 @@
+diff --git a/crates/crypto/symmetric/src/aes_cipher.rs b/crates/crypto/symmetric/src/aes_cipher.rs
+index 59368d1..6e0e7ca 100644
+--- a/crates/crypto/symmetric/src/aes_cipher.rs
++++ b/crates/crypto/symmetric/src/aes_cipher.rs
+@@ -88,6 +88,7 @@ const ENCRYPT_HYBRID_BLOCKS: usize = 1024;
+ #[cfg(not(target_arch = "x86_64"))]
+ const ENCRYPT_HYBRID_BLOCKS: usize = 2048;
+ const DECRYPT_HYBRID_BLOCKS: usize = 2048;
++const SPLIT_BLOCKS: usize = 2048;
+ 
+ fn bounded_aes_hex(hex_str: &str, max_bytes: usize) -> Result<&str> {
+     let hex_str = hex_str.trim();
+@@ -235,8 +236,8 @@ impl Engine {
+ enum Transform {
+     EcbEncrypt(Engine),
+     EcbDecrypt(Engine),
+-    CbcEncrypt(TableAes, [u8; AES_BLOCK_BYTES]),
+-    CbcDecrypt(Engine, [u8; AES_BLOCK_BYTES]),
++    CbcEncrypt(TableAes),
++    CbcDecrypt(Engine),
+ }
+ 
+ impl Transform {
+@@ -244,22 +245,32 @@ impl Transform {
+         Ok(match mode {
+             Mode::EcbEncrypt => Self::EcbEncrypt(Engine::new(key, blocks, ENCRYPT_HYBRID_BLOCKS)?),
+             Mode::EcbDecrypt => Self::EcbDecrypt(Engine::new(key, blocks, DECRYPT_HYBRID_BLOCKS)?),
+-            Mode::CbcEncrypt(iv) => Self::CbcEncrypt(
+-                TableAes::new(key).ok_or_else(|| key_length_error(key.len()))?,
+-                iv,
+-            ),
+-            Mode::CbcDecrypt(iv) => {
+-                Self::CbcDecrypt(Engine::new(key, blocks, DECRYPT_HYBRID_BLOCKS)?, iv)
++            Mode::CbcEncrypt(_) => {
++                Self::CbcEncrypt(TableAes::new(key).ok_or_else(|| key_length_error(key.len()))?)
+             }
++            Mode::CbcDecrypt(_) => Self::CbcDecrypt(Engine::new(key, blocks, DECRYPT_HYBRID_BLOCKS)?),
+         })
+     }
+ 
+-    fn apply(&mut self, blocks: &mut [[u8; AES_BLOCK_BYTES]]) {
++    fn apply(&self, prev: &mut [u8; AES_BLOCK_BYTES], blocks: &mut [[u8; AES_BLOCK_BYTES]]) {
+         match self {
+             Self::EcbEncrypt(engine) => engine.encrypt(blocks),
+             Self::EcbDecrypt(engine) => engine.decrypt(blocks),
+-            Self::CbcEncrypt(cipher, iv) => cipher.cbc_encrypt_blocks(iv, blocks),
+-            Self::CbcDecrypt(engine, prev) => cbc_decrypt_blocks(engine, prev, blocks),
++            Self::CbcEncrypt(cipher) => cipher.cbc_encrypt_blocks(prev, blocks),
++            Self::CbcDecrypt(engine) => cbc_decrypt_blocks(engine, prev, blocks),
++        }
++    }
++
++    fn splits(&self) -> bool {
++        !matches!(self, Self::CbcEncrypt(_))
++    }
++}
++
++impl Mode {
++    fn iv(self) -> [u8; AES_BLOCK_BYTES] {
++        match self {
++            Self::CbcEncrypt(iv) | Self::CbcDecrypt(iv) => iv,
++            Self::EcbEncrypt | Self::EcbDecrypt => [0; AES_BLOCK_BYTES],
+         }
+     }
+ }
+@@ -286,16 +297,44 @@ fn cbc_decrypt_blocks(
+ fn crypt_aes_blocks(hex_input: &str, key: &[u8; AES128_KEY_BYTES], mode: Mode) -> Result<String> {
+     let (mut text, bytes) = decode_text(hex_input.to_owned())?;
+     let blocks = text[..bytes].as_chunks_mut::<AES_BLOCK_BYTES>().0;
+-    Transform::new(key, mode, blocks.len())?.apply(blocks);
++    Transform::new(key, mode, blocks.len())?.apply(&mut mode.iv(), blocks);
+     Ok(String::from_utf8(encode_text(text, bytes)?)?)
+ }
+ 
+ fn print_aes_blocks(input: String, key: &[u8; AES128_KEY_BYTES], mode: Mode) -> Result<()> {
+     let (mut text, bytes) = decode_text(input)?;
+-    let mut transform = Transform::new(key, mode, bytes / AES_BLOCK_BYTES)?;
++    let transform = Transform::new(key, mode, bytes / AES_BLOCK_BYTES)?;
++    let mut prev = mode.iv();
+     let mut out = std::io::stdout().lock();
+-    if bytes < 2 * STREAM_BYTES {
+-        transform.apply(text[..bytes].as_chunks_mut::<AES_BLOCK_BYTES>().0);
++    if transform.splits() && bytes >= SPLIT_BLOCKS * AES_BLOCK_BYTES {
++        let (blocks, spare) = text.split_at_mut(bytes);
++        let blocks = blocks.as_chunks_mut::<AES_BLOCK_BYTES>().0;
++        let (first, second) = blocks.split_at_mut(blocks.len() / 2);
++        let mut middle = first[first.len() - 1];
++        std::thread::scope(|scope| -> Result<()> {
++            let helper = std::thread::Builder::new()
++                .stack_size(64 * 1024)
++                .spawn_scoped(scope, || transform.apply(&mut middle, second))?;
++            transform.apply(&mut prev, first);
++            let first = first.as_flattened();
++            let hex = &mut spare[..first.len() * 2];
++            if !hc_encoding::hex::encode_to_slice(first, hex) {
++                hc_error::bail!("Failed to encode hex output");
++            }
++            out.write_all(hex)?;
++            helper
++                .join()
++                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
++            Ok(())
++        })?;
++        let second = second.as_flattened();
++        let mut hex = vec![0; second.len() * 2];
++        if !hc_encoding::hex::encode_to_slice(second, &mut hex) {
++            hc_error::bail!("Failed to encode hex output");
++        }
++        write_line(&mut out, &hex)?;
++    } else if bytes < 2 * STREAM_BYTES {
++        transform.apply(&mut prev, text[..bytes].as_chunks_mut::<AES_BLOCK_BYTES>().0);
+         write_line(&mut out, &encode_text(text, bytes)?)?;
+     } else {
+         let (blocks, spare) = text.split_at_mut(bytes);
+@@ -310,7 +349,7 @@ fn print_aes_blocks(input: String, key: &[u8; AES128_KEY_BYTES], mode: Mode) ->
+             .chain(rest.chunks_mut(STREAM_BYTES))
+             .enumerate()
+         {
+-            transform.apply(chunk.as_chunks_mut::<AES_BLOCK_BYTES>().0);
++            transform.apply(&mut prev, chunk.as_chunks_mut::<AES_BLOCK_BYTES>().0);
+             let hex = &mut spare[..chunk.len() * 2];
+             if !hc_encoding::hex::encode_to_slice(chunk, hex) {
+                 hc_error::bail!("Failed to encode hex output");
