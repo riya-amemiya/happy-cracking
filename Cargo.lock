@@ -183,7 +183,7 @@ dependencies = [
 
 [[package]]
 name = "happy-cracking"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-analysis",
  "hc-args",
@@ -207,14 +207,14 @@ checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 
 [[package]]
 name = "hc-aes"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-encoding",
 ]
 
 [[package]]
 name = "hc-analysis"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-args",
  "hc-encoding",
@@ -223,26 +223,26 @@ dependencies = [
 
 [[package]]
 name = "hc-args"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-args-derive",
 ]
 
 [[package]]
 name = "hc-args-derive"
-version = "1.8.0"
+version = "2.0.0"
 
 [[package]]
 name = "hc-bigint"
-version = "1.8.0"
+version = "2.0.0"
 
 [[package]]
 name = "hc-charset"
-version = "1.8.0"
+version = "2.0.0"
 
 [[package]]
 name = "hc-cipher"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-args",
  "hc-error",
@@ -252,7 +252,7 @@ dependencies = [
 
 [[package]]
 name = "hc-crack"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-args",
  "hc-digest",
@@ -266,7 +266,7 @@ dependencies = [
 
 [[package]]
 name = "hc-digest"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-encoding",
  "sha1",
@@ -275,7 +275,7 @@ dependencies = [
 
 [[package]]
 name = "hc-encoding"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-args",
  "hc-bigint",
@@ -284,11 +284,11 @@ dependencies = [
 
 [[package]]
 name = "hc-error"
-version = "1.8.0"
+version = "2.0.0"
 
 [[package]]
 name = "hc-find"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-args",
  "hc-fs",
@@ -300,7 +300,7 @@ dependencies = [
 
 [[package]]
 name = "hc-fs"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-memchr",
  "hc-re",
@@ -309,7 +309,7 @@ dependencies = [
 
 [[package]]
 name = "hc-gnu"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-memchr",
  "hc-re",
@@ -317,7 +317,7 @@ dependencies = [
 
 [[package]]
 name = "hc-grep"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-json",
  "hc-memchr",
@@ -328,7 +328,7 @@ dependencies = [
 
 [[package]]
 name = "hc-hash"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-args",
  "hc-digest",
@@ -340,11 +340,11 @@ dependencies = [
 
 [[package]]
 name = "hc-inflate"
-version = "1.8.0"
+version = "2.0.0"
 
 [[package]]
 name = "hc-internal"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-args",
  "hc-charset",
@@ -366,11 +366,11 @@ dependencies = [
 
 [[package]]
 name = "hc-json"
-version = "1.8.0"
+version = "2.0.0"
 
 [[package]]
 name = "hc-math"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-args",
  "hc-bigint",
@@ -380,11 +380,11 @@ dependencies = [
 
 [[package]]
 name = "hc-memchr"
-version = "1.8.0"
+version = "2.0.0"
 
 [[package]]
 name = "hc-net"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-args",
  "hc-encoding",
@@ -398,18 +398,18 @@ dependencies = [
 
 [[package]]
 name = "hc-noise"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-encoding",
 ]
 
 [[package]]
 name = "hc-par"
-version = "1.8.0"
+version = "2.0.0"
 
 [[package]]
 name = "hc-pcre"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-memchr",
  "hc-re",
@@ -418,7 +418,7 @@ dependencies = [
 
 [[package]]
 name = "hc-re"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-memchr",
  "hc-ucd",
@@ -427,11 +427,11 @@ dependencies = [
 
 [[package]]
 name = "hc-roots"
-version = "1.8.0"
+version = "2.0.0"
 
 [[package]]
 name = "hc-solve"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-analysis",
  "hc-args",
@@ -442,7 +442,7 @@ dependencies = [
 
 [[package]]
 name = "hc-symmetric"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-aes",
  "hc-args",
@@ -452,7 +452,7 @@ dependencies = [
 
 [[package]]
 name = "hc-tls"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-roots",
  "hc-tls-provider",
@@ -461,7 +461,7 @@ dependencies = [
 
 [[package]]
 name = "hc-tls-provider"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-aes",
  "hc-bigint",
@@ -471,18 +471,18 @@ dependencies = [
 
 [[package]]
 name = "hc-ucd"
-version = "1.8.0"
+version = "2.0.0"
 
 [[package]]
 name = "hc-url"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-ucd",
 ]
 
 [[package]]
 name = "hc-walker"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-memchr",
  "hc-re",
@@ -490,7 +490,7 @@ dependencies = [
 
 [[package]]
 name = "hc-x509"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-roots",
  "hc-tls-provider",
@@ -498,7 +498,7 @@ dependencies = [
 
 [[package]]
 name = "hc-zip"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-aes",
  "hc-digest",
@@ -511,7 +511,7 @@ dependencies = [
 
 [[package]]
 name = "hfd"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-internal",
 ]
@@ -527,7 +527,7 @@ dependencies = [
 
 [[package]]
 name = "hrg"
-version = "1.8.0"
+version = "2.0.0"
 dependencies = [
  "hc-internal",
  "hc-memchr",

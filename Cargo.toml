@@ -44,47 +44,47 @@ resolver = "3"
 
 [workspace.package]
 edition = "2024"
-version = "1.8.0"
+version = "2.0.0"
 license = "MIT"
 repository = "https://github.com/riya-amemiya/happy-cracking"
 
 [workspace.dependencies]
-hc-aes = { path = "crates/crypto/aes", version = "=1.8.0" }
-hc-analysis = { path = "crates/tools/analysis", version = "=1.8.0" }
-hc-args = { path = "crates/search/args", version = "=1.8.0" }
-hc-args-derive = { path = "crates/search/args-derive", version = "=1.8.0" }
-hc-bigint = { path = "crates/crypto/bigint", version = "=1.8.0" }
-hc-charset = { path = "crates/search/charset", version = "=1.8.0" }
-hc-cipher = { path = "crates/crypto/cipher", version = "=1.8.0" }
-hc-crack = { path = "crates/tools/crack", version = "=1.8.0" }
-hc-digest = { path = "crates/crypto/digest", version = "=1.8.0" }
-hc-encoding = { path = "crates/crypto/encoding", version = "=1.8.0" }
-hc-error = { path = "crates/search/error", version = "=1.8.0" }
-hc-find = { path = "crates/search/find", version = "=1.8.0" }
-hc-fs = { path = "crates/search/fs", version = "=1.8.0" }
-hc-gnu = { path = "crates/search/gnu", version = "=1.8.0" }
-hc-grep = { path = "crates/search/grep", version = "=1.8.0" }
-hc-hash = { path = "crates/crypto/hash", version = "=1.8.0" }
-hc-inflate = { path = "crates/search/inflate", version = "=1.8.0" }
-hc-internal = { path = "crates/search/internal", version = "=1.8.0" }
-hc-json = { path = "crates/search/json", version = "=1.8.0" }
-hc-math = { path = "crates/crypto/math", version = "=1.8.0" }
-hc-memchr = { path = "crates/search/memchr", version = "=1.8.0" }
-hc-net = { path = "crates/tools/net", version = "=1.8.0" }
-hc-noise = { path = "crates/crypto/noise", version = "=1.8.0" }
-hc-par = { path = "crates/search/par", version = "=1.8.0" }
-hc-pcre = { path = "crates/search/pcre", version = "=1.8.0" }
-hc-re = { path = "crates/search/re", version = "=1.8.0" }
-hc-roots = { path = "crates/tools/roots", version = "=1.8.0" }
-hc-solve = { path = "crates/tools/solve", version = "=1.8.0" }
-hc-symmetric = { path = "crates/crypto/symmetric", version = "=1.8.0" }
-hc-tls = { path = "crates/tools/tls", version = "=1.8.0" }
-hc-tls-provider = { path = "crates/tools/tls-provider", version = "=1.8.0" }
-hc-ucd = { path = "crates/search/ucd", version = "=1.8.0" }
-hc-url = { path = "crates/search/url", version = "=1.8.0" }
-hc-walker = { path = "crates/search/walker", version = "=1.8.0" }
-hc-x509 = { path = "crates/tools/x509", version = "=1.8.0" }
-hc-zip = { path = "crates/tools/zip", version = "=1.8.0" }
+hc-aes = { path = "crates/crypto/aes", version = "=2.0.0" }
+hc-analysis = { path = "crates/tools/analysis", version = "=2.0.0" }
+hc-args = { path = "crates/search/args", version = "=2.0.0" }
+hc-args-derive = { path = "crates/search/args-derive", version = "=2.0.0" }
+hc-bigint = { path = "crates/crypto/bigint", version = "=2.0.0" }
+hc-charset = { path = "crates/search/charset", version = "=2.0.0" }
+hc-cipher = { path = "crates/crypto/cipher", version = "=2.0.0" }
+hc-crack = { path = "crates/tools/crack", version = "=2.0.0" }
+hc-digest = { path = "crates/crypto/digest", version = "=2.0.0" }
+hc-encoding = { path = "crates/crypto/encoding", version = "=2.0.0" }
+hc-error = { path = "crates/search/error", version = "=2.0.0" }
+hc-find = { path = "crates/search/find", version = "=2.0.0" }
+hc-fs = { path = "crates/search/fs", version = "=2.0.0" }
+hc-gnu = { path = "crates/search/gnu", version = "=2.0.0" }
+hc-grep = { path = "crates/search/grep", version = "=2.0.0" }
+hc-hash = { path = "crates/crypto/hash", version = "=2.0.0" }
+hc-inflate = { path = "crates/search/inflate", version = "=2.0.0" }
+hc-internal = { path = "crates/search/internal", version = "=2.0.0" }
+hc-json = { path = "crates/search/json", version = "=2.0.0" }
+hc-math = { path = "crates/crypto/math", version = "=2.0.0" }
+hc-memchr = { path = "crates/search/memchr", version = "=2.0.0" }
+hc-net = { path = "crates/tools/net", version = "=2.0.0" }
+hc-noise = { path = "crates/crypto/noise", version = "=2.0.0" }
+hc-par = { path = "crates/search/par", version = "=2.0.0" }
+hc-pcre = { path = "crates/search/pcre", version = "=2.0.0" }
+hc-re = { path = "crates/search/re", version = "=2.0.0" }
+hc-roots = { path = "crates/tools/roots", version = "=2.0.0" }
+hc-solve = { path = "crates/tools/solve", version = "=2.0.0" }
+hc-symmetric = { path = "crates/crypto/symmetric", version = "=2.0.0" }
+hc-tls = { path = "crates/tools/tls", version = "=2.0.0" }
+hc-tls-provider = { path = "crates/tools/tls-provider", version = "=2.0.0" }
+hc-ucd = { path = "crates/search/ucd", version = "=2.0.0" }
+hc-url = { path = "crates/search/url", version = "=2.0.0" }
+hc-walker = { path = "crates/search/walker", version = "=2.0.0" }
+hc-x509 = { path = "crates/tools/x509", version = "=2.0.0" }
+hc-zip = { path = "crates/tools/zip", version = "=2.0.0" }
 memmap2 = "0.9.12"
 regex = "1.13.2"
 rustix = { version = "1.1.6", features = ["fs"] }
