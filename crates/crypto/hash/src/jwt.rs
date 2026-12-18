@@ -7,6 +7,8 @@ use std::io::Read;
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 
+use crate::hmac::ct_eq;
+
 #[derive(Subcommand)]
 pub enum JwtAction {
     #[command(about = "Decode a JWT token (without verification)")]
@@ -268,10 +270,7 @@ pub fn verify_hs(token: &str, secret: &[u8]) -> Result<bool> {
     let alg = extract_algorithm(&parts.header).to_ascii_uppercase();
     let msg = signing_input(token)?;
     let expected = signature_bytes(token)?;
-    Ok(constant_time_eq(
-        &expected,
-        &hs_mac(&alg, secret, msg.as_bytes())?,
-    ))
+    Ok(ct_eq(&expected, &hs_mac(&alg, secret, msg.as_bytes())?))
 }
 
 fn hmac_digest<D: Digest>(key: &[u8], message: &[u8], block_size: usize) -> Vec<u8> {
@@ -292,17 +291,6 @@ fn hmac_digest<D: Digest>(key: &[u8], message: &[u8], block_size: usize) -> Vec<
     outer.update(&opad);
     outer.update(inner_hash.as_ref());
     outer.finalize().as_ref().to_vec()
-}
-
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut diff = 0u8;
-    for (x, y) in a.iter().zip(b.iter()) {
-        diff |= x ^ y;
-    }
-    diff == 0
 }
 
 pub fn read_jwt_bytes_with_limit(path: &Path, max_bytes: usize) -> Result<Vec<u8>> {
@@ -355,7 +343,7 @@ impl<'a, D: Digest> HmacCheck<'a, D> {
         }
         let inner = D::digest(&self.inner);
         self.outer[D::BLOCK_SIZE..].copy_from_slice(inner.as_ref());
-        constant_time_eq(self.expected, D::digest(&self.outer).as_ref())
+        ct_eq(self.expected, D::digest(&self.outer).as_ref())
     }
 }
 

@@ -193,7 +193,8 @@ impl<'a> Session<'a> {
 
     fn authentic(&self) -> bool {
         let mac = &self.keys[self.key_len..2 * self.key_len];
-        hc_hash::hmac::hmac::<Sha1>(mac, self.body, Sha1::BLOCK_SIZE)[..AUTH] == *self.auth
+        let tag = hc_hash::hmac::hmac::<Sha1>(mac, self.body, Sha1::BLOCK_SIZE);
+        hc_hash::hmac::ct_eq(&tag[..AUTH], self.auth)
     }
 }
 
