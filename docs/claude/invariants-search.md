@@ -125,8 +125,9 @@
 - `HYPERLINK_PATTERN_ALIASES` stays sorted for its binary search, as
   `aliases_are_sorted` checks.
 - `unsafe` in the search crates appears only in
-  `crates/search/grep/src/searcher/bitcount.rs` and in the memory map of
-  `crates/search/grep/src/searcher/mod.rs`, outside the tests.
+  `crates/search/grep/src/searcher/bitcount.rs`, in the memory map of
+  `crates/search/grep/src/searcher/mod.rs`, and in the C library
+  declarations of `crates/search/find/src/fd`, outside the tests.
 - The texts of the errors and warnings of `hc-gnu` follow GNU grep.
   `gnu_error_messages`, `gnu_warnings`, `diagnostics_match_gnu`, and
   `spencer_bre_ere_exit_status` pin them, and `gnu::regex::Matcher` and

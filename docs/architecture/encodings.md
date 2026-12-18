@@ -148,7 +148,9 @@ flowchart TD
 `decode_ssse3`, which handle 16 input bytes or up to 32 hex characters per
 step, and leave the rest to `encode_scalar` and `decode_scalar`.
 `ascii_nibbles` checks 16 characters at once, so one bad character anywhere
-fails the whole decode. These are the only `unsafe` blocks of the crate.
+fails the whole decode. `load16` and `store16` move the 16 bytes through
+`u128` without pointers. The only `unsafe` blocks of the crate are the calls
+into `encode_ssse3` and `decode_ssse3` after the run-time check.
 `decode_hex_with_limit(hex_str, max_bytes)` trims its input, lowers
 `max_bytes` to `MAX_HEX_BYTES`, 16777216 bytes, when it is larger, and refuses
 a text longer than twice the limit before it decodes anything. An odd length

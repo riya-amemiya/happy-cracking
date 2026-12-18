@@ -72,10 +72,10 @@ fn read_command_stderr_with_limit<R: Read>(reader: R, max_bytes: usize) -> io::R
 
 #[cfg(unix)]
 fn kill_child_pid(pid: u32) {
-    unsafe extern "C" {
-        fn kill(pid: i32, sig: i32) -> i32;
+    use rustix::process::{Pid, Signal, kill_process};
+    if let Some(pid) = i32::try_from(pid).ok().and_then(Pid::from_raw) {
+        let _ = kill_process(pid, Signal::KILL);
     }
-    let _ = unsafe { kill(pid as i32, 9) };
 }
 
 #[cfg(not(unix))]

@@ -121,39 +121,30 @@ fn decode_scalar(src: &[u8], dst: &mut [u8]) -> bool {
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "ssse3")]
 fn decode_ssse3(src: &[u8], dst: &mut [u8]) -> bool {
-    use std::arch::x86_64::__m128i;
-    unsafe {
-        let mut i = 0;
-        while i + 32 <= src.len() {
-            let mut c0 = [0u8; 16];
-            let mut c1 = [0u8; 16];
-            c0.copy_from_slice(&src[i..i + 16]);
-            c1.copy_from_slice(&src[i + 16..i + 32]);
-            let Some(n0) = ascii_nibbles(std::mem::transmute::<[u8; 16], __m128i>(c0)) else {
-                return false;
-            };
-            let Some(n1) = ascii_nibbles(std::mem::transmute::<[u8; 16], __m128i>(c1)) else {
-                return false;
-            };
-            let p0 = pack_nibbles(n0);
-            let p1 = pack_nibbles(n1);
-            let o = i / 2;
-            dst[o..o + 8].copy_from_slice(&p0);
-            dst[o + 8..o + 16].copy_from_slice(&p1);
-            i += 32;
-        }
-        while i + 16 <= src.len() {
-            let mut c0 = [0u8; 16];
-            c0.copy_from_slice(&src[i..i + 16]);
-            let Some(n0) = ascii_nibbles(std::mem::transmute::<[u8; 16], __m128i>(c0)) else {
-                return false;
-            };
-            let p0 = pack_nibbles(n0);
-            dst[i / 2..i / 2 + 8].copy_from_slice(&p0);
-            i += 16;
-        }
-        decode_scalar(&src[i..], &mut dst[i / 2..])
+    let mut i = 0;
+    while i + 32 <= src.len() {
+        let Some(n0) = ascii_nibbles(load16(&src[i..i + 16])) else {
+            return false;
+        };
+        let Some(n1) = ascii_nibbles(load16(&src[i + 16..i + 32])) else {
+            return false;
+        };
+        let p0 = pack_nibbles(n0);
+        let p1 = pack_nibbles(n1);
+        let o = i / 2;
+        dst[o..o + 8].copy_from_slice(&p0);
+        dst[o + 8..o + 16].copy_from_slice(&p1);
+        i += 32;
     }
+    while i + 16 <= src.len() {
+        let Some(n0) = ascii_nibbles(load16(&src[i..i + 16])) else {
+            return false;
+        };
+        let p0 = pack_nibbles(n0);
+        dst[i / 2..i / 2 + 8].copy_from_slice(&p0);
+        i += 16;
+    }
+    decode_scalar(&src[i..], &mut dst[i / 2..])
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -184,15 +175,30 @@ fn ascii_nibbles(v: std::arch::x86_64::__m128i) -> Option<std::arch::x86_64::__m
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "ssse3")]
 fn pack_nibbles(nibbles: std::arch::x86_64::__m128i) -> [u8; 8] {
-    use std::arch::x86_64::{__m128i, _mm_maddubs_epi16, _mm_packus_epi16, _mm_set1_epi16};
-    unsafe {
-        let packed16 = _mm_maddubs_epi16(nibbles, _mm_set1_epi16(0x0110));
-        let packed8 = _mm_packus_epi16(packed16, packed16);
-        let bytes = std::mem::transmute::<__m128i, [u8; 16]>(packed8);
-        let mut out = [0u8; 8];
-        out.copy_from_slice(&bytes[..8]);
-        out
-    }
+    use std::arch::x86_64::{
+        _mm_cvtsi128_si64, _mm_maddubs_epi16, _mm_packus_epi16, _mm_set1_epi16,
+    };
+    let packed16 = _mm_maddubs_epi16(nibbles, _mm_set1_epi16(0x0110));
+    let packed8 = _mm_packus_epi16(packed16, packed16);
+    _mm_cvtsi128_si64(packed8).to_le_bytes()
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "sse2")]
+#[inline]
+fn load16(bytes: &[u8]) -> std::arch::x86_64::__m128i {
+    let x = u128::from_le_bytes(bytes[..16].try_into().expect("load16 takes 16 bytes"));
+    std::arch::x86_64::_mm_set_epi64x((x >> 64) as i64, x as i64)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "sse2")]
+#[inline]
+fn store16(v: std::arch::x86_64::__m128i) -> [u8; 16] {
+    use std::arch::x86_64::{_mm_cvtsi128_si64, _mm_unpackhi_epi64};
+    let lo = _mm_cvtsi128_si64(v) as u64;
+    let hi = _mm_cvtsi128_si64(_mm_unpackhi_epi64(v, v)) as u64;
+    ((u128::from(hi) << 64) | u128::from(lo)).to_le_bytes()
 }
 
 #[must_use]
@@ -232,33 +238,29 @@ fn encode_scalar(src: &[u8], dst: &mut [u8]) {
 #[target_feature(enable = "ssse3")]
 fn encode_ssse3(src: &[u8], dst: &mut [u8]) {
     use std::arch::x86_64::{
-        __m128i, _mm_and_si128, _mm_set1_epi8, _mm_setr_epi8, _mm_shuffle_epi8, _mm_srli_epi16,
+        _mm_and_si128, _mm_set1_epi8, _mm_setr_epi8, _mm_shuffle_epi8, _mm_srli_epi16,
         _mm_unpackhi_epi8, _mm_unpacklo_epi8,
     };
-    unsafe {
-        let lut = _mm_setr_epi8(
-            b'0' as i8, b'1' as i8, b'2' as i8, b'3' as i8, b'4' as i8, b'5' as i8, b'6' as i8,
-            b'7' as i8, b'8' as i8, b'9' as i8, b'a' as i8, b'b' as i8, b'c' as i8, b'd' as i8,
-            b'e' as i8, b'f' as i8,
-        );
-        let mask = _mm_set1_epi8(0x0f);
-        let mut i = 0;
-        while i + 16 <= src.len() {
-            let mut chunk = [0u8; 16];
-            chunk.copy_from_slice(&src[i..i + 16]);
-            let v = std::mem::transmute::<[u8; 16], __m128i>(chunk);
-            let hi = _mm_and_si128(_mm_srli_epi16::<4>(v), mask);
-            let lo = _mm_and_si128(v, mask);
-            let hi_h = _mm_shuffle_epi8(lut, hi);
-            let lo_h = _mm_shuffle_epi8(lut, lo);
-            let t0 = std::mem::transmute::<__m128i, [u8; 16]>(_mm_unpacklo_epi8(hi_h, lo_h));
-            let t1 = std::mem::transmute::<__m128i, [u8; 16]>(_mm_unpackhi_epi8(hi_h, lo_h));
-            dst[i * 2..i * 2 + 16].copy_from_slice(&t0);
-            dst[i * 2 + 16..i * 2 + 32].copy_from_slice(&t1);
-            i += 16;
-        }
-        encode_scalar(&src[i..], &mut dst[i * 2..]);
+    let lut = _mm_setr_epi8(
+        b'0' as i8, b'1' as i8, b'2' as i8, b'3' as i8, b'4' as i8, b'5' as i8, b'6' as i8,
+        b'7' as i8, b'8' as i8, b'9' as i8, b'a' as i8, b'b' as i8, b'c' as i8, b'd' as i8,
+        b'e' as i8, b'f' as i8,
+    );
+    let mask = _mm_set1_epi8(0x0f);
+    let mut i = 0;
+    while i + 16 <= src.len() {
+        let v = load16(&src[i..i + 16]);
+        let hi = _mm_and_si128(_mm_srli_epi16::<4>(v), mask);
+        let lo = _mm_and_si128(v, mask);
+        let hi_h = _mm_shuffle_epi8(lut, hi);
+        let lo_h = _mm_shuffle_epi8(lut, lo);
+        let t0 = store16(_mm_unpacklo_epi8(hi_h, lo_h));
+        let t1 = store16(_mm_unpackhi_epi8(hi_h, lo_h));
+        dst[i * 2..i * 2 + 16].copy_from_slice(&t0);
+        dst[i * 2 + 16..i * 2 + 32].copy_from_slice(&t1);
+        i += 16;
     }
+    encode_scalar(&src[i..], &mut dst[i * 2..]);
 }
 
 pub fn decode(input: &str) -> Result<String> {
