@@ -995,7 +995,6 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 
-    #[cfg(unix)]
     #[test]
     fn follow_reports_directory_cycle_once() {
         let dir = scratch_walk("cycle");
@@ -1012,7 +1011,6 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 
-    #[cfg(unix)]
     #[test]
     fn classify_reports_vanished_paths() {
         let dir = scratch_walk("vanish");
@@ -1041,7 +1039,6 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 
-    #[cfg(unix)]
     #[test]
     fn skip_followed_dir_edges() {
         let dir = scratch_walk("skip_follow");
@@ -1124,7 +1121,6 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 
-    #[cfg(unix)]
     #[test]
     fn walk_helpers_and_for_each() {
         assert!(kind_from_ft(fs::symlink_metadata(".").unwrap().file_type()) == Kind::Dir);

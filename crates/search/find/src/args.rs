@@ -384,10 +384,8 @@ Operators:
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(unix)]
     use std::os::unix::ffi::OsStrExt;
 
-    #[cfg(unix)]
     #[test]
     fn bin_name_falls_back() {
         assert_eq!(bin_name(None), "hfd");

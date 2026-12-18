@@ -597,7 +597,6 @@ pub fn repo_sources(
 mod tests {
     use super::*;
     use std::fs;
-    #[cfg(unix)]
     use std::os::unix::ffi::OsStrExt;
     use std::sync::atomic::AtomicBool;
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -623,7 +622,6 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 
-    #[cfg(unix)]
     #[test]
     fn home_of_rejects_invalid_names() {
         assert!(home_of(b"").is_none());
@@ -720,7 +718,6 @@ mod tests {
         assert!(!config_bool(b""));
     }
 
-    #[cfg(unix)]
     #[test]
     fn config_bytes_sections_and_include() {
         let nanos = SystemTime::now()

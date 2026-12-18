@@ -1,5 +1,3 @@
-#![cfg(unix)]
-
 use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::ffi::OsStrExt;

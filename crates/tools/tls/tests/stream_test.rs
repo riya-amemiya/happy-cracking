@@ -1,5 +1,3 @@
-#![cfg(unix)]
-
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::IpAddr;
 use std::os::unix::net::UnixStream;
