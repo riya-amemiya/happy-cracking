@@ -21,6 +21,7 @@ flowchart LR
     internal --> grep["hc-grep as grep"]
     internal --> inflate["hc-inflate as inflate"]
     internal --> json["hc-json as json"]
+    internal --> memchr["hc-memchr as memchr"]
     internal --> par["hc-par as par"]
     internal --> pcre["hc-pcre as pcre"]
     internal --> noise["hc-noise as noise"]
@@ -33,21 +34,27 @@ flowchart LR
     find --> gnu
     find --> re
     find --> walker
+    fs --> memchr
     fs --> re
     fs --> ucd
+    gnu --> memchr
     gnu --> re
+    grep --> memchr
     grep --> re
     grep --> json
     grep --> par
+    walker --> memchr
     walker --> re
+    pcre --> memchr
     pcre --> re
     pcre --> ucd
+    re --> memchr
     re --> ucd
     url --> ucd
 ```
 
 Each arrow is a dependency in a `Cargo.toml`. `hc-args`, `hc-charset`,
-`hc-inflate`, `hc-json`, `hc-noise`, `hc-par`, and `hc-ucd` depend on no other crate of the workspace. `hc-internal` re-exports
+`hc-inflate`, `hc-json`, `hc-memchr`, `hc-noise`, `hc-par`, and `hc-ucd` depend on no other crate of the workspace. `hc-internal` re-exports
 `hc-ucd` as `hc_internal::ucd`, and `hc-pcre`
 also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
 `hc_internal::pcre::charset`.
@@ -65,6 +72,7 @@ also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
 | `ignore` | `hc-fs`, `crates/search/fs/src/ignore.rs` | `Ignore`, `load_ignore`, `glob_to_regex`, `read_ignore_file_with_limit`, and `MAX_IGNORE_FILE_BYTES` (16 MiB) | [Filesystem helpers](filesystem-helpers.md) |
 | `inflate` | `hc-inflate`, `crates/search/inflate` | `inflate`, `zlib`, `inflate_prefix`, `Prefix`, and `inflate_pieces` | [ZIP reader](zip.md) |
 | `json` | `hc-json`, `crates/search/json` | `ToJson`, `Key`, `Out`, `Object`, `Array`, `append`, `append_pretty`, `to_string`, `to_string_pretty`, `parse`, `to_value`, `Value`, `Number`, and `Error` | [JSON](json.md) |
+| `memchr` | `hc-memchr`, `crates/search/memchr` | `memchr`, `memchr2`, `memchr3`, `memrchr`, `count`, `frequency`, and `memmem::Finder` | [Byte search](memchr.md) |
 | `nfc` | `hc-fs`, `crates/search/fs/src/nfc.rs` | `precomposed` | [Filesystem helpers](filesystem-helpers.md) |
 | `noise` | `hc-noise`, `crates/crypto/noise` | ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points, and the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake | [Noise](noise.md) |
 | `par` | `hc-par`, `crates/search/par` | `threads`, `on_helper`, `lease`, `Lease`, `scope`, `Scope`, `run`, `find_map_any`, `find_map_any_init`, `find_map_chunks`, `map`, `map_init`, and `Index` | [Parallel loops](parallel.md) |
@@ -110,7 +118,7 @@ Every package of the workspace takes its version from `[workspace.package]`
 in the root `Cargo.toml`, which is `1.8.0`. `[workspace.dependencies]` lists
 every `hc-*` crate with its path and an `=` requirement on that version, for
 example `hc-internal = { path = "crates/search/internal", version =
-"=1.8.0" }`. `hc-internal` names its fourteen crates with
+"=1.8.0" }`. `hc-internal` names its fifteen crates with
 `workspace = true`, so a release of `hc-internal` depends on the crates of
 the same release. A version change edits `[workspace.package]` and every `=`
 requirement together, and the README of `hc-internal` shows the version in

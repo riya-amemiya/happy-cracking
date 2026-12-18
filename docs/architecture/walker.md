@@ -5,7 +5,7 @@
 its walker in `HiArgs::walk_builder_for` of `crates/app/hrg/src/hiargs.rs`,
 and the fd form of `hfd` builds its walker in `build_walker` of
 `crates/search/find/src/fd/walk.rs` in `hc-find`. The crate depends on `hc-re` for its globs
-and on `memchr`. [hgrep](hgrep.md) and [hfind](hfind.md)
+and on `hc-memchr`. [hgrep](hgrep.md) and [hfind](hfind.md)
 describe the commands, and [the regular expression engine](regex-engine.md)
 describes `hc-re`.
 [Why hgrep and hfind outrun ripgrep and fd](../hgrep-hfind-performance.md)

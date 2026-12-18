@@ -14,8 +14,8 @@ use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::sync::Arc;
 
+use hc_memchr::{memchr, memrchr};
 use hc_re::Regex;
-use memchr::{memchr, memrchr};
 
 use super::locale::{self, CharClass};
 use ast::{Look, Node, UnitSet};
@@ -461,7 +461,7 @@ struct Selector {
 
 #[derive(Clone, Debug)]
 enum LitFinder {
-    One(Box<memchr::memmem::Finder<'static>>),
+    One(Box<hc_memchr::memmem::Finder>),
     Many(Regex),
 }
 
@@ -483,9 +483,9 @@ enum Strategy {
 
 fn lit_finder(lits: &[Vec<u8>]) -> Option<LitFinder> {
     if let [one] = lits {
-        return Some(LitFinder::One(Box::new(
-            memchr::memmem::Finder::new(one).into_owned(),
-        )));
+        return Some(LitFinder::One(Box::new(hc_memchr::memmem::Finder::new(
+            one,
+        ))));
     }
     let mut pat = String::from("(?-u:");
     for (i, l) in lits.iter().enumerate() {

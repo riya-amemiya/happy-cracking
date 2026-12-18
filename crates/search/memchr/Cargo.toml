@@ -1,0 +1,12 @@
+[package]
+edition.workspace = true
+name = "hc-memchr"
+version.workspace = true
+description = "Byte search in safe Rust: the first or last place of one, two, or three bytes, the count of a byte, and a substring finder, written for happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

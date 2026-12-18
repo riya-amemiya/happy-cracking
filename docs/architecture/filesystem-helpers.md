@@ -22,7 +22,7 @@ own `gitignore` module.
 | `unixhome` | `home_of`, the home directory of a named user | Unix only |
 
 The crate depends on `hc-re` for the regular expressions of the rules, on
-`memchr`, and on macOS only on `hc-ucd`.
+`hc-memchr`, and on macOS only on `hc-ucd`.
 
 ## A repository's ignore rules
 

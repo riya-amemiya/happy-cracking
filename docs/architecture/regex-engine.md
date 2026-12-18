@@ -6,7 +6,7 @@ slices, and returns the same leftmost-first matches. The crate root exports
 `Regex`, `RegexBuilder`, `RegexSet`, `RegexSetBuilder`, `SetMatches`,
 `SetMatchesIter`, `Match`, `CaptureLocations`, `Error`, and `escape`. It
 reads its Unicode data from `hc-ucd` and searches bytes and substrings with
-`memchr`. The `regex` crate is only a dev-dependency, which the tests and the
+`hc-memchr`. The `regex` crate is only a dev-dependency, which the tests and the
 benchmark compare with.
 
 | Crate         | What it builds with `hc-re`                                       |
@@ -186,6 +186,16 @@ letters, digits, and `_` as word bytes, so a pattern with a Unicode word
 boundary sends every byte from `0x80` up to the quit state, which returns
 `GaveUp` too.
 
+`scan_fwd` and `find_rev` follow entries without flags in an inner loop of
+their own, which leaves only for an entry with a flag, an `UNKNOWN` entry,
+or the end of the scan. A transition back into the same state, such as the
+letters of `\w+` once the loop runs, goes to `stay` in `scan_fwd`, a
+function kept out of line that steps over every byte with the same entry,
+and to a loop of the same kind in `find_rev`. Keeping that loop out of the
+main loop leaves the registers of the main loop to the common entries, so a
+short scan, such as one path of a glob set, pays no more for each call than
+the plain loop.
+
 ## Searching
 
 ```mermaid
@@ -227,6 +237,28 @@ late therefore costs a linear search, not one long scan for each
 candidate. `fwd` also jumps with the prefilter or the split: a transition
 with the `START` flag, taken while no match is pending, asks `Skip::next`
 for the next candidate and restarts from there.
+
+A scan from a candidate does not read again the bytes that the literal
+search already compared. When the prefilter is one `Substring`, every match
+starts with its literal, so `find_prefixed` hands the literal to `scan_fwd`
+through `Prefixed`, and the scan starts after the literal in the state that
+the literal leads to from the start state. `Dfa::after` steps over the
+literal once for each context and keeps the state in `Cache::after`. When
+a step meets a match, a return to the start, the dead or the quit state, or
+a reset of the cache, it answers `DEAD`, and the scan reads the literal as
+before.
+The split skips the same way through `Past`, as
+[The inner literal split](#the-inner-literal-split) describes.
+
+The `Substring` prefilter and the literal of a split take their candidates
+through the `Ahead` of the prefilter memo. The first call of a search call
+runs `Finder::find` alone, so a search that needs one candidate costs one
+literal search. A later call takes up to `AHEAD`, 32, places at once from
+`Finder::find_many` and answers the calls after it from that batch, so a
+haystack in which most candidates fail costs one batch for each 32
+candidates instead of one literal search for each.
+`Matches::count` of a pattern that is one literal counts the places that
+`find_many` writes, skipping the places that overlap the match before.
 
 Before a search call borrows a cache, `Inner::find`, `Inner::shortest`, and
 `Inner::is_match` look for the first literal that a match needs, through
@@ -305,6 +337,22 @@ literal with `memmem`, runs a reverse DFA of the items before it back from
 there, and jumps to the leftmost start that the reverse DFA reaches. The
 byte outside the prefix stops every reverse scan at the previous occurrence,
 so the reverse scans read each byte at most once.
+
+`Split::build` also records the bytes that a match of the prefix can end
+with, and whether the prefix can match the empty string. Unless it can, an
+occurrence of the literal at the offset where the search began, or after a
+byte that is not one of them, cannot follow a match of the prefix, so it
+costs no reverse scan. A split whose literal holds a byte outside the
+prefix is exact: every start that the reverse DFA reaches from an occurrence
+gives a match that ends at the same place. The forward scan therefore asks
+the reverse scan for the first start that it meets, the one nearest to the
+literal, instead of the leftmost one, since the reverse scan from the end
+of the match finds the leftmost start later. When the forward scan jumps to
+that start, `Past` also hands it the end of the literal, and the scan starts
+there in the state that `Dfa::after` computes from the bytes up to that end
+and keeps in `Cache::past` for each context. A pattern with a Unicode word
+boundary skips this, because its states depend on more than the byte before
+them.
 
 When every byte of the literal can occur in the prefix, `Split::build`
 takes the literal only when the prefix cannot match a space and the literal
@@ -412,6 +460,7 @@ check every one of these rules against it.
 | `MAX_LENGTH`           | 16              | `prefilter.rs`                        | Bytes of one prefilter literal                          |
 | `MAX_TERMS`            | 12              | `columns.rs`                          | Byte pairs of a `Columns` search                        |
 | `SPLIT_COST`           | 8               | `split.rs`                            | Factor on the rate of a split literal                   |
+| `AHEAD`                | 32              | `prefilter.rs`                        | Places of a literal that one batch of `find_many` keeps |
 
 ## Tests
 

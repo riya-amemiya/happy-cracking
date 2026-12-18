@@ -619,7 +619,7 @@ impl<'a> Vm<'a> {
                 pos = lim;
             }
             Item::Any if !self.prog.utf && self.prog.newline == Newline::Lf => {
-                let stop = memchr::memchr(b'\n', &h[pos..lim]).map_or(lim, |i| pos + i);
+                let stop = hc_memchr::memchr(b'\n', &h[pos..lim]).map_or(lim, |i| pos + i);
                 count = (stop - pos) as u32;
                 pos = stop;
             }
@@ -1648,7 +1648,7 @@ impl<'a> Vm<'a> {
                     };
                     if want != u16::MAX && step <= 1 {
                         let b = want as u8;
-                        match memchr::memrchr(b, &self.hay[min_pos..=np]) {
+                        match hc_memchr::memrchr(b, &self.hay[min_pos..=np]) {
                             Some(i) => np = min_pos + i,
                             None => continue,
                         }

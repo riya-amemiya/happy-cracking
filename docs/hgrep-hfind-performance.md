@@ -145,7 +145,7 @@ ents   [start 0,  len 4,  File]
 In `crates/search/grep/src/regex/mod.rs`, `Config::is_fixed_strings` treats the patterns as fixed strings when case-insensitive matching is not requested, smart case is either off or sees an uppercase letter in a pattern, none of them contains a line terminator, and either fixed-string mode is on or no pattern contains a regex meta character.
 An uppercase letter turns smart case into case-sensitive matching, so such a pattern takes the same path as one searched without smart case.
 `RegexMatcherBuilder::build_many` then builds a `FastLine` when there is exactly one non-empty fixed string, the matcher has a line terminator (always the case outside multiline mode), and neither word nor whole-line matching is requested.
-`RegexMatcher::find_at` then calls `FastLine::find_at`, which is `memchr::memmem::Finder::find`.
+`RegexMatcher::find_at` then calls `FastLine::find_at`, which is `hc_memchr::memmem::Finder::find`.
 
 In `grep-regex`, `RegexMatcher::find_at` always calls `regex_automata::meta::Regex::find`.
 Its own literal regex, `fast_line_regex`, is used only by `find_candidate_line`.
@@ -160,7 +160,7 @@ flowchart TD
     c3 -- "no" --> re
     c3 -- "yes" --> c4{"line terminator set, no word or whole-line mode?"}
     c4 -- "no" --> re
-    c4 -- "yes" --> mm["memchr::memmem::Finder"]
+    c4 -- "yes" --> mm["hc_memchr::memmem::Finder"]
 ```
 
 ### 6. The default thread count is not capped at 12

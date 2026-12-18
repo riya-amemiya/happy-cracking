@@ -33,20 +33,24 @@
 //! the position and the target without scanning, so each reverse scan
 //! starts past the occurrence of the previous one.
 
-use memchr::memmem::Finder;
+use hc_memchr::frequency;
+use hc_memchr::memmem::Finder;
 
 use super::dfa::{self, Dfa, GaveUp};
 use super::hir::{Class, Hir};
 use super::nfa::{self, Nfa};
-use super::prefilter::{RARE, frequency, rate};
+use super::prefilter::{Ahead, RARE, rate};
 
 const SPLIT_COST: u32 = 8;
 
 pub(crate) struct Split {
-    finder: Finder<'static>,
+    finder: Finder,
     nfa: Nfa,
     dfa: Dfa,
     score: u32,
+    ends: [bool; 256],
+    empty: bool,
+    exact: bool,
 }
 
 fn strip(hir: &Hir) -> &Hir {
@@ -87,6 +91,29 @@ fn mark(hir: &Hir, alphabet: &mut [bool; 256]) {
                 mark(item, alphabet);
             }
         }
+    }
+}
+
+fn ends(hir: &Hir, set: &mut [bool; 256]) -> bool {
+    match hir {
+        Hir::Empty | Hir::Look(_) => true,
+        Hir::Literal(bytes) => match bytes.last() {
+            Some(&b) => {
+                set[usize::from(b)] = true;
+                false
+            }
+            None => true,
+        },
+        Hir::Class(_) => {
+            mark(hir, set);
+            false
+        }
+        Hir::Repeat { min, sub, .. } => ends(sub, set) || *min == 0,
+        Hir::Capture { sub, .. } => ends(sub, set),
+        Hir::Concat(items) => items.iter().rev().all(|item| ends(item, set)),
+        Hir::Alt(items) => items
+            .iter()
+            .fold(false, |empty, item| ends(item, set) | empty),
     }
 }
 
@@ -169,11 +196,16 @@ impl Split {
         };
         let nfa = nfa::compile(&prefix, groups, true, term, size_limit).ok()?;
         let dfa = Dfa::new(&nfa, true, true, false, dfa_limit);
+        let mut set = [false; 256];
+        let empty = ends(&prefix, &mut set);
         Some(Split {
-            finder: Finder::new(lit).into_owned(),
+            finder: Finder::new(lit),
             nfa,
             dfa,
             score: rate(lit).saturating_mul(SPLIT_COST),
+            ends: set,
+            empty,
+            exact: best.is_some(),
         })
     }
 
@@ -191,22 +223,37 @@ impl Split {
         hay: &[u8],
         at: usize,
         last: &mut Option<(usize, usize)>,
-    ) -> Result<Option<usize>, GaveUp> {
+        ahead: &mut Ahead,
+        earliest: bool,
+    ) -> Result<Option<(usize, usize)>, GaveUp> {
         if let Some((found, start)) = *last
             && at <= found
         {
-            return Ok(Some(at.max(start)));
+            return Ok(Some(self.past(at.max(start), start, found)));
         }
         let mut from = at;
-        while let Some(i) = hay.get(from..).and_then(|rest| self.finder.find(rest)) {
-            let j = from + i;
-            if let Some(start) = self.dfa.find_rev(&self.nfa, cache, hay, at, j)? {
+        while let Some(j) = ahead.find(&self.finder, hay, from) {
+            if self.reachable(hay, at, j)
+                && let Some(start) =
+                    self.dfa
+                        .find_rev(&self.nfa, cache, hay, at, j, earliest && self.exact)?
+            {
                 *last = Some((j, start));
-                return Ok(Some(start));
+                return Ok(Some(self.past(start, start, j)));
             }
             from = j + 1;
         }
         Ok(None)
+    }
+
+    #[inline]
+    fn past(&self, target: usize, start: usize, found: usize) -> (usize, usize) {
+        let end = if self.exact && target == start {
+            found + self.finder.needle().len()
+        } else {
+            0
+        };
+        (target, end)
     }
 
     /// [`Split::next`] for a caller that looked for the literal before it
@@ -220,15 +267,28 @@ impl Split {
         at: usize,
         mut found: Option<usize>,
         last: &mut Option<(usize, usize)>,
+        ahead: &mut Ahead,
     ) -> Result<Option<usize>, GaveUp> {
         while let Some(j) = found {
-            if let Some(start) = self.dfa.find_rev(&self.nfa, cache, hay, at, j)? {
+            if self.reachable(hay, at, j)
+                && let Some(start) = self.dfa.find_rev(&self.nfa, cache, hay, at, j, false)?
+            {
                 *last = Some((j, start));
                 return Ok(Some(start));
             }
-            found = self.literal(hay, j + 1);
+            found = ahead.find(&self.finder, hay, j + 1);
         }
         Ok(None)
+    }
+
+    #[inline]
+    pub(crate) fn first(&self, hay: &[u8], from: usize, ahead: &mut Ahead) -> Option<usize> {
+        ahead.find(&self.finder, hay, from)
+    }
+
+    #[inline]
+    fn reachable(&self, hay: &[u8], at: usize, j: usize) -> bool {
+        self.empty || (j > at && self.ends[usize::from(hay[j - 1])])
     }
 
     /// The first place at or after `from` where the literal starts. A

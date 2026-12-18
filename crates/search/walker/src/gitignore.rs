@@ -201,7 +201,7 @@ impl GitignoreBuilder {
         let mut rest = data.as_slice();
         while !rest.is_empty() {
             lineno += 1;
-            let (raw, next) = match memchr::memchr(b'\n', rest) {
+            let (raw, next) = match hc_memchr::memchr(b'\n', rest) {
                 Some(i) => {
                     let line = &rest[..i];
                     (line.strip_suffix(b"\r").unwrap_or(line), &rest[i + 1..])

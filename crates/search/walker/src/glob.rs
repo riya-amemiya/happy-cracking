@@ -866,10 +866,10 @@ impl<'a> Candidate<'a> {
     }
 
     fn from_cow(path: Cow<'a, [u8]>) -> Candidate<'a> {
-        let base = memchr::memrchr(b'/', &path).map_or(0, |i| i + 1);
+        let base = hc_memchr::memrchr(b'/', &path).map_or(0, |i| i + 1);
         let has_base = !path.is_empty() && &path[base..] != b"..";
         let ext = if has_base {
-            memchr::memrchr(b'.', &path[base..]).map_or(path.len(), |i| base + i)
+            hc_memchr::memrchr(b'.', &path[base..]).map_or(path.len(), |i| base + i)
         } else {
             path.len()
         };
