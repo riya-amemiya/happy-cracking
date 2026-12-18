@@ -54,7 +54,11 @@ handshake with the server used.
 
 A ticket expires when its lifetime is not 0 and its receipt time in seconds
 plus the lifetime lies before the current second, and a TLS 1.2 session in
-the same way with the lifetime of its ticket, 0 when it has none.
+the same way with the lifetime of its ticket, 0 when it has none. `Drop` of a
+ticket overwrites its PSK with zeros, and `Drop` of a TLS 1.2 session
+overwrites its master secret, so eviction from the cache, `take_ticket`, and
+`remove_tls12` leave those bytes as zeros. A clone of a TLS 1.2 session keeps
+its own copy of the master secret until that clone is dropped.
 
 ## Records
 
