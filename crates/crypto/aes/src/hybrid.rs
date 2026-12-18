@@ -35,7 +35,7 @@ fn plan() -> Plan {
     *PLAN.get_or_init(default_plan)
 }
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(fuzzing)))]
 #[inline]
 fn default_plan() -> Plan {
     use core::arch::x86_64::__cpuid;
@@ -65,7 +65,7 @@ fn default_plan() -> Plan {
     }
 }
 
-#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[cfg(not(any(all(target_arch = "x86_64", not(fuzzing)), target_arch = "aarch64")))]
 fn default_plan() -> Plan {
     Plan {
         paired_encryption: false,

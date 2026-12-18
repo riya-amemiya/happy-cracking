@@ -236,6 +236,9 @@ and Hygon processors before family `0x1a` pair both directions, Intel
 processors of family 6 with model `0x6a` or `0x6c`, the Ice Lake Xeons, pair
 encryption only, and every other x86_64 processor uses `TableAes` alone.
 aarch64 pairs both directions, and other architectures use `TableAes` alone.
+A build with `--cfg fuzzing`, which `cargo fuzz` passes, leaves the `cpuid`
+path out and uses `TableAes` alone on x86_64, because the toolchain of the
+ClusterFuzzLite image still declares `__cpuid` an unsafe function.
 The choice follows timings of 4095 blocks in one process on the runners of
 CI. The pairs finished sooner in both directions on the AMD EPYC 7763 and
 9V74, of family `0x19`, and on Apple M1, and for encryption on the Xeon 8370C,
