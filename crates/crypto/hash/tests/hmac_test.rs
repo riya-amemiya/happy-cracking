@@ -245,3 +245,16 @@ fn run_rejects_oversized_hmac_message() {
         "oversized HMAC CLI input must be rejected before MAC computation"
     );
 }
+
+#[test]
+fn ct_eq_accepts_equal_slices() {
+    assert!(hmac::ct_eq(b"abcd", b"abcd"));
+    assert!(hmac::ct_eq(b"", b""));
+}
+
+#[test]
+fn ct_eq_rejects_mismatch_and_unequal_length() {
+    assert!(!hmac::ct_eq(b"abcd", b"abce"));
+    assert!(!hmac::ct_eq(b"abc", b"abcd"));
+    assert!(!hmac::ct_eq(b"abcd", b"abc"));
+}
