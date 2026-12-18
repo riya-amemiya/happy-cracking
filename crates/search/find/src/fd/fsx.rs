@@ -27,11 +27,15 @@ pub(super) fn is_existing_directory(path: &Path) -> bool {
 }
 
 pub(super) fn strip_current_dir(path: &Path) -> &Path {
-    let bytes = path.as_os_str().as_encoded_bytes();
-    if bytes.len() > 2 && bytes.starts_with(b"./") && bytes[2] != b'/' && bytes[2] != b'.' {
-        let rest = &bytes[2..];
-        if !rest.ends_with(b"/") && !rest.windows(2).any(|w| w == b"//" || w == b"/.") {
-            return Path::new(unsafe { OsStr::from_encoded_bytes_unchecked(rest) });
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let bytes = path.as_os_str().as_bytes();
+        if bytes.len() > 2 && bytes.starts_with(b"./") && bytes[2] != b'/' && bytes[2] != b'.' {
+            let rest = &bytes[2..];
+            if !rest.ends_with(b"/") && !rest.windows(2).any(|w| w == b"//" || w == b"/.") {
+                return Path::new(OsStr::from_bytes(rest));
+            }
         }
     }
     path.strip_prefix(".").unwrap_or(path)

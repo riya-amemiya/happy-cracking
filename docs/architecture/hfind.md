@@ -223,7 +223,7 @@ from the `hc_args::Matches` and packs the switches of `FLAG_IDS` into
 `--gen-completions` from the same table. The
 [command line parser](args.md) describes the parsing, the errors, the help,
 and the completions. The width of the help is the terminal width that
-`terminal_width` reads with `ioctl` from standard output, standard error, or
+`terminal_width` reads with `rustix::termios::tcgetwinsize` from standard output, standard error, or
 standard input, then `COLUMNS`, then 100, and never more than 98.
 `hc_args::help::print` lays out and wraps the help text to that width.
 

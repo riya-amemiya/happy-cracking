@@ -14,7 +14,7 @@ hc-re.workspace = true
 hc-walker.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-rustix.workspace = true
+rustix = { workspace = true, features = ["system", "termios"] }
 
 [lints]
 workspace = true

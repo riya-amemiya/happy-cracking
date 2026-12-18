@@ -25,17 +25,11 @@ fn read_hostname_output_with_limit<R: Read>(reader: R, max_bytes: usize) -> io::
 
 #[cfg(unix)]
 fn platform_hostname() -> Option<String> {
-    unsafe extern "C" {
-        fn gethostname(name: *mut std::ffi::c_char, len: usize) -> std::ffi::c_int;
-    }
-    let mut buf = vec![0u8; 256];
-    let rc = unsafe { gethostname(buf.as_mut_ptr().cast(), buf.len()) };
-    if rc != 0 {
-        return None;
-    }
-    let end = buf.iter().position(|&b| b == 0)?;
-    buf.truncate(end);
-    String::from_utf8(buf).ok()
+    rustix::system::uname()
+        .nodename()
+        .to_str()
+        .ok()
+        .map(str::to_owned)
 }
 
 #[cfg(not(unix))]

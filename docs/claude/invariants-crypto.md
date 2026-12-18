@@ -179,6 +179,6 @@
   Quoted-Printable matches a byte by byte reference in its tests.
   `const` assertions in `nato.rs` and `semaphore.rs` stop the build when a
   decode table misses a code.
-- `unsafe` in these crates appears only in the SIMD code of
-  `crates/crypto/encoding/src/hex.rs`, `crates/crypto/cipher/src/rot.rs`, and
-  `crates/crypto/cipher/src/atbash.rs`.
+- `unsafe` in these crates appears only in the two calls of
+  `crates/crypto/encoding/src/hex.rs` into its `#[target_feature]` functions.
+  `rot.rs` and `atbash.rs` stay scalar loops that LLVM vectorizes.
