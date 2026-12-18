@@ -2,8 +2,9 @@
 
 `hc-memchr`, in `crates/search/memchr`, finds the first or the last place of
 a byte, the first place of any of two or three bytes, the count of a byte,
-and the first place of a substring. It depends on no crate and has no
-`unsafe`. The prefilters of `hc-re` and `hc-pcre`, as
+and the first place of a substring. It depends on no crate, and its only
+`unsafe` code is in `simd`, which reads the high bit of each byte of a block
+with SSE2 or AVX2 instructions on x86_64. The prefilters of `hc-re` and `hc-pcre`, as
 [regex-engine.md](regex-engine.md) and [pcre.md](pcre.md) describe, the
 line splitting of `hc-grep` and `hrg`, as
 [searcher-and-printer.md](searcher-and-printer.md) and
@@ -41,12 +42,21 @@ SSE2 and on aarch64 with NEON, and for each 32 bytes on x86_64 when the build
 targets `x86-64-v3`, as `.cargo/config.toml` of the repository does on
 Linux. Without AVX2, a scan for an absent byte runs at about 0.6 of the
 speed of a scan that picks AVX2 at run time when the text is in the first
-level of the cache, and at about 0.8 when it is in the second, because safe
-Rust reaches no instruction that the build target does not enable. Once a block of 64 holds a match, the place
-inside it is the minimum, or for `memrchr` the maximum, over the block of the
-offset of each byte that matched, read from a table of the offsets 0 to 63,
-which compiles to vector compares, selects, and one horizontal minimum with
-no branch. A haystack shorter than 64 bytes is read as 8-byte words, where a
+level of the cache, and at about 0.8 when it is in the second, because the
+crate uses no instruction that the build target does not enable. Once a block
+of 64 holds a match on x86_64, `simd::high_bits` turns the compare
+of each byte into one bit of a 64-bit mask, with `_mm256_movemask_epi8` on
+each 32 bytes when the build enables AVX2, with `_mm_movemask_epi8` on each
+16 bytes otherwise, and `trailing_zeros` or, for `memrchr`,
+`leading_zeros` names the place. The compiler turns no loop that sets one bit
+for each compare into these instructions, so on other targets the place is
+the minimum, or for `memrchr` the maximum, over the block of the offset of
+each byte that matched, read from a table of the offsets 0 to 63, which
+compiles to vector compares, selects, and one horizontal minimum with no
+branch. aarch64 has no `movemask`, and a mask built with NEON from an `and`
+with the bit of each place and an add across each 8 bytes made `memchr` and
+`memrchr` of a common byte about 0.65 to 0.85 of the speed of the table on the
+macOS arm64 runner of GitHub Actions, so aarch64 uses the table. A haystack shorter than 64 bytes is read as 8-byte words, where a
 SWAR expression leaves the high bit set in each byte that matched, and
 `trailing_zeros` or `leading_zeros` names the first or the last of them.
 
@@ -60,12 +70,15 @@ byte and a test of one word, and picks a path by the length of the haystack.
 | Below 8 | A loop over the bytes |
 | 8 to 15 | The word at the start, then the words after it, the last one overlapping the one before |
 | 16 to 63 | One vector test of the first and the last 16 bytes, or of the first and the last 32 bytes from 32 on, which together cover the haystack, then the words |
-| 64 and more | One block of 64 at the start, tested 16 bytes at a time, blocks of 128 from the first address that is a multiple of 64, whose 64-byte halves are tested once the whole block holds a match, blocks of 64, and a last block of 64 that overlaps the one before |
+| 64 and more | One block of 64 at the start, tested 32 bytes at a time on x86_64 and 16 bytes at a time elsewhere, blocks of 128 from the first address that is a multiple of 64, whose 64-byte halves are tested once the whole block holds a match, blocks of 64, and a last block of 64 that overlaps the one before |
 
 The first block is tested before the others because a match near the start,
-such as the end of a short line, is common. It is tested 16 bytes at a time,
-and the first 16 bytes that hold a match give the place from their two words
-with the SWAR expression, which costs less than the minimum over 64 bytes. The
+such as the end of a short line, is common. On x86_64 its two
+halves of 32 bytes are tested in turn, and the mask of the first half that
+holds a match gives the place. On other targets it is tested 16 bytes at a
+time, and the first 16 bytes that hold a match give the place from their two
+words with the SWAR expression, which costs less than the minimum over 64
+bytes. The
 blocks after it start at a multiple of 64 in memory, so no load crosses a
 cache line, and the blocks of 128 make one mask test for two blocks on a long
 haystack without a match. The loop over the blocks of 128 moves the start of
@@ -78,8 +91,9 @@ The window test of `memchr2` and `memchr3` takes the minimum of the `xor` of
 a byte with each needle, which is zero only where one of them matched, and
 their block test combines the compares with each needle.
 
-`memrchr` runs the same paths from the end. It tests the last block of 64,
-16 bytes at a time from its end, moves the end of the next block to a
+`memrchr` runs the same paths from the end. It tests the last block of 64
+from its end, 32 bytes at a time with the mask on x86_64 and 16
+bytes at a time elsewhere, moves the end of the next block to a
 multiple of 64 in memory, walks blocks of 128 and of 64 backwards, and tests
 the first block, which overlaps the one after it. Its word tests, in the last
 block and below 64 bytes, are exact in every byte, because they take the
@@ -133,7 +147,8 @@ such loop into vector instructions. `earliest` checks the candidates in the
 order of the bits, skips a place after the earliest match it has found, and
 returns that match, so the mask needs no reordering before the checks.
 `find_many` writes every match in order, so it takes the mask from `bits`,
-which puts the places in order with three steps of a bit matrix transpose.
+which on x86_64 reads the places in order with `simd::high_bits`,
+and elsewhere puts them in order with three steps of a bit matrix transpose.
 Each candidate is compared with the needle as two words under a mask, so a
 check costs the same at every candidate, and a candidate less than 16 bytes
 before the end of the haystack, where those words would read past it, goes
@@ -153,8 +168,8 @@ most places.
 `blocks` tests blocks of 64 places with one vector test of both bytes and
 takes the candidates of a block that holds one from `bits`, in order, and
 tests the places after the last block of 64 in blocks of 32, whose
-candidates it gathers into a 32-bit mask with one multiplication for each 8
-places. A needle of
+candidates it gathers into a 32-bit mask with `simd::high_bits` on x86_64,
+and with one multiplication for each 8 places elsewhere. A needle of
 more than 16 bytes compares its first 16 bytes as two words before the rest.
 `blocks` counts the bytes that the checks compare, and once a block finds
 the count past four times its offset plus 1024, it builds `TwoWay` for the
@@ -190,7 +205,10 @@ the set.
 
 `crates/search/memchr/src/tests.rs` compares each function with a scan of
 every byte or every window, over haystacks of every length below 600 with
-the byte at every offset and over random text of small and large alphabets.
+the byte at every offset and over random text of small and large alphabets,
+and `memchr`, `memchr2`, `memchr3`, and `memrchr` with the byte at every
+offset of slices of lengths around 64, 128, 192, and 256 from 64 start
+addresses, so every half of a block and every alignment is covered.
 It pins a zero byte among bytes of every value, `0xfe` among bytes of
 `0xff`, where a test that drops the high bit would also find `0x7f`, and
 slices of a larger buffer whose next byte is the needle, so a read past the
