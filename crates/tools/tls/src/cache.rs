@@ -1,8 +1,14 @@
 use std::collections::{HashMap, VecDeque};
+use std::hint::black_box;
 
 use hc_tls_provider::kx::Group;
 
 use crate::suites::Suite;
+
+fn wipe_secret(secret: &mut [u8]) {
+    secret.fill(0);
+    black_box(secret);
+}
 
 const MAX_SERVERS: usize = 256;
 const MAX_TICKETS: usize = 8;
@@ -22,6 +28,12 @@ impl Ticket {
     }
 }
 
+impl Drop for Ticket {
+    fn drop(&mut self) {
+        wipe_secret(&mut self.psk);
+    }
+}
+
 #[derive(Clone)]
 pub struct Tls12Session {
     pub suite: Suite,
@@ -36,6 +48,12 @@ pub struct Tls12Session {
 impl Tls12Session {
     pub fn expired(&self, now: u64) -> bool {
         self.lifetime != 0 && self.received + u64::from(self.lifetime) < now
+    }
+}
+
+impl Drop for Tls12Session {
+    fn drop(&mut self) {
+        wipe_secret(&mut self.master);
     }
 }
 
@@ -97,5 +115,34 @@ impl Cache {
 
     pub fn set_kx_hint(&mut self, key: &str, group: Group) {
         self.entry(key).kx_hint = Some(group);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::suites::SUITES;
+
+    #[test]
+    fn wipe_secret_overwrites_bytes() {
+        let mut secret = vec![0x5a; 32];
+        wipe_secret(&mut secret);
+        assert!(secret.iter().all(|&byte| byte == 0));
+    }
+
+    #[test]
+    fn clone_of_tls12_session_keeps_its_master_after_original_drops() {
+        let original = Tls12Session {
+            suite: SUITES[0],
+            session_id: vec![1],
+            ticket: vec![2],
+            master: vec![0x11, 0x22, 0x33, 0x44],
+            ems: true,
+            lifetime: 60,
+            received: 1,
+        };
+        let cloned = original.clone();
+        drop(original);
+        assert_eq!(cloned.master, [0x11, 0x22, 0x33, 0x44]);
     }
 }
