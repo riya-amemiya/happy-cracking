@@ -4,7 +4,8 @@ The GitHub Actions workflow (`.github/workflows/static-check.yml`) runs on PRs a
 
 1. **Build** - `cargo build --workspace --verbose`
 2. **Test** - `cargo test --workspace --verbose`
-3. **Lint** - `cargo +nightly fmt --all -- --check`, `cargo +nightly clippy --workspace -- -D warnings`, and `cargo +nightly fmt --manifest-path fuzz/Cargo.toml -- --check`
+3. **Portable** - `cargo build --workspace --verbose` and `cargo test --workspace --verbose` on `macos-latest` (aarch64), on `windows-latest`, and on `ubuntu-latest` with `RUSTFLAGS="-C target-cpu=x86-64"`, which replaces the `target-cpu=x86-64-v3` of `.cargo/config.toml` so the crates are built and tested for x86-64 CPUs without AVX2
+4. **Lint** - `cargo +nightly fmt --all -- --check`, `cargo +nightly clippy --workspace -- -D warnings`, and `cargo +nightly fmt --manifest-path fuzz/Cargo.toml -- --check`
 
 All checks must pass before merging. The Mergify merge queue in `.mergify.yml` also requires the `CodeQL` check, and the ClusterFuzzLite `PR (address)` check whenever the pull request touches a path that triggers `cflite_pr.yml`. `conflict_resolvers` with `auto: true` has Mergify merge `main` into a pull request that conflicts with it and push that merge commit to the branch of the pull request when its strategies settle every conflicting file. It pushes nothing to a draft, a queued pull request, or a Dependabot pull request. `batch_size: 20` lets the queue test up to 20 queued pull requests in one CI run, so a stack of pull requests up to that length is tested in one batch.
 
