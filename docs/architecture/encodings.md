@@ -150,12 +150,12 @@ and its distance to `'a'` with bit 5 set plus 10, and a flag that is zero
 only for a hex digit, so no branch depends on the character. `encode_into`
 turns 32 bytes into 64 characters per step in `encode_wide`, which computes
 the high and the low digits of the 32 bytes before it interleaves them, and
-`decode_into` turns 32 characters into 16 bytes per step in `decode_wide`,
-which reads the two digit values of each byte as one little-endian 16-bit
-word and multiplies it by `0x1001`, so bits 8 to 15 of the product hold the
-high digit above the low one, and ORs the flags of every step into one array
-and checks it once at the end, so one bad character anywhere fails the whole
-decode. LLVM compiles
+`decode_into` turns 32 characters into 16 bytes per step. It reads the two
+digit values of each byte as one little-endian 16-bit word and multiplies it
+by `0x1001`, so bits 8 to 15 of the product hold the high digit above the low
+one, and ORs the flag of each of the 32 characters into its own byte of one
+32-byte array, which it checks once at the end, so one bad character anywhere
+fails the whole decode. LLVM compiles
 both to SSE2 on x86_64. On aarch64, `encode_into` runs `encode_scalar` over
 every byte, because LLVM turns that loop into interleaving stores there and
 `encode_wide` into one lane at a time. `low_digit` computes the digit through
