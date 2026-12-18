@@ -102,13 +102,24 @@ fn decode_into(src: &[u8], dst: &mut [u8]) -> bool {
     debug_assert!(dst.len() >= src.len() / 2);
     let (wide, rest) = src.as_chunks::<32>();
     let (head, tail) = dst.split_at_mut(wide.len() * 16);
-    let mut flags = [0u8; 16];
+    let mut flags = [0u8; 32];
     for (src, dst) in wide.iter().zip(head.as_chunks_mut::<16>().0) {
-        *dst = decode_wide(src, &mut flags);
+        let mut values = [0u8; 32];
+        for ((value, flag), &digit) in values.iter_mut().zip(flags.iter_mut()).zip(src) {
+            let (nibble, bad) = nibble(digit);
+            *value = nibble;
+            *flag |= bad;
+        }
+        let mut words = [0u16; 16];
+        for (word, pair) in words.iter_mut().zip(values.as_chunks::<2>().0) {
+            *word = u16::from_le_bytes(*pair);
+        }
+        *dst = words.map(|word| (word.wrapping_mul(0x1001) >> 8) as u8);
     }
-    flags == [0; 16] && decode_scalar(rest, tail)
+    flags == [0; 32] && decode_scalar(rest, tail)
 }
 
+#[inline]
 fn nibble(digit: u8) -> (u8, u8) {
     let number = digit.wrapping_sub(b'0');
     let letter = (digit | 0x20).wrapping_sub(b'a');
@@ -116,34 +127,6 @@ fn nibble(digit: u8) -> (u8, u8) {
         number.min(letter.saturating_add(10)),
         number.saturating_sub(9).min(letter.saturating_sub(5)),
     )
-}
-
-fn nibbles(src: &[u8; 16], flags: &mut [u8; 16]) -> [u8; 16] {
-    let mut values = [0u8; 16];
-    for ((value, flag), &digit) in values.iter_mut().zip(flags.iter_mut()).zip(src) {
-        let (nibble, bad) = nibble(digit);
-        *value = nibble;
-        *flag |= bad;
-    }
-    values
-}
-
-#[inline]
-fn decode_wide(src: &[u8; 32], flags: &mut [u8; 16]) -> [u8; 16] {
-    let (halves, _) = src.as_chunks::<16>();
-    let first = nibbles(&halves[0], flags);
-    let second = nibbles(&halves[1], flags);
-    let mut words = [0u16; 16];
-    for (word, pair) in words.iter_mut().zip(
-        first
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .chain(second.as_chunks::<2>().0),
-    ) {
-        *word = u16::from_le_bytes(*pair);
-    }
-    words.map(|word| (word.wrapping_mul(0x1001) >> 8) as u8)
 }
 
 #[inline]
