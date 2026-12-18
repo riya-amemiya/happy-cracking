@@ -54,7 +54,6 @@ pub struct Finder {
     b3: u8,
     head: [u64; 2],
     mask: [u64; 2],
-    two_way: TwoWay,
 }
 
 impl Finder {
@@ -73,7 +72,6 @@ impl Finder {
             b3: byte(i3),
             head: [word(needle, 0), word(needle, WORD)],
             mask: [ones(needle.len()), ones(needle.len().saturating_sub(WORD))],
-            two_way: TwoWay::new(needle),
         }
     }
 
@@ -391,7 +389,7 @@ impl Finder {
                     return Some(q);
                 }
                 if work > 4 * p + 1024 {
-                    return self.two_way.find(&self.needle, hay, p + WIDE);
+                    return TwoWay::new(&self.needle).find(&self.needle, hay, p + WIDE);
                 }
             }
         }
@@ -403,7 +401,7 @@ impl Finder {
                     return Some(q);
                 }
                 if work > 4 * p + 1024 {
-                    return self.two_way.find(&self.needle, hay, p + BLOCK);
+                    return TwoWay::new(&self.needle).find(&self.needle, hay, p + BLOCK);
                 }
             }
             p += BLOCK;
@@ -653,12 +651,24 @@ fn pair(needle: &[u8]) -> (usize, usize) {
     if needle.len() < 2 {
         return (0, 0);
     }
-    let rank = |i: usize| crate::frequency(needle[i]);
-    let i1 = (0..needle.len()).min_by_key(|&i| rank(i)).unwrap_or(0);
-    let other = (0..needle.len())
-        .filter(|&i| needle[i] != needle[i1])
-        .min_by_key(|&i| (rank(i), usize::MAX - i.abs_diff(i1)));
-    let i2 = other.unwrap_or(usize::from(i1 == 0));
+    let mut i1 = 0;
+    let mut low = u32::MAX;
+    for (i, &b) in needle.iter().enumerate() {
+        let rank = crate::frequency(b);
+        if rank < low {
+            low = rank;
+            i1 = i;
+        }
+    }
+    let b1 = needle[i1];
+    let mut i2 = usize::from(i1 == 0);
+    let (mut low, mut far) = (u32::MAX, 0);
+    for (i, &b) in needle.iter().enumerate() {
+        let (rank, gap) = (crate::frequency(b), i.abs_diff(i1));
+        if b != b1 && (rank < low || rank == low && gap > far) {
+            (low, far, i2) = (rank, gap, i);
+        }
+    }
     (i1, i2)
 }
 

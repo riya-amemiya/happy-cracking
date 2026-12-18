@@ -158,7 +158,22 @@ fn count_words(n: u8, bytes: &[u8]) -> usize {
 }
 
 #[must_use]
+#[inline]
 pub fn frequency(byte: u8) -> u32 {
+    u32::from(RANKS[usize::from(byte)])
+}
+
+const RANKS: [u8; 256] = {
+    let mut ranks = [0; 256];
+    let mut i = 0;
+    while i < ranks.len() {
+        ranks[i] = rank(i as u8);
+        i += 1;
+    }
+    ranks
+};
+
+const fn rank(byte: u8) -> u8 {
     match byte {
         b' ' => 150,
         b'e' => 90,
@@ -180,7 +195,7 @@ pub fn frequency(byte: u8) -> u32 {
         b'b' => 11,
         b'0'..=b'9' => 10,
         b'v' => 8,
-        b'A'..=b'Z' => frequency(byte.to_ascii_lowercase()) / 10 + 1,
+        b'A'..=b'Z' => rank(byte.to_ascii_lowercase()) / 10 + 1,
         b'k' | b'.' | b',' | b'_' | b'-' | b'/' | b':' | b'(' | b')' | b'=' => 5,
         b'!'..=b'~' => 2,
         _ => 1,

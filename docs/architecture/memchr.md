@@ -96,8 +96,9 @@ the bits of all the words.
 
 `frequency` ranks a byte by how often it appears in text, from 150 for a
 space down to 1 for a byte outside printable ASCII. An upper case letter
-ranks a tenth of its lower case letter plus one. The prefilters of `hc-re`
-pick the rarest bytes of a literal with it.
+ranks a tenth of its lower case letter plus one. The ranks sit in a table of
+256 bytes that a `const` block fills, so a rank costs one load. The
+prefilters of `hc-re` pick the rarest bytes of a literal with it.
 
 ## Substrings
 
@@ -156,8 +157,9 @@ candidates it gathers into a 32-bit mask with one multiplication for each 8
 places. A needle of
 more than 16 bytes compares its first 16 bytes as two words before the rest.
 `blocks` counts the bytes that the checks compare, and once a block finds
-the count past four times its offset plus 1024, it hands the rest of the
-haystack to `TwoWay`. A haystack in which almost every place is a
+the count past four times its offset plus 1024, it builds `TwoWay` for the
+needle and hands it the rest of the haystack, so `Finder::new` builds no
+`TwoWay` for a search that never falls back to it. A haystack in which almost every place is a
 candidate, such as `xzxz` against a needle that starts with `xyxy` and ends
 with `xz`, therefore takes time linear in its length.
 
