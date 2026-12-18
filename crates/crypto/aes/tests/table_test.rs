@@ -82,7 +82,7 @@ impl XorShift {
 }
 
 fn compare_with_one_block_at_a_time(
-    apply: fn(&HybridAes, &mut [[u8; 16]]),
+    apply: fn(&HybridAes, &TableAes, &mut [[u8; 16]]),
     apply_block: fn(&TableAes, &mut [u8; 16]),
 ) {
     let mut random = XorShift(0x2545_f491_4f6c_dd1d);
@@ -98,7 +98,7 @@ fn compare_with_one_block_at_a_time(
             for block in &mut expected {
                 apply_block(&table, block);
             }
-            apply(&hybrid, &mut blocks);
+            apply(&hybrid, &table, &mut blocks);
             assert_eq!(blocks, expected, "key of {key_len} bytes, {len} blocks");
         }
     }
@@ -106,12 +106,34 @@ fn compare_with_one_block_at_a_time(
 
 #[test]
 fn hybrid_aes_encrypts_runs_of_blocks_like_table_aes() {
-    compare_with_one_block_at_a_time(HybridAes::encrypt_blocks, TableAes::encrypt_block);
+    compare_with_one_block_at_a_time(
+        |hybrid, _, blocks| hybrid.encrypt_blocks(blocks),
+        TableAes::encrypt_block,
+    );
 }
 
 #[test]
 fn hybrid_aes_decrypts_runs_of_blocks_like_table_aes() {
-    compare_with_one_block_at_a_time(HybridAes::decrypt_blocks, TableAes::decrypt_block);
+    compare_with_one_block_at_a_time(
+        |hybrid, _, blocks| hybrid.decrypt_blocks(blocks),
+        TableAes::decrypt_block,
+    );
+}
+
+#[test]
+fn table_aes_encrypts_runs_of_blocks_like_one_block_at_a_time() {
+    compare_with_one_block_at_a_time(
+        |_, table, blocks| table.encrypt_blocks(blocks),
+        TableAes::encrypt_block,
+    );
+}
+
+#[test]
+fn table_aes_decrypts_runs_of_blocks_like_one_block_at_a_time() {
+    compare_with_one_block_at_a_time(
+        |_, table, blocks| table.decrypt_blocks(blocks),
+        TableAes::decrypt_block,
+    );
 }
 
 #[test]

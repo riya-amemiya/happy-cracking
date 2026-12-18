@@ -142,22 +142,42 @@ flowchart TD
 
 ## Byte encodings
 
-`hex` writes lowercase digits from `HEX_LUT` and reads both cases through
-`DECODE_LUT`. On x86_64, `encode_into` and `decode_into` check
-`is_x86_feature_detected!("ssse3")` at run time and take `encode_ssse3` and
-`decode_ssse3`, which handle 16 input bytes or up to 32 hex characters per
-step, and leave the rest to `encode_scalar` and `decode_scalar`.
-`ascii_nibbles` checks 16 characters at once, so one bad character anywhere
-fails the whole decode. `load16` and `store16` move the 16 bytes through
-`u128` without pointers. The only `unsafe` blocks of the crate are the calls
-into `encode_ssse3` and `decode_ssse3` after the run-time check.
+`hex` writes lowercase digits and reads both cases, without `unsafe` and
+without a check of the CPU at run time. `high_digit` and `low_digit` add
+`'0'`, and `'a' - '0' - 10` through a mask when the nibble is above 9.
+`nibble` takes the value of a digit as the smaller of its distance to `'0'`
+and its distance to `'a'` with bit 5 set plus 10, and a flag that is zero
+only for a hex digit, so no branch depends on the character. `encode_into`
+turns 32 bytes into 64 characters per step in `encode_wide`, which computes
+the high and the low digits of the 32 bytes before it interleaves them, and
+`decode_into` turns 32 characters into 16 bytes per step in `decode_wide`,
+which reads the two digit values of each byte as one little-endian 16-bit
+word and multiplies it by `0x1001`, so bits 8 to 15 of the product hold the
+high digit above the low one, and ORs the flags of every step into one array
+and checks it once at the end, so one bad character anywhere fails the whole
+decode. LLVM compiles
+both to SSE2 on x86_64. On aarch64, `encode_into` runs `encode_scalar` over
+every byte, because LLVM turns that loop into interleaving stores there and
+`encode_wide` into one lane at a time. `low_digit` computes the digit through
+`'A'` and sets bit 5 afterwards, so its shape differs from that of
+`high_digit`. With the same shape, LLVM merges the two computations across the
+interleave into multiplications of 16-bit lanes, which are slower.
+`encode_scalar` and `decode_scalar` take the bytes left after the last step
+of 32. `invalid_digit` finds the first bad character through
+`DECODE_LUT`.
 `decode_hex_with_limit(hex_str, max_bytes)` trims its input, lowers
 `max_bytes` to `MAX_HEX_BYTES`, 16777216 bytes, when it is larger, and refuses
 a text longer than twice the limit before it decodes anything. An odd length
 or a character that is not a hex digit gives `Failed to decode hex` over the
 reason of `decode_hex`. `decode_hex` decodes without trimming and gives
 `Odd number of digits` or `Invalid character 'g' at position 1`, which names
-the first byte that is not a hex digit.
+the first byte that is not a hex digit. `decode_to_slice` and
+`encode_to_slice` decode into and encode into a slice that the caller owns,
+and return `false` when its length is not half or twice that of the source or
+a character is not a hex digit, so a caller can reuse one buffer for its
+input and its output. `invalid_digit(src, start)` builds the error of
+`decode_hex` for a part of a longer text, with the position counted from
+`start`.
 `encode_matches_byte_by_byte_formatting_across_simd_chunk_tails` compares
 the encoder with `{byte:02x}` formatting and
 `decode_returns_the_encoded_bytes_across_simd_chunk_tails` compares the
@@ -165,8 +185,12 @@ decoder with the original bytes for every length from 0 to 40 and for one
 long input, and `decode_rejects_invalid_in_simd_chunk` puts a bad pair inside
 a SIMD chunk. Every crate of the workspace encodes and decodes hex through
 `encode_bytes` and `decode_hex`. `hc-symmetric` decodes the hex arguments of
-`aes`, `otp`, `xor`, `bitrot`, and `padding` through `decode_hex_with_limit`
-and writes their hex through `encode_bytes`, as
+`otp`, `xor`, `bitrot`, `padding`, and `aes ecb-detect` through
+`decode_hex_with_limit` and writes the hex of the first four through
+`encode_bytes`. It decodes and encodes the data, the key, and the IV of the
+other `aes` subcommands in place through `decode_to_slice` and
+`encode_to_slice`, and builds the error of a key or an IV that
+`decode_to_slice` refuses through `decode_hex_with_limit`, as
 [Symmetric ciphers](symmetric-ciphers.md) explains.
 
 `binary` writes 8 digits per byte, the most significant bit first, with one

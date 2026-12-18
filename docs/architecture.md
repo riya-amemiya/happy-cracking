@@ -103,6 +103,7 @@ flowchart TD
     hash --> digest
     hash --> json
     symmetric --> encoding
+    symmetric --> aes
     analysis --> encoding
     crack --> encoding
     solve --> analysis
@@ -196,7 +197,7 @@ flowchart TD
 | Crate | Modules | Responsibility |
 | --- | --- | --- |
 | `happy-cracking` | `main`, `lib`, `crypto` | The `happy-cracking` command line with its subcommands in categories, and the library that re-exports the modules of the `hc-*` crates |
-| `hc-aes` | `fixslice`, `hybrid`, `lib`, `sbox`, `sliced`, `table`, `wide` | AES-128, AES-192, and AES-256 in safe Rust with no dependencies, as the constant-time bitsliced `Aes`, which runs passes of 8, 16, 32, or 64 blocks, with its counter-mode `Keystream`, which adds passes of 128 counter blocks, the lookup-table `TableAes`, and `HybridAes`, which runs both side by side over many blocks, behind the WinZip AES entries of `hc-zip` and the AES-GCM of `hc-tls-provider` |
+| `hc-aes` | `fixslice`, `hybrid`, `lib`, `sbox`, `sliced`, `table`, `wide` | AES-128, AES-192, and AES-256 in safe Rust with no dependencies, as the constant-time bitsliced `Aes`, which runs passes of 8, 16, 32, or 64 blocks, with its counter-mode `Keystream`, which adds passes of 128 counter blocks, the lookup-table `TableAes`, and `HybridAes`, which runs both side by side over many blocks, behind the WinZip AES entries of `hc-zip`, the AES-GCM of `hc-tls-provider`, and the `aes` command of `hc-symmetric` |
 | `hc-encoding` | `a1z26`, `base32`, `base45`, `base58`, `base62`, `base64`, `base85`, `base91`, `baudot`, `binary`, `braille`, `hex`, `morse`, `nato`, `phone`, `quotedprintable`, `semaphore`, `tapcode`, `url`, `uuencode` | Encoders and decoders of the base-N encodings, the byte encodings, and the text codes |
 | `hc-cipher` | `adfgvx`, `affine`, `atbash`, `baconian`, `beaufort`, `bifid`, `caesar`, `columnar`, `enigma`, `foursquare`, `gronsfeld`, `hill`, `playfair`, `polybius`, `polybius_utils`, `railfence`, `rot`, `shared`, `substitution`, `vigenere` | Classic ciphers with their brute force, key length estimation, cracking, solving, and Enigma crib recovery |
 | `hc-digest` | `buffer`, `lanes`, `md4`, `md5`, `sha1`, `sha256`, `sha512` | MD4 and MD5 written in the crate, and SHA-1, SHA-256, SHA-384, and SHA-512 with their padding in the crate around the compression functions of the `sha1` and `sha2` crates, behind one `Digest` trait with streaming, one-shot, and eight-lane hashing and the public SHA-1 and SHA-256 compression functions |

@@ -193,3 +193,79 @@ fn decode_rejects_invalid_in_simd_chunk() {
     encoded.replace_range(0..2, "GG");
     assert!(hex::decode(&encoded).is_err());
 }
+
+#[test]
+fn decode_to_slice_decodes_into_a_slice_of_half_the_length() {
+    let encoded = hex::encode_bytes(&(0u8..=255).collect::<Vec<u8>>());
+    let mut decoded = [0u8; 256];
+    assert!(hex::decode_to_slice(encoded.as_bytes(), &mut decoded));
+    assert_eq!(decoded.to_vec(), (0u8..=255).collect::<Vec<u8>>());
+}
+
+#[test]
+fn decode_to_slice_refuses_a_slice_of_another_length() {
+    let mut decoded = [0u8; 5];
+    assert!(!hex::decode_to_slice(b"666c6167", &mut decoded[..3]));
+    assert!(!hex::decode_to_slice(b"666c6167", &mut decoded[..]));
+    assert!(!hex::decode_to_slice(b"666c616", &mut decoded[..3]));
+}
+
+#[test]
+fn decode_to_slice_refuses_a_character_that_is_not_a_hex_digit() {
+    let mut encoded = "ab".repeat(64).into_bytes();
+    encoded[40] = b'z';
+    let mut decoded = [0u8; 64];
+    assert!(!hex::decode_to_slice(&encoded, &mut decoded));
+}
+
+#[test]
+fn decode_to_slice_reads_every_hex_digit_and_refuses_every_other_byte() {
+    let mut decoded = [0u8; 1];
+    for byte in 0..=u8::MAX {
+        let value = char::from(byte).to_digit(16);
+        for (pair, expected) in [([byte, b'0'], value.map(|v| v << 4)), ([b'0', byte], value)] {
+            assert_eq!(
+                hex::decode_to_slice(&pair, &mut decoded),
+                expected.is_some(),
+                "byte {byte:#04x}"
+            );
+            if let Some(expected) = expected {
+                assert_eq!(u32::from(decoded[0]), expected, "byte {byte:#04x}");
+            }
+        }
+    }
+}
+
+#[test]
+fn decode_to_slice_refuses_a_bad_byte_at_any_position_of_a_long_input() {
+    let raw: Vec<u8> = (0u8..=255).cycle().take(200).collect();
+    let encoded = hex::encode_bytes(&raw).into_bytes();
+    let mut decoded = vec![0u8; raw.len()];
+    for at in [0, 1, 31, 32, 63, 64, 127, 128, 255, 256, 398, 399] {
+        for bad in [b'/', b':', b'@', b'G', b'`', b'g', b' ', 0x80, 0xc6] {
+            let mut broken = encoded.clone();
+            broken[at] = bad;
+            assert!(
+                !hex::decode_to_slice(&broken, &mut decoded),
+                "byte {bad:#04x} at {at}"
+            );
+        }
+    }
+    assert!(hex::decode_to_slice(&encoded, &mut decoded));
+    assert_eq!(decoded, raw);
+}
+
+#[test]
+fn encode_to_slice_encodes_into_a_slice_of_twice_the_length() {
+    let raw: Vec<u8> = (0u8..=255).collect();
+    let mut encoded = [0u8; 512];
+    assert!(hex::encode_to_slice(&raw, &mut encoded));
+    assert_eq!(encoded.to_vec(), hex::encode_bytes(&raw).into_bytes());
+}
+
+#[test]
+fn encode_to_slice_refuses_a_slice_of_another_length() {
+    let mut encoded = [0u8; 9];
+    assert!(!hex::encode_to_slice(b"flag", &mut encoded[..7]));
+    assert!(!hex::encode_to_slice(b"flag", &mut encoded[..]));
+}

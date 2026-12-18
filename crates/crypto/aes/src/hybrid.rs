@@ -11,13 +11,67 @@ fn xor(output: &mut [u8], input: &[u8], stream: &[u8]) {
     }
 }
 
-const ENCRYPT_EXTRA: usize = 4;
+const COUNTER_EXTRA: usize = 4;
 
-const DECRYPT_EXTRA: usize = 4;
+const COUNTER_GROUP: usize = BATCH + COUNTER_EXTRA;
 
-const ENCRYPT_GROUP: usize = BATCH + ENCRYPT_EXTRA;
+#[cfg(target_arch = "aarch64")]
+const EXTRA: usize = 2;
 
-const DECRYPT_GROUP: usize = BATCH + DECRYPT_EXTRA;
+#[cfg(not(target_arch = "aarch64"))]
+const EXTRA: usize = 1;
+
+const GROUP: usize = 2 * BATCH + EXTRA;
+
+#[derive(Clone, Copy)]
+struct Plan {
+    paired_encryption: bool,
+    paired_decryption: bool,
+}
+
+#[inline]
+fn plan() -> Plan {
+    static PLAN: OnceLock<Plan> = OnceLock::new();
+    *PLAN.get_or_init(default_plan)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[inline]
+fn default_plan() -> Plan {
+    use core::arch::x86_64::__cpuid;
+    let vendor = __cpuid(0).ebx;
+    let signature = __cpuid(1).eax;
+    let family = (signature >> 8 & 0xf) + (signature >> 20 & 0xff);
+    if vendor == u32::from_le_bytes(*b"Genu") {
+        let model = (signature >> 4 & 0xf) | (signature >> 12 & 0xf0);
+        return Plan {
+            paired_encryption: family == 6 && matches!(model, 0x6a | 0x6c),
+            paired_decryption: false,
+        };
+    }
+    let paired = (vendor == u32::from_le_bytes(*b"Auth") || vendor == u32::from_le_bytes(*b"Hygo"))
+        && family < 0x1a;
+    Plan {
+        paired_encryption: paired,
+        paired_decryption: paired,
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+fn default_plan() -> Plan {
+    Plan {
+        paired_encryption: true,
+        paired_decryption: true,
+    }
+}
+
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+fn default_plan() -> Plan {
+    Plan {
+        paired_encryption: false,
+        paired_decryption: false,
+    }
+}
 
 #[derive(Clone)]
 pub struct HybridAes {
@@ -28,6 +82,7 @@ pub struct HybridAes {
 
 impl HybridAes {
     #[must_use]
+    #[inline]
     pub fn new(key: &[u8]) -> Option<Self> {
         let table = TableAes::new(key)?;
         let mut stored = [0; 32];
@@ -39,6 +94,7 @@ impl HybridAes {
         })
     }
 
+    #[inline]
     fn fixsliced(&self) -> &RoundKeys {
         self.fixsliced.get_or_init(|| {
             Box::new(
@@ -47,45 +103,51 @@ impl HybridAes {
         })
     }
 
+    #[inline]
     pub fn encrypt_blocks(&self, blocks: &mut [[u8; 16]]) {
-        let (groups, rest) = blocks.as_chunks_mut::<ENCRYPT_GROUP>();
+        if plan().paired_encryption {
+            self.encrypt_pairs(blocks);
+        } else {
+            self.table.encrypt_blocks(blocks);
+        }
+    }
+
+    #[inline]
+    fn encrypt_pairs(&self, blocks: &mut [[u8; 16]]) {
+        let (groups, rest) = blocks.as_chunks_mut::<GROUP>();
         if !groups.is_empty() {
             let fixsliced = self.fixsliced();
             for group in groups {
-                let (bitsliced, looked_up) = group.split_at_mut(BATCH);
-                for (bitsliced, looked_up) in bitsliced
-                    .as_chunks_mut::<BATCH>()
-                    .0
-                    .iter_mut()
-                    .zip(looked_up.as_chunks_mut::<ENCRYPT_EXTRA>().0)
-                {
-                    fixsliced.encrypt_with(bitsliced, looked_up, &self.table);
+                let (pairs, looked_up) = group.split_at_mut(2 * BATCH);
+                if let ([first, second], [looked_up]) = (
+                    pairs.as_chunks_mut::<BATCH>().0,
+                    looked_up.as_chunks_mut::<EXTRA>().0,
+                ) {
+                    fixsliced.encrypt_pair_with(first, second, looked_up, &self.table);
                 }
             }
         }
-        for block in rest {
-            self.table.encrypt_block(block);
-        }
+        self.table.encrypt_blocks(rest);
     }
 
     pub fn apply_ctr_le(&self, counter: u128, input: &[u8], output: &mut [u8]) {
         let mut counters = self.table.counters(counter);
         let mut chunks = output
-            .chunks_mut(ENCRYPT_GROUP * BLOCK)
-            .zip(input.chunks(ENCRYPT_GROUP * BLOCK))
+            .chunks_mut(COUNTER_GROUP * BLOCK)
+            .zip(input.chunks(COUNTER_GROUP * BLOCK))
             .peekable();
         if chunks
             .peek()
-            .is_some_and(|(output, input)| output.len().min(input.len()) == ENCRYPT_GROUP * BLOCK)
+            .is_some_and(|(output, input)| output.len().min(input.len()) == COUNTER_GROUP * BLOCK)
         {
             let fixsliced = self.fixsliced();
             while let Some((output, input)) = chunks
-                .next_if(|(output, input)| output.len().min(input.len()) == ENCRYPT_GROUP * BLOCK)
+                .next_if(|(output, input)| output.len().min(input.len()) == COUNTER_GROUP * BLOCK)
             {
                 let second = from_fn(|_| counters.second());
                 let words = from_fn(|_| counters.second());
                 let mut bitsliced = [[0; BLOCK]; BATCH];
-                let mut looked_up = [[0; BLOCK]; ENCRYPT_EXTRA];
+                let mut looked_up = [[0; BLOCK]; COUNTER_EXTRA];
                 fixsliced.encrypt_counters_with(
                     second,
                     words,
@@ -109,24 +171,30 @@ impl HybridAes {
         }
     }
 
+    #[inline]
     pub fn decrypt_blocks(&self, blocks: &mut [[u8; 16]]) {
-        let (groups, rest) = blocks.as_chunks_mut::<DECRYPT_GROUP>();
+        if plan().paired_decryption {
+            self.decrypt_pairs(blocks);
+        } else {
+            self.table.decrypt_blocks(blocks);
+        }
+    }
+
+    #[inline]
+    fn decrypt_pairs(&self, blocks: &mut [[u8; 16]]) {
+        let (groups, rest) = blocks.as_chunks_mut::<GROUP>();
         if !groups.is_empty() {
             let fixsliced = self.fixsliced();
             for group in groups {
-                let (bitsliced, looked_up) = group.split_at_mut(BATCH);
-                for (bitsliced, looked_up) in bitsliced
-                    .as_chunks_mut::<BATCH>()
-                    .0
-                    .iter_mut()
-                    .zip(looked_up.as_chunks_mut::<DECRYPT_EXTRA>().0)
-                {
-                    fixsliced.decrypt_with(bitsliced, looked_up, &self.table);
+                let (pairs, looked_up) = group.split_at_mut(2 * BATCH);
+                if let ([first, second], [looked_up]) = (
+                    pairs.as_chunks_mut::<BATCH>().0,
+                    looked_up.as_chunks_mut::<EXTRA>().0,
+                ) {
+                    fixsliced.decrypt_pair_with(first, second, looked_up, &self.table);
                 }
             }
         }
-        for block in rest {
-            self.table.decrypt_block(block);
-        }
+        self.table.decrypt_blocks(rest);
     }
 }

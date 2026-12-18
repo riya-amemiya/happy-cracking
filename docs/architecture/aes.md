@@ -10,20 +10,27 @@ vector instructions where it can.
   in constant time. Its `Keystream` encrypts the counter blocks of one nonce
   for counter mode, 32 or 128 at a time.
 - `TableAes` reads lookup tables indexed by bytes of the state, one block at
-  a time, and chains the blocks of CBC encryption itself.
-- `HybridAes` runs one bitsliced pass of eight blocks and four table blocks
-  side by side, which is faster than either alone on long runs of blocks.
+  a time or four side by side, and chains the blocks of CBC encryption
+  itself.
+- `HybridAes` runs two bitsliced passes of eight blocks side by side with one
+  or two table blocks, on the processors where that finishes long runs of
+  blocks sooner than `TableAes`, and hands the blocks to `TableAes` on the
+  others.
 
 `hc-zip` decrypts WinZip AES entries with `apply_ctr_le` of `HybridAes`,
 counter mode over a 128-bit little-endian counter. `hc-tls-provider` computes
 AES-GCM with `Aes` and its `Keystream`, as [tls-provider.md](tls-provider.md)
-describes.
+describes. `aes_cipher` of `hc-symmetric` runs the ECB and CBC modes of the
+`aes` command with `HybridAes` and `TableAes`, as
+[Symmetric ciphers](symmetric-ciphers.md) explains.
 
 ```mermaid
 flowchart TD
     winzip["hc_zip::winzip"] --> hybrid["HybridAes"]
     gcm["hc_tls_provider::gcm"] --> aes
     gcm --> stream["Keystream"]
+    command["hc_symmetric::aes_cipher"] --> hybrid
+    command --> table
     hybrid --> table["TableAes"]
     hybrid --> keys["fixslice::RoundKeys"]
     aes["Aes"] --> keys
@@ -35,7 +42,7 @@ flowchart TD
     sliced --> sbox
     keys --> schedule["table::expand_key"]
     table --> schedule
-    table --> te["TE, TD, SBOX, INV_SBOX"]
+    table --> tables["TABLES"]
 ```
 
 ## Key schedule
@@ -46,7 +53,7 @@ as up to `MAX_WORDS`, 60, little-endian words, or `None` for any other length.
 It follows section 5.2 of FIPS-197: every `nk`-th word passes through
 `RotWord`, `SubWord`, and the round constant, which `xtime` doubles in
 GF(2^8), and a 256-bit key also passes the fourth word of each group through
-`SubWord`. `TableAes` passes a `SubWord` that looks up `SBOX`, and the
+`SubWord`. `TableAes` passes a `SubWord` that looks up the S-box, and the
 bitsliced keys pass `sbox::sub_word`, which runs the S-box circuit on the four
 bytes, so the key schedule of `Aes` reads no table either. All three types
 start from it, so a key that one type accepts the others accept too.
@@ -88,7 +95,10 @@ multiple of four for the 12 rounds of AES-192 and two positions in the odd
 rows for the 10 rounds of AES-128 and the 14 rounds of AES-256, so
 `swap_odd_rows` exchanges the two halves of the odd rows when `rounds % 4` is
 2, and `unframe` then undoes the rotation. Decryption runs the rounds
-backwards with `unmix`, which applies `premix` before `mix`, and its round
+backwards with `unmix`, which picks the instance of `inverse_round` for
+`round % 4`. It multiplies every column by `5 + 4x^2`, which turns
+`MixColumns` into `InvMixColumns`, and then mixes the columns as `mix` does,
+with the lane permutations of both steps written out by a macro. Its round
 keys are built by `inverse` the first time a key decrypts, in a
 `OnceLock<Box<Schedule>>`, so a key that only encrypts never builds them.
 
@@ -162,54 +172,85 @@ keystream runs in constant time as `Aes` does.
 
 ## TableAes
 
-The tables are built at compile time by `const fn`. `forward_sbox` takes the
+The tables are built at compile time by `const fn` and live in one `static`,
+`TABLES`, so every function reads the same copy. `forward_sbox` takes the
 inverse of each byte in GF(2^8) as its 254th power and applies the affine map
-of FIPS-197, and `inverse_sbox` inverts the result. `TE[r]` holds, for each
-byte `s`, the column `2S(s), S(s), S(s), 3S(s)` rotated left by `8r` bits, and
-`TD[r]` the column `14I(s), 9I(s), 13I(s), 11I(s)` of the inverse S-box `I`
-rotated the same way. The four rotations take 4 KiB of read-only data for each
-direction and save three rotations in every column of every round.
+of FIPS-197, and `inverse_sbox` inverts the result. `ENCRYPT[r]` holds, for
+each byte `s`, the column `2S(s), S(s), S(s), 3S(s)` rotated left by `8r`
+bits, and `DECRYPT[r]` the column `14I(s), 9I(s), 13I(s), 11I(s)` of the
+inverse S-box `I` rotated the same way. The four rotations take 4 KiB of
+read-only data for each direction and save three rotations in every column
+of every round.
 
 `TableAes::encrypt_block` loads the block as four little-endian column words
 and XORs the first round key into them. Each middle round computes a new
-column as `TE[0]` of the low byte of one column, `TE[1]` of the second byte of
-the next, `TE[2]` of the third byte of the one after, and `TE[3]` of the high
-byte of the last, XORed with the round key word, which performs `SubBytes`,
-`ShiftRows`, `MixColumns`, and `AddRoundKey` in 16 lookups per round. The last
-round looks up `SBOX` alone, since it has no `MixColumns`.
-`cbc_encrypt_blocks` keeps the chaining value in four words from one block to
-the next and writes the last ciphertext back as the next IV.
+column as `ENCRYPT[0]` of the low byte of one column, `ENCRYPT[1]` of the
+second byte of the next, `ENCRYPT[2]` of the third byte of the one after, and
+`ENCRYPT[3]` of the high byte of the last, XORed with the round key word,
+which performs `SubBytes`, `ShiftRows`, `MixColumns`, and `AddRoundKey` in 16
+lookups per round. The last round looks up the S-box alone, since it has no
+`MixColumns`. `cbc_encrypt_blocks` keeps the chaining value in four words
+from one block to the next and writes the last ciphertext back as the next
+IV.
 
 `TableAes::new` also builds the round keys of the equivalent inverse cipher
 of section 5.3.5 of FIPS-197: the round keys in reverse order, with
 `InvMixColumns` applied to all but the first and the last by
 `inverse_mix_word`, which multiplies each byte by 9, 11, 13, and 14 with
-`xtime`. `decrypt_block` then runs the same loop as `encrypt_block` with `TD`,
-the columns taken in the order of `InvShiftRows`, and `INV_SBOX` in the last
-round.
+`xtime`. `decrypt_block` then runs the same loop as `encrypt_block` with
+`DECRYPT`, the columns taken in the order of `InvShiftRows`, and the inverse
+S-box in the last round.
+
+`TableAes::encrypt_blocks` and `decrypt_blocks` run groups of four blocks
+through each round together, and the blocks after the last full group one at
+a time. Within a group, `paired_round` keeps each state as 16 bytes and reads
+`paired_encrypt` or `paired_decrypt`, 64-bit copies of `ENCRYPT` and
+`DECRYPT` with each entry in the low half for an even column and in the high
+half for an odd one. The 16 lookups of a round then XOR into two 64-bit words,
+the first and the second column in one and the third and the fourth in the
+other, which are stored back as the 16 bytes of the new state. The 64-bit
+tables take 16 KiB for each direction.
 
 The addresses that the lookups read depend on the key and the data, so the
 time of a block depends on the cache.
 
 ## HybridAes
 
-The bitsliced pass keeps the vector units busy, and the table lookups keep
-the load units and the scalar units busy, so running both at once finishes
-more blocks than either alone. `RoundKeys::encrypt_with` and `decrypt_with`
-run one bitsliced pass of eight blocks and, inside the same loop over the
-rounds, one round of `TableAes::round` or `inverse_round` on `K` more blocks.
-`HybridAes` splits its blocks into groups of 12, eight for the pass and
-four for the tables, and runs the blocks that do not fill a group through
-`TableAes` one at a time. The four table blocks beside each pass were chosen
-by timing splits from 0 to 32 table blocks on the x86_64 and Apple Silicon
-runners of CI, where four gave the fewest nanoseconds per block for
-encryption and decryption alike.
+The bitsliced passes keep the vector units busy, and the table lookups keep
+the load units and the scalar units busy, so running both at once can finish
+more blocks than either alone. `RoundKeys::encrypt_pair_with` and
+`decrypt_pair_with` run two bitsliced passes of eight blocks in lockstep, the
+S-box of one and then of the other and the same for the mixing, and, inside
+the same loop over the rounds, one round of `TableAes::round_split` or
+`inverse_round_split` on `K` more blocks. Two passes give each processor core
+two independent chains of vector instructions, so one runs while the other
+waits on the results of its last step. `HybridAes` splits the blocks into
+groups of `2 * 8 + EXTRA`, where `EXTRA` is 1 on x86_64 and 2 on aarch64,
+and runs the blocks that do not fill a group through
+`TableAes::encrypt_blocks` or `decrypt_blocks`.
+
+`plan` decides once per process, in a `OnceLock`, whether `encrypt_blocks`
+and `decrypt_blocks` take the pairs or hand every block to `TableAes`. On
+x86_64 it reads the vendor, the family, and the model through `cpuid`. AMD
+and Hygon processors before family `0x1a` pair both directions, Intel
+processors of family 6 with model `0x6a` or `0x6c`, the Ice Lake Xeons, pair
+encryption only, and every other x86_64 processor uses `TableAes` alone.
+aarch64 pairs both directions, and other architectures use `TableAes` alone.
+The choice follows timings of 4095 blocks in one process on the runners of
+CI. The pairs finished sooner in both directions on the AMD EPYC 7763 and
+9V74, of family `0x19`, and on Apple M1, and for encryption on the Xeon 8370C,
+an Ice Lake. On the EPYC 9V45, of family `0x1a`, on the Xeon 8573C, 6973P,
+and 6975P, and for decryption on the 8370C, `TableAes` alone was as fast, or
+the pairs gained less than the time that building the bitsliced keys and
+running their code for the first time in a process cost.
 
 `HybridAes::new` builds only the `TableAes` and keeps the key. It builds the
 bitsliced round keys in a `OnceLock<Box<RoundKeys>>` the first time a call
-fills a group, so a caller that encrypts fewer blocks than a group pays for
-the table keys alone, and the bitsliced keys of about 2 KiB live on the heap instead of the
-stack of the caller.
+fills a group, so a caller that encrypts or decrypts fewer blocks than a
+group, or does so on a processor that does not pair, pays for the table keys
+alone, and the
+bitsliced keys of about 2 KiB live on the heap instead of the stack of the
+caller.
 
 `apply_ctr_le` XORs its input with the encryption of the counters `counter`,
 `counter + 1`, and so on, each written as 16 little-endian bytes. Counters
@@ -225,36 +266,40 @@ counters in the bitsliced layout that `FRAMES[2]` and two shifts give, which
 takes the even rows of each column from the next column and the odd rows from
 the column before, XORs `INPUT_MASK` into every byte, because the table rounds
 leave the state without the mask that the masked round keys would have added,
-and runs the bitsliced pass and `K` table blocks from the third round. A group of `apply_ctr_le` is eight bitsliced and four
-table blocks, as in `encrypt_blocks`, which `zipcrack` on WinZip AES entries
-ran faster than six table blocks on the x86_64 runner of CI and as fast on
-the Apple Silicon runner, and blocks that do not fill a group run through the
-table rounds from the third round one at a time.
+and runs one bitsliced pass and `K` table blocks from the third round. A group
+of `apply_ctr_le` is eight bitsliced and four table blocks on every processor,
+which `zipcrack` on WinZip AES entries ran faster than six table blocks on the
+x86_64 runner of CI and as fast on the Apple Silicon runner, and blocks that
+do not fill a group run through the table rounds from the third round one at
+a time.
 
 The table blocks make `HybridAes` depend on the cache as `TableAes` does.
-`zipcrack` decrypts an archive with passwords that it tries itself, so it has
-no secret to hide from the machine it runs on.
+`zipcrack` decrypts an archive with passwords that it tries itself, and the
+`aes` command takes its key and data from the command line of the person who
+runs it, so neither has a secret to hide from the machine it runs on.
 
 ## Tests
 
 `crates/crypto/aes/tests/table_test.rs` encrypts and decrypts the examples of
 appendix C of FIPS-197 for the three key lengths with `TableAes`, and with
 `Aes` on three copies of the block. It checks that `Aes` and `TableAes`
-refuse keys of 0, 15, 17, 20, 31, 33, and 64 bytes, compares `HybridAes` with
-`TableAes` one block at a time on every run from 0 to 60 blocks for each key
-length, and checks that `cbc_encrypt_blocks` chains the blocks as CBC does
-and returns the last ciphertext as the next IV. It also compares
-`apply_ctr_le` with `TableAes` encrypting each counter on inputs of 0 to
-4,100 bytes, from counters that cross a run of 256 and that wrap past the
-largest 128-bit value. `aes_test.rs` checks `Aes`
-against the FIPS-197 examples and the ECB vectors of NIST for the three key
-lengths, and compares with `TableAes` every run from 1 to 20 blocks and runs
-of 24 to 130 blocks, which reach the 16-block, 32-block, and 64-block passes
-and their padded rests. `keystream_test.rs` compares `Keystream::fill` with
-`TableAes` encrypting each counter block for the three key lengths, from
-counters 1 to 32 into a run of 128, from multiples of 128, from counters past
-the first 32 of a run, and across the wrap after `u32::MAX`, and fills one
-`Keystream` from consecutive and distant counters so that it keeps and
-replaces its heads. `zip_test.rs` of `hc-zip` checks the WinZip AES entries
-of each strength, and `gcm_test.rs` of `hc-tls-provider` checks AES-GCM over
-every length class of its keystream and its GHASH.
+refuse keys of 0, 15, 17, 20, 31, 33, and 64 bytes, compares
+`HybridAes::encrypt_blocks`, `HybridAes::decrypt_blocks`,
+`TableAes::encrypt_blocks`, and `TableAes::decrypt_blocks` with `TableAes`
+one block at a time on every run from 0 to 60 blocks for each key length, and
+checks that `cbc_encrypt_blocks` chains the blocks as CBC does and returns the
+last ciphertext as the next IV. It also compares `apply_ctr_le` with
+`TableAes` encrypting each counter on inputs of 0 to 4,100 bytes, from
+counters that cross a run of 256 and that wrap past the largest 128-bit
+value. `aes_test.rs` checks `Aes` against the FIPS-197 examples and the ECB
+vectors of NIST for the three key lengths, and compares with `TableAes` every
+run from 1 to 20 blocks and runs of 24 to 130 blocks, which reach the
+16-block, 32-block, and 64-block passes and their padded rests.
+`keystream_test.rs` compares `Keystream::fill` with `TableAes` encrypting each
+counter block for the three key lengths, from counters 1 to 32 into a run of
+128, from multiples of 128, from counters past the first 32 of a run, and
+across the wrap after `u32::MAX`, and fills one `Keystream` from consecutive
+and distant counters so that it keeps and replaces its heads. `zip_test.rs`
+of `hc-zip` checks the WinZip AES entries of each strength, and `gcm_test.rs`
+of `hc-tls-provider` checks AES-GCM over every length class of its keystream
+and its GHASH.

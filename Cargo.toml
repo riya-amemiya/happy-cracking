@@ -85,7 +85,6 @@ hc-url = { path = "crates/search/url", version = "=1.8.0" }
 hc-walker = { path = "crates/search/walker", version = "=1.8.0" }
 hc-x509 = { path = "crates/tools/x509", version = "=1.8.0" }
 hc-zip = { path = "crates/tools/zip", version = "=1.8.0" }
-aes = "0.9.4"
 memmap2 = "0.9.12"
 regex = "1.13.2"
 rustix = { version = "1.1.6", features = ["fs"] }
