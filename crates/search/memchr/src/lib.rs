@@ -1,5 +1,5 @@
 pub mod memmem;
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(target_arch = "x86_64")]
 pub(crate) mod simd;
 
 #[cfg(test)]
@@ -12,7 +12,7 @@ const ROUNDS: usize = 255;
 const LO: u64 = 0x0101_0101_0101_0101;
 const HI: u64 = 0x8080_8080_8080_8080;
 const LOW7: u64 = 0x7f7f_7f7f_7f7f_7f7f;
-#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[cfg(not(target_arch = "x86_64"))]
 const INDEX: [u8; BLOCK] = {
     let mut index = [0; BLOCK];
     let mut i = 0;
@@ -22,7 +22,7 @@ const INDEX: [u8; BLOCK] = {
     }
     index
 };
-#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[cfg(not(target_arch = "x86_64"))]
 const DOWN: [u8; BLOCK] = {
     let mut down = [0; BLOCK];
     let mut i = 0;
@@ -306,7 +306,7 @@ fn last_word(hay: &[u8], n: u8) -> Option<usize> {
     (z != 0).then(|| 7 - (z.leading_zeros() / 8) as usize)
 }
 
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(target_arch = "x86_64")]
 #[inline]
 fn head(
     first: &[u8; BLOCK],
@@ -324,7 +324,7 @@ fn head(
     None
 }
 
-#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[cfg(not(target_arch = "x86_64"))]
 #[inline]
 fn head(
     first: &[u8; BLOCK],
@@ -348,7 +348,7 @@ fn head(
     None
 }
 
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(target_arch = "x86_64")]
 #[inline]
 fn tail(last: &[u8; BLOCK], n: u8) -> Option<usize> {
     let (halves, _) = last.as_chunks::<{ BLOCK / 2 }>();
@@ -361,7 +361,7 @@ fn tail(last: &[u8; BLOCK], n: u8) -> Option<usize> {
     None
 }
 
-#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[cfg(not(target_arch = "x86_64"))]
 #[inline]
 fn tail(last: &[u8; BLOCK], n: u8) -> Option<usize> {
     let (lanes, _) = last.as_chunks::<LANE>();
@@ -380,19 +380,19 @@ fn tail(last: &[u8; BLOCK], n: u8) -> Option<usize> {
     None
 }
 
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(target_arch = "x86_64")]
 #[inline]
 fn first_in(block: &[u8; BLOCK], hit: impl Fn(u8) -> bool) -> usize {
     marks(block, hit).trailing_zeros() as usize
 }
 
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(target_arch = "x86_64")]
 #[inline]
 fn last_in(block: &[u8; BLOCK], hit: impl Fn(u8) -> bool) -> usize {
     BLOCK - 1 - marks(block, hit).leading_zeros() as usize
 }
 
-#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[cfg(not(target_arch = "x86_64"))]
 #[inline]
 fn first_in(block: &[u8; BLOCK], hit: impl Fn(u8) -> bool) -> usize {
     let mut at = 0;
@@ -402,7 +402,7 @@ fn first_in(block: &[u8; BLOCK], hit: impl Fn(u8) -> bool) -> usize {
     BLOCK - usize::from(at)
 }
 
-#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[cfg(not(target_arch = "x86_64"))]
 #[inline]
 fn last_in(block: &[u8; BLOCK], hit: impl Fn(u8) -> bool) -> usize {
     let mut at = 0;
@@ -412,7 +412,7 @@ fn last_in(block: &[u8; BLOCK], hit: impl Fn(u8) -> bool) -> usize {
     usize::from(at)
 }
 
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(target_arch = "x86_64")]
 #[inline]
 fn marks<const N: usize>(block: &[u8; N], hit: impl Fn(u8) -> bool) -> u64 {
     let mut v = [0u8; N];
