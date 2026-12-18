@@ -110,11 +110,12 @@ A `verify-*` subcommand computes the tag again and compares it with the tag
 the user gave. `verify_with` answers `false` for a tag longer than
 `MAX_HMAC_TAG_HEX_LEN`, 128 hex digits, which is the length of a SHA-512 tag,
 before it decodes anything, and for a tag that is not hex. Neither case is an
-error, so the command prints `mismatch`. `ct_eq` returns `false` when the
-lengths differ and otherwise ORs the XOR of every byte pair into one byte, so
-its running time does not depend on where the first differing byte sits. Its
-doc comment explains that `==` on slices or on hex strings stops at the first
-difference and would leak the tag through timing.
+error, so the command prints `mismatch`. `ct_eq` is public. It returns `false`
+when the lengths differ and otherwise ORs the XOR of every byte pair into one
+byte, then passes that byte through `std::hint::black_box`, the same shape as
+the tag compare of `hc-noise` and `hc-tls-provider`. `hc-zip` uses it for the
+WinZip AES authentication code, and `jwt` uses it for HS* verification. `==`
+on slices or on hex strings stops at the first difference.
 
 ## CRC-32
 
@@ -238,7 +239,7 @@ flowchart TD
     alg --> vul["find_vulnerabilities"]
     alg --> crack["crack: HS256, HS384, or HS512 only"]
     crack --> words["Wordlist through read_jwt_bytes_with_limit, chunks of 64 KiB cut at newlines"]
-    words --> mac["HmacCheck and constant_time_eq for each line"]
+    words --> mac["HmacCheck and hmac::ct_eq for each line"]
     decode --> none["forge_none: payload kept, alg none, empty signature"]
     decode --> confuse["forge_alg_confusion: alg replaced, HMAC with the key file"]
 ```
@@ -293,12 +294,11 @@ padded key followed by the signing input, and the outer padded key followed
 by room for the inner digest, in two buffers that it reuses for every
 secret. `HmacCheck::matches` writes the two padded keys, with a key longer
 than the block replaced by its digest, hashes each buffer once with
-`Digest::digest`, and compares the MAC with `constant_time_eq`.
+`Digest::digest`, and compares the MAC with `hmac::ct_eq`.
 `find_map_any` returns the secret of any matching line. `HmacCheck` and
 `hs_mac` use a block of 64 bytes for HS256 and 128 bytes for HS384 and
-HS512. `jwt.rs` carries its own `hmac_digest` and
-`constant_time_eq`, which follow the same construction as `hmac::hmac` and
-`hmac::ct_eq`, both private to `hmac.rs`.
+HS512. `jwt.rs` carries its own `hmac_digest`, which follows the same
+construction as `hmac::hmac`.
 
 `forge_none` refuses a payload longer than `MAX_JWT_LEN` before it parses it,
 requires it to be JSON, and joins the base64url of the fixed header
