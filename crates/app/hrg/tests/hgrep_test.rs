@@ -2,6 +2,7 @@ use hrg::{read_pattern_file_with_limit, read_pattern_with_limit};
 use std::ffi::OsStr;
 use std::fs;
 use std::io::{Seek, Write};
+#[cfg(unix)]
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -716,6 +717,7 @@ fn gitignore_honors_core_ignorecase() {
     fs::remove_dir_all(&off).unwrap();
 }
 
+#[cfg(unix)]
 #[test]
 fn gitignore_matches_a_name_holding_invalid_utf8() {
     let dir = scratch("invalid_utf8_name");
@@ -747,6 +749,7 @@ fn gitignore_matches_a_name_holding_invalid_utf8() {
     fs::remove_dir_all(&dir).unwrap();
 }
 
+#[cfg(unix)]
 #[test]
 fn gitignore_question_mark_consumes_exactly_one_byte() {
     let dir = scratch("qmark_bytes");
@@ -1402,6 +1405,7 @@ fn empty_pattern_file_matches_nothing() {
     fs::remove_dir_all(&dir).unwrap();
 }
 
+#[cfg(unix)]
 #[test]
 fn symlink_to_a_directory_is_searched() {
     let dir = scratch("symlink_root");
@@ -1423,6 +1427,7 @@ fn symlink_to_a_directory_is_searched() {
     fs::remove_dir_all(&dir).unwrap();
 }
 
+#[cfg(unix)]
 #[test]
 fn non_utf8_pattern_and_path_operands_are_accepted() {
     let dir = scratch("non_utf8_argv");
@@ -1765,6 +1770,7 @@ fn output_file_inside_the_searched_tree_is_reported() {
     fs::remove_dir_all(&dir).unwrap();
 }
 
+#[cfg(unix)]
 #[test]
 fn dereference_recursion_warns_about_a_directory_loop() {
     let dir = scratch("loop");

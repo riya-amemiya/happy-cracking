@@ -618,6 +618,7 @@ fn glob_match(pat: &[u8], text: &[u8], fold: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     use std::sync::atomic::AtomicBool;
 
@@ -731,6 +732,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn parse_and_eval_cover_predicates() {
         assert!(matches!(
