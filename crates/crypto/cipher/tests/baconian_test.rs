@@ -27,6 +27,19 @@ fn test_decode_hello() {
 }
 
 #[test]
+fn test_decode_lowercase_and_extra_whitespace() {
+    assert_eq!(
+        baconian::decode("  aabbb\taabaa\nababa   ababa\r\nabbab  ").unwrap(),
+        "HELLO"
+    );
+}
+
+#[test]
+fn test_decode_unicode_whitespace() {
+    assert_eq!(baconian::decode("AAAAA\u{00A0}AAAAB").unwrap(), "AB");
+}
+
+#[test]
 fn test_roundtrip() {
     let original = "THEQUICKBROWNFOX";
     let encoded = baconian::encode(original).unwrap();
