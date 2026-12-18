@@ -39,11 +39,10 @@ as the comment above `key_shifts` in `vigenere.rs` notes. `rot::rot47` maps
 every byte from 33 to 126 to the byte 47 places further in that range,
 wrapping by 94, and copies the other bytes.
 
-`rotate`, `rot47`, and `atbash::transform` call their SSE2 versions on every
-x86_64 build, without a check at run time, and handle 16 bytes per step. The
-bytes left after the last step, and every byte on other targets, go through
-the lookup tables `ROT_LUTS`, one table of 256 entries per shift, and
-`ATBASH_LUT`, or through `rot47_scalar`. `rotate` takes the shift modulo 26.
+`rotate`, `rot47`, and `atbash::transform` run one loop over the bytes with
+signed compares and selects without branches, which LLVM vectorizes on its
+own, so they have no SIMD intrinsics and no `unsafe`. `rotate` takes the
+shift modulo 26.
 `rotate_simd_tails_match_ref`, `rot47_simd_tails_match_ref`, and
 `transform_simd_tails_match_ref` compare these paths with a byte-at-a-time
 reference in the test file for every length from 0 to 40.

@@ -421,7 +421,7 @@ never reads the file, and `--no-config` or a help or version flag skips it.
 
 `--hostname-bin` names a program whose output, up to
 `MAX_HOSTNAME_BIN_BYTES`, 16 MiB, becomes the host name of hyperlinks.
-Without it `hostname.rs` calls `gethostname`. `--gitignore` reads the git
+Without it `hostname.rs` takes the node name of `rustix::system::uname`. `--gitignore` reads the git
 configuration through `hc-fs`.
 
 ## Exit status
