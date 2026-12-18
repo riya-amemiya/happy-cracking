@@ -49,7 +49,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.machine.outputs.measure == 'true'
         with:
-          ref: 8662b95fd21a2a6e0e81b5dd7d7cfc6d0ac9fa29
+          ref: 8662b95493da2d64186945f656de7a147bf63b20
           path: base
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
