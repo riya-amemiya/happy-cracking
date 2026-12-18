@@ -94,8 +94,11 @@
   `tampered_ciphertext_is_rejected_and_left_encrypted` of `aead_test.rs` and
   `open_rejects_bad_tag_on_long_text_and_keeps_ciphertext` of `gcm_test.rs`
   pin both paths. `KeyShare` overwrites its secret with zeros in `Drop`. A
-  peer share of X25519 that gives an all-zero secret and a P-256 or P-384
-  share off the curve are refused.
+  TLS 1.3 ticket overwrites its PSK and a TLS 1.2 session overwrites its
+  master secret with zeros in `Drop`, which `wipe_secret_overwrites_bytes` and
+  `clone_of_tls12_session_keeps_its_master_after_original_drops` of `cache.rs`
+  pin. A peer share of X25519 that gives an all-zero secret and a P-256 or
+  P-384 share off the curve are refused.
 - AES-GCM runs AES on the constant-time `Aes` and `Keystream` of `hc-aes`
   and multiplies by powers of `H` with masked integer multiplications. Its
   GHASH tables, built after a key has hashed 32 KiB, are indexed by the bytes
