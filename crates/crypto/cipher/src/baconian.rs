@@ -134,6 +134,24 @@ fn pattern_to_index(pattern: &str) -> Option<u8> {
     Some(idx)
 }
 
+const BACON_LETTERS: [u8; 24] = *b"ABCDEFGHIKLMNOPQRSTUWXYZ";
+
+fn pattern_to_index_ascii(pattern: &[u8]) -> Option<u8> {
+    let &[a, b, c, d, e] = pattern else {
+        return None;
+    };
+    let mut idx: u8 = 0;
+    for byte in [a, b, c, d, e] {
+        idx <<= 1;
+        match byte | 0x20 {
+            b'a' => {}
+            b'b' => idx |= 1,
+            _ => return None,
+        }
+    }
+    (idx <= 23).then_some(idx)
+}
+
 pub fn encode(input: &str) -> Result<String> {
     let mut out = String::with_capacity(input.len() * 6);
     let mut has_content = false;
@@ -155,12 +173,32 @@ pub fn encode(input: &str) -> Result<String> {
     Ok(out)
 }
 
-pub fn decode(input: &str) -> Result<String> {
-    if input.is_empty() {
-        return Ok(String::new());
+fn decode_ascii(bytes: &[u8]) -> Result<String> {
+    let mut result = Vec::with_capacity(bytes.len() / 5);
+    let mut i = 0;
+    while i < bytes.len() {
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i == bytes.len() {
+            break;
+        }
+        let start = i;
+        while i < bytes.len() && !bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let token = &bytes[start..i];
+        let idx = pattern_to_index_ascii(token).ok_or_else(|| {
+            let token = std::str::from_utf8(token).expect("ASCII input is valid UTF-8");
+            hc_error::err!("Invalid Baconian pattern: {token}")
+        })?;
+        result.push(BACON_LETTERS[idx as usize]);
     }
+    Ok(String::from_utf8(result).expect("Baconian letters are ASCII"))
+}
 
-    let mut result = String::new();
+fn decode_unicode(input: &str) -> Result<String> {
+    let mut result = String::with_capacity(input.len() / 5);
     for token in input.split_whitespace() {
         let idx = pattern_to_index(token)
             .ok_or_else(|| hc_error::err!("Invalid Baconian pattern: {token}"))?;
@@ -168,6 +206,16 @@ pub fn decode(input: &str) -> Result<String> {
             .ok_or_else(|| hc_error::err!("Invalid Baconian index: {idx}"))?;
         result.push(c);
     }
-
     Ok(result)
+}
+
+pub fn decode(input: &str) -> Result<String> {
+    if input.is_empty() {
+        return Ok(String::new());
+    }
+    if input.is_ascii() {
+        decode_ascii(input.as_bytes())
+    } else {
+        decode_unicode(input)
+    }
 }
