@@ -149,7 +149,8 @@ to `BABBB` for Z. `encode` drops every other character and separates the
 patterns with spaces. `decode` reads tokens separated by whitespace, takes A
 and B in either case, refuses a token that is not five A and B or whose index
 is above 23 with `Invalid Baconian pattern:`, and writes I for index 8 and U
-for index 19.
+for index 19. ASCII input is scanned as bytes; other input still splits on
+Unicode whitespace.
 
 ## Transpositions
 
