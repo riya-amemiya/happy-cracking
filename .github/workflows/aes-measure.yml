@@ -68,7 +68,7 @@ jobs:
           cp pr580/target/release/happy-cracking bin/main
           cargo build --manifest-path head/Cargo.toml --release -p happy-cracking
           cp head/target/release/happy-cracking bin/head
-          for side in split tables paired paired1; do
+          for side in split tables paired paired1 hexwide; do
             git -C head apply .github/bench/$side.patch
             cargo build --manifest-path head/Cargo.toml --release -p happy-cracking
             cp head/target/release/happy-cracking bin/$side
@@ -84,5 +84,5 @@ jobs:
           runs=201
           if [ "$RUNNER_OS" = macOS ]; then runs=1001; fi
           for turn in 1 2; do
-            python3 head/.github/bench/aes.py "$runs" before=bin/before main=bin/main head=bin/head split=bin/split tables=bin/tables paired=bin/paired paired1=bin/paired1
+            python3 head/.github/bench/aes.py "$runs" before=bin/before main=bin/main head=bin/head split=bin/split tables=bin/tables paired=bin/paired paired1=bin/paired1 hexwide=bin/hexwide
           done | tee -a "$GITHUB_STEP_SUMMARY"

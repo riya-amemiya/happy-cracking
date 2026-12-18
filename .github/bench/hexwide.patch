@@ -1,0 +1,27 @@
+diff --git a/crates/crypto/encoding/src/hex.rs b/crates/crypto/encoding/src/hex.rs
+index 89bd053..7ca048e 100644
+--- a/crates/crypto/encoding/src/hex.rs
++++ b/crates/crypto/encoding/src/hex.rs
+@@ -163,14 +163,6 @@ pub fn encode_to_slice(src: &[u8], dst: &mut [u8]) -> bool {
+     true
+ }
+ 
+-#[cfg(target_arch = "aarch64")]
+-#[inline]
+-fn encode_into(src: &[u8], dst: &mut [u8]) {
+-    debug_assert!(dst.len() >= src.len() * 2);
+-    encode_scalar(src, dst);
+-}
+-
+-#[cfg(not(target_arch = "aarch64"))]
+ #[inline]
+ fn encode_into(src: &[u8], dst: &mut [u8]) {
+     debug_assert!(dst.len() >= src.len() * 2);
+@@ -192,7 +184,6 @@ fn low_digit(byte: u8) -> u8 {
+     (nibble + b'0' + (0u8.wrapping_sub(u8::from(nibble > 9)) & (b'A' - b'0' - 10))) | 0x20
+ }
+ 
+-#[cfg(not(target_arch = "aarch64"))]
+ #[inline]
+ fn encode_wide(src: &[u8; 32]) -> [u8; 64] {
+     let high = src.map(high_digit);
