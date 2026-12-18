@@ -1,4 +1,6 @@
 pub mod memmem;
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+pub(crate) mod simd;
 
 #[cfg(test)]
 mod tests;
@@ -10,7 +12,8 @@ const ROUNDS: usize = 255;
 const LO: u64 = 0x0101_0101_0101_0101;
 const HI: u64 = 0x8080_8080_8080_8080;
 const LOW7: u64 = 0x7f7f_7f7f_7f7f_7f7f;
-pub(crate) const INDEX: [u8; BLOCK] = {
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+const INDEX: [u8; BLOCK] = {
     let mut index = [0; BLOCK];
     let mut i = 0;
     while i < BLOCK {
@@ -19,7 +22,8 @@ pub(crate) const INDEX: [u8; BLOCK] = {
     }
     index
 };
-pub(crate) const DOWN: [u8; BLOCK] = {
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+const DOWN: [u8; BLOCK] = {
     let mut down = [0; BLOCK];
     let mut i = 0;
     while i < BLOCK {
@@ -78,18 +82,8 @@ pub fn memrchr(n: u8, hay: &[u8]) -> Option<usize> {
         return windows(hay, |b| b ^ n).then(|| last_word(hay, n)).flatten();
     }
     let last = hay.last_chunk::<BLOCK>()?;
-    let (lanes, _) = last.as_chunks::<LANE>();
-    for (k, lane) in lanes.iter().enumerate().rev() {
-        if any!(lane, hit) {
-            let (lo, hi) = lane.split_at(8);
-            let z = exact_zeros(load(hi) ^ splat(n));
-            let bit = if z == 0 {
-                64 + exact_zeros(load(lo) ^ splat(n)).leading_zeros()
-            } else {
-                z.leading_zeros()
-            };
-            return Some(len - BLOCK + k * LANE + LANE - 1 - (bit / 8) as usize);
-        }
+    if let Some(i) = tail(last, n) {
+        return Some(len - BLOCK + i);
     }
     let end = len - BLOCK;
     let mut rest = &hay[..end + (BLOCK - (hay.as_ptr().addr() + end) % BLOCK) % BLOCK];
@@ -213,18 +207,8 @@ fn find(
     let Some(first) = hay.first_chunk::<BLOCK>() else {
         return small(hay, miss, hit, zeros);
     };
-    let (lanes, _) = first.as_chunks::<LANE>();
-    for (k, lane) in lanes.iter().enumerate() {
-        if any!(lane, |b| miss(b) == 0) {
-            let (lo, hi) = lane.split_at(8);
-            let z = zeros(load(lo));
-            let bit = if z == 0 {
-                64 + zeros(load(hi)).trailing_zeros()
-            } else {
-                z.trailing_zeros()
-            };
-            return Some(k * LANE + (bit / 8) as usize);
-        }
+    if let Some(i) = head(first, miss, hit, zeros) {
+        return Some(i);
     }
     let mut rest = &hay[BLOCK - (hay.as_ptr().addr() + BLOCK) % BLOCK..];
     while let Some((wide, tail)) = rest.split_first_chunk::<WIDE>() {
@@ -322,6 +306,93 @@ fn last_word(hay: &[u8], n: u8) -> Option<usize> {
     (z != 0).then(|| 7 - (z.leading_zeros() / 8) as usize)
 }
 
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[inline]
+fn head(
+    first: &[u8; BLOCK],
+    _: impl Fn(u8) -> u8,
+    hit: impl Fn(u8) -> bool,
+    _: impl Fn(u64) -> u64,
+) -> Option<usize> {
+    let (halves, _) = first.as_chunks::<{ BLOCK / 2 }>();
+    for (k, half) in halves.iter().enumerate() {
+        let m = marks(half, &hit);
+        if m != 0 {
+            return Some(k * BLOCK / 2 + m.trailing_zeros() as usize);
+        }
+    }
+    None
+}
+
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[inline]
+fn head(
+    first: &[u8; BLOCK],
+    miss: impl Fn(u8) -> u8,
+    _: impl Fn(u8) -> bool,
+    zeros: impl Fn(u64) -> u64,
+) -> Option<usize> {
+    let (lanes, _) = first.as_chunks::<LANE>();
+    for (k, lane) in lanes.iter().enumerate() {
+        if any!(lane, |b| miss(b) == 0) {
+            let (lo, hi) = lane.split_at(8);
+            let z = zeros(load(lo));
+            let bit = if z == 0 {
+                64 + zeros(load(hi)).trailing_zeros()
+            } else {
+                z.trailing_zeros()
+            };
+            return Some(k * LANE + (bit / 8) as usize);
+        }
+    }
+    None
+}
+
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[inline]
+fn tail(last: &[u8; BLOCK], n: u8) -> Option<usize> {
+    let (halves, _) = last.as_chunks::<{ BLOCK / 2 }>();
+    for (k, half) in halves.iter().enumerate().rev() {
+        let m = marks(half, |b| b == n);
+        if m != 0 {
+            return Some(k * BLOCK / 2 + 63 - m.leading_zeros() as usize);
+        }
+    }
+    None
+}
+
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[inline]
+fn tail(last: &[u8; BLOCK], n: u8) -> Option<usize> {
+    let (lanes, _) = last.as_chunks::<LANE>();
+    for (k, lane) in lanes.iter().enumerate().rev() {
+        if any!(lane, |b| b == n) {
+            let (lo, hi) = lane.split_at(8);
+            let z = exact_zeros(load(hi) ^ splat(n));
+            let bit = if z == 0 {
+                64 + exact_zeros(load(lo) ^ splat(n)).leading_zeros()
+            } else {
+                z.leading_zeros()
+            };
+            return Some(k * LANE + LANE - 1 - (bit / 8) as usize);
+        }
+    }
+    None
+}
+
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[inline]
+fn first_in(block: &[u8; BLOCK], hit: impl Fn(u8) -> bool) -> usize {
+    marks(block, hit).trailing_zeros() as usize
+}
+
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[inline]
+fn last_in(block: &[u8; BLOCK], hit: impl Fn(u8) -> bool) -> usize {
+    BLOCK - 1 - marks(block, hit).leading_zeros() as usize
+}
+
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
 #[inline]
 fn first_in(block: &[u8; BLOCK], hit: impl Fn(u8) -> bool) -> usize {
     let mut at = 0;
@@ -331,6 +402,7 @@ fn first_in(block: &[u8; BLOCK], hit: impl Fn(u8) -> bool) -> usize {
     BLOCK - usize::from(at)
 }
 
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
 #[inline]
 fn last_in(block: &[u8; BLOCK], hit: impl Fn(u8) -> bool) -> usize {
     let mut at = 0;
@@ -338,6 +410,16 @@ fn last_in(block: &[u8; BLOCK], hit: impl Fn(u8) -> bool) -> usize {
         at = at.max(if hit(b) { i } else { 0 });
     }
     usize::from(at)
+}
+
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[inline]
+fn marks<const N: usize>(block: &[u8; N], hit: impl Fn(u8) -> bool) -> u64 {
+    let mut v = [0u8; N];
+    for (slot, &b) in v.iter_mut().zip(block) {
+        *slot = 0u8.wrapping_sub(u8::from(hit(b)));
+    }
+    simd::high_bits(&v)
 }
 
 #[inline]
