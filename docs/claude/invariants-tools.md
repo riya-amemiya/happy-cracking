@@ -93,7 +93,8 @@
   and runs its keystream over the buffer again when the tag does not match.
   `tampered_ciphertext_is_rejected_and_left_encrypted` of `aead_test.rs` and
   `open_rejects_bad_tag_on_long_text_and_keeps_ciphertext` of `gcm_test.rs`
-  pin both paths. `KeyShare` overwrites its secret with zeros in `Drop`. A
+  pin both paths. `KeyShare` overwrites its secret with zeros in `Drop`
+  through `fill(0)` plus `black_box`, the same shape as `Keypair`. A
   peer share of X25519 that gives an all-zero secret and a P-256 or P-384
   share off the curve are refused.
 - AES-GCM runs AES on the constant-time `Aes` and `Keystream` of `hc-aes`

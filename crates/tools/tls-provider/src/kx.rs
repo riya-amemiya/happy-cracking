@@ -1,3 +1,5 @@
+use std::hint::black_box;
+
 use hc_noise::x25519;
 
 use crate::nist::{self, Curve};
@@ -76,11 +78,16 @@ pub struct KeyShare {
     secret: Secret,
 }
 
+fn wipe_secret(bytes: &mut [u8]) {
+    bytes.fill(0);
+    black_box(bytes);
+}
+
 impl Drop for KeyShare {
     fn drop(&mut self) {
         match &mut self.secret {
-            Secret::X25519(secret) => secret.fill(0),
-            Secret::Nist(secret) => secret.fill(0),
+            Secret::X25519(secret) => wipe_secret(secret),
+            Secret::Nist(secret) => wipe_secret(secret),
         }
     }
 }
@@ -112,4 +119,23 @@ impl KeyShare {
 fn nist_complete<const N: usize>(curve: &Curve<N>, secret: &[u8], peer: &[u8]) -> Option<Vec<u8>> {
     let point = curve.decode_uncompressed(peer)?;
     curve.affine_x(&curve.mul(&point, secret))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wipe_secret;
+
+    #[test]
+    fn wipe_secret_overwrites_bytes() {
+        let mut bytes = [0xA5u8; 32];
+        wipe_secret(&mut bytes);
+        assert_eq!(bytes, [0; 32]);
+    }
+
+    #[test]
+    fn wipe_secret_overwrites_a_nist_length_buffer() {
+        let mut bytes = vec![0x5Au8; 48];
+        wipe_secret(&mut bytes);
+        assert!(bytes.iter().all(|&b| b == 0));
+    }
 }

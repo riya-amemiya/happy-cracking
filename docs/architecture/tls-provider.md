@@ -173,7 +173,8 @@ table entry, keeping the one it needs through `select` with a mask from
 `ct::mask_u64`. `Field::add`, `Field::sub`, and `Field::mul` choose between
 the reduced and the unreduced result through masks too. `Curve::add` is one
 formula for addition and doubling, so `mul` doubles a point by adding it to
-itself. `KeyShare` overwrites its secret with zeros in `Drop`.
+itself. `KeyShare` overwrites its secret with zeros in `Drop` through
+`fill(0)` plus `black_box`, the same shape as `Keypair` of `hc-noise`.
 
 ## Signature verification
 
@@ -315,7 +316,7 @@ do not. The tests of ChaCha20, Poly1305, X25519, and the field live in
 | `gcm_test.rs` | key lengths, AES-128 and AES-256 known answers, round trips, refused tags and additional data that leave the ciphertext as it was, also on a 5000-byte text, and `seal` and `open` against a bitwise GHASH over `TableAes` counter blocks for lengths from 0 to 70,001 bytes, which reach the short records, the Horner and the four-power GHASH, the 128-counter pieces, and the tables after 32 KiB |
 | `hash_test.rs` | SHA-256 and SHA-384 of `abc` and of empty input, the refusal of SHA-512, `alg`, updates in parts, `current` before later updates, and the independence of a clone |
 | `hmac_test.rs` | RFC 4231 for the three hashes, parts against their concatenation, tag lengths, the first and the third case of RFC 5869, info parts, and the requested length of `hkdf_expand` |
-| `kx_test.rs` | group ids, `from_id`, the group of a share, an agreement in each group, and refused shares of the wrong length, of low order, off the curve, in the wrong encoding, and from the other curve |
+| `kx_test.rs` | group ids, `from_id`, the group of a share, an agreement in each group, and refused shares of the wrong length, of low order, off the curve, in the wrong encoding, and from the other curve. `kx.rs` checks that `wipe_secret` leaves a buffer of zeros |
 | `nist_test.rs` | ECDH vectors on both curves, the generator times the order, invalid scalars, the identity without an encoding, addition against doubling, and invalid points |
 | `random_test.rs` | two fills that differ and an empty buffer |
 | `rsa_test.rs` | PKCS#1 v1.5 and PSS signatures, padding and hash mismatches, the length and range of the signature, and refused keys with small, even, or oversized exponents, an even or short modulus, or trailing data |
