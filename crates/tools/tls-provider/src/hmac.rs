@@ -1,6 +1,13 @@
+use std::hint::black_box;
+
 use sha2::{Digest, Sha256, Sha384, Sha512};
 
 use crate::digest::HashAlg;
+
+fn wipe_secret(bytes: &mut [u8]) {
+    bytes.fill(0);
+    black_box(bytes);
+}
 
 fn run<D: Digest, const BLOCK: usize>(key: &[u8], parts: &[&[u8]]) -> Vec<u8> {
     let mut block = [0u8; BLOCK];
@@ -17,7 +24,7 @@ fn run<D: Digest, const BLOCK: usize>(key: &[u8], parts: &[&[u8]]) -> Vec<u8> {
     }
     let mut outer = D::new();
     outer.update(block.map(|b| b ^ 0x5c));
-    block.fill(0);
+    wipe_secret(&mut block);
     outer.update(inner.finalize());
     outer.finalize().to_vec()
 }
@@ -54,4 +61,23 @@ pub fn hkdf_expand(alg: HashAlg, prk: &[u8], info: &[&[u8]], len: usize) -> Vec<
     }
     out.truncate(len);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wipe_secret;
+
+    #[test]
+    fn wipe_secret_overwrites_bytes() {
+        let mut bytes = [0xA5u8; 64];
+        wipe_secret(&mut bytes);
+        assert_eq!(bytes, [0; 64]);
+    }
+
+    #[test]
+    fn wipe_secret_overwrites_a_sha384_block() {
+        let mut bytes = [0x5Au8; 128];
+        wipe_secret(&mut bytes);
+        assert!(bytes.iter().all(|&b| b == 0));
+    }
 }
