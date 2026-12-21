@@ -89,37 +89,30 @@ fn encode_with(
     padded: bool,
 ) -> Vec<u8> {
     let (triples, rest) = bytes.as_chunks::<3>();
-    let tail = match rest.len() {
-        0 => 0,
-        _ if padded => 4,
-        length => length + 1,
-    };
-    let mut text = vec![0; triples.len() * 4 + tail];
-    let (quads, end) = text.as_chunks_mut::<4>();
-    for (&[first, second, third], quad) in triples.iter().zip(quads.iter_mut()) {
+    let mut text = Vec::with_capacity(bytes.len().div_ceil(3) * 4);
+    text.extend(triples.iter().flat_map(|&[first, second, third]| {
         let value = u32::from_be_bytes([0, first, second, third]);
         let [a, b] = pairs[(value >> 12) as usize];
         let [c, d] = pairs[(value & 4095) as usize];
-        *quad = [a, b, c, d];
-    }
-    let end = match quads.get_mut(triples.len()) {
-        Some(quad) => quad.as_mut_slice(),
-        None => end,
-    };
-    let used = match *rest {
+        [a, b, c, d]
+    }));
+    match *rest {
         [first] => {
             let [a, b, ..] = letters(u32::from(first) << 16, alphabet);
-            end[..2].copy_from_slice(&[a, b]);
-            2
+            text.extend_from_slice(&[a, b]);
+            if padded {
+                text.extend_from_slice(b"==");
+            }
         }
         [first, second] => {
             let [a, b, c, _] = letters(u32::from_be_bytes([0, first, second, 0]), alphabet);
-            end[..3].copy_from_slice(&[a, b, c]);
-            3
+            text.extend_from_slice(&[a, b, c]);
+            if padded {
+                text.push(b'=');
+            }
         }
-        _ => return text,
-    };
-    end[used..].fill(b'=');
+        _ => {}
+    }
     text
 }
 
@@ -128,28 +121,26 @@ fn decode_with(text: &[u8], values: &[u8; 256]) -> Result<Vec<u8>, Error> {
     if rest.len() == 1 {
         return Err(Error::Length);
     }
-    let mut bytes = vec![0; quads.len() * 3 + rest.len().saturating_sub(1)];
-    let (triples, end) = bytes.as_chunks_mut::<3>();
+    let mut bytes = Vec::with_capacity(quads.len() * 3 + 2);
     let mut seen = 0;
-    for (quad, triple) in quads.iter().zip(triples) {
+    bytes.extend(quads.iter().flat_map(|quad| {
         let [a, b, c, d] = quad.map(|letter| values[usize::from(letter)]);
         seen |= a | b | c | d;
         let value = u32::from(a) << 18 | u32::from(b) << 12 | u32::from(c) << 6 | u32::from(d);
         let [_, first, second, third] = value.to_be_bytes();
-        *triple = [first, second, third];
-    }
+        [first, second, third]
+    }));
     let trailing = match *rest {
         [a, b] => {
             let [a, b] = [a, b].map(|letter| values[usize::from(letter)]);
             seen |= a | b;
-            end[0] = a << 2 | b >> 4;
+            bytes.push(a << 2 | b >> 4);
             b & 15
         }
         [a, b, c] => {
             let [a, b, c] = [a, b, c].map(|letter| values[usize::from(letter)]);
             seen |= a | b | c;
-            end[0] = a << 2 | b >> 4;
-            end[1] = b << 4 | c >> 2;
+            bytes.extend_from_slice(&[a << 2 | b >> 4, b << 4 | c >> 2]);
             c & 3
         }
         _ => 0,
