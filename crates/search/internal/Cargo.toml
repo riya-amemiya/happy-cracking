@@ -2,12 +2,13 @@
 edition.workspace = true
 name = "hc-internal"
 version.workspace = true
-description = "Shared command line parser, walker, search, printer, regex, encoding, and filesystem helpers for hrg and hfd, the find and fd command lines of hfd, the Noise XX handshake, Unicode normalization data, a URL parser, a JSON writer and reader, parallel loops on scoped threads, a DEFLATE and zlib decoder, and byte and substring search"
+description = "Shared command line parser, Base64 encoder and decoder, walker, search, printer, regex, encoding, and filesystem helpers for hrg and hfd, the find and fd command lines of hfd, the Noise XX handshake, Unicode normalization data, a URL parser, a JSON writer and reader, parallel loops on scoped threads, a DEFLATE and zlib decoder, and byte and substring search"
 license.workspace = true
 repository.workspace = true
 
 [dependencies]
 hc-args.workspace = true
+hc-base64.workspace = true
 hc-charset.workspace = true
 hc-find.workspace = true
 hc-fs.workspace = true

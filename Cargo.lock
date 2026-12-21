@@ -233,6 +233,10 @@ name = "hc-args-derive"
 version = "2.0.0"
 
 [[package]]
+name = "hc-base64"
+version = "2.0.0"
+
+[[package]]
 name = "hc-bigint"
 version = "2.0.0"
 
@@ -278,6 +282,7 @@ name = "hc-encoding"
 version = "2.0.0"
 dependencies = [
  "hc-args",
+ "hc-base64",
  "hc-bigint",
  "hc-error",
 ]
@@ -347,6 +352,7 @@ name = "hc-internal"
 version = "2.0.0"
 dependencies = [
  "hc-args",
+ "hc-base64",
  "hc-charset",
  "hc-find",
  "hc-fs",

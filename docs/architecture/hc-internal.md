@@ -14,6 +14,7 @@ flowchart LR
     hrg["hrg"] --> internal["hc-internal"]
     hfd["hfd"] --> internal
     internal --> args["hc-args as args"]
+    internal --> base64["hc-base64 as base64"]
     internal --> charset["hc-charset as encoding"]
     internal --> find["hc-find as find"]
     internal --> fs["hc-fs as gitconfig, ignore, nfc, unixhome"]
@@ -53,7 +54,7 @@ flowchart LR
     url --> ucd
 ```
 
-Each arrow is a dependency in a `Cargo.toml`. `hc-args`, `hc-charset`,
+Each arrow is a dependency in a `Cargo.toml`. `hc-args`, `hc-base64`, `hc-charset`,
 `hc-inflate`, `hc-json`, `hc-memchr`, `hc-noise`, `hc-par`, and `hc-ucd` depend on no other crate of the workspace. `hc-internal` re-exports
 `hc-ucd` as `hc_internal::ucd`, and `hc-pcre`
 also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
@@ -64,6 +65,7 @@ also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
 | Module | Crate and path | Main items | Topic |
 | --- | --- | --- | --- |
 | `args` | `hc-args`, `crates/search/args` | `Command`, `Spec`, `Group`, `Choice`, `Kind`, `Action`, `parse`, `Matches`, `Value`, `Stop`, and the `help` and `complete` modules, the table driven command line parser of `hc_internal::find` | [Command line parser](args.md) |
+| `base64` | `hc-base64`, `crates/search/base64` | `encode`, `decode`, `encode_url_safe`, `decode_url_safe`, and `Error` | [Encodings](encodings.md) |
 | `encoding` | `hc-charset`, `crates/search/charset` | `Encoding`, `Decoder`, `DecodeOptions`, `DecodeReader`, `decode_all`, and `CoderResult` | [Charset](charset.md) |
 | `find` | `hc-find`, `crates/search/find` | `run`, `main`, and `Positionals`, the find and fd command lines of `hfd` and `hfind` | [hfind](hfind.md) |
 | `gitconfig` | `hc-fs`, `crates/search/fs/src/gitconfig.rs` | `RepoOpts`, `repo_sources`, `read_config_file_with_limit`, and `MAX_GITCONFIG_FILE_BYTES` (16 MiB) | [Filesystem helpers](filesystem-helpers.md) |
@@ -96,7 +98,8 @@ in `fuzz/`, which depends on `crates/app/happy-cracking`. `hc-net` under
 `crates/tools/` takes `hc-url` and `hc-json` as direct dependencies for
 `httpload`, `hc-zip` under `crates/tools/` takes `hc-inflate` for the
 Deflate entries of `zipcrack`, and `hc-hash` under `crates/crypto/` takes
-`hc-json` for `jwt`.
+`hc-json` for `jwt`. `hc-encoding` under `crates/crypto/` takes `hc-base64`
+for its `base64` module.
 `hc-hash` and `hc-cipher` under `crates/crypto/` and `hc-crack` under
 `crates/tools/` take `hc-par` as a direct dependency for their parallel
 searches.
@@ -118,7 +121,7 @@ Every package of the workspace takes its version from `[workspace.package]`
 in the root `Cargo.toml`, which is `2.0.0`. `[workspace.dependencies]` lists
 every `hc-*` crate with its path and an `=` requirement on that version, for
 example `hc-internal = { path = "crates/search/internal", version =
-"=2.0.0" }`. `hc-internal` names its fifteen crates with
+"=2.0.0" }`. `hc-internal` names its seventeen crates with
 `workspace = true`, so a release of `hc-internal` depends on the crates of
 the same release. A version change edits `[workspace.package]` and every `=`
 requirement together, and the README of `hc-internal` shows the version in
