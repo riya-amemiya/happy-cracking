@@ -94,7 +94,10 @@
   `tampered_ciphertext_is_rejected_and_left_encrypted` of `aead_test.rs` and
   `open_rejects_bad_tag_on_long_text_and_keeps_ciphertext` of `gcm_test.rs`
   pin both paths. `KeyShare` overwrites its secret with zeros in `Drop`
-  through `fill(0)` plus `black_box`, the same shape as `Keypair`. A
+  through `fill(0)` plus `black_box`, the same shape as `Keypair`. `hmac::sign`
+  overwrites its padded key block with zeros through `fill(0)` plus
+  `black_box` before the outer hash finishes, which
+  `wipe_secret_overwrites_bytes` of `hmac.rs` pins. A
   TLS 1.3 ticket overwrites its PSK and a TLS 1.2 session overwrites its
   master secret with zeros in `Drop`, which `wipe_secret_overwrites_bytes` and
   `clone_of_tls12_session_keeps_its_master_after_original_drops` of `cache.rs`

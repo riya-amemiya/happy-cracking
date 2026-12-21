@@ -119,8 +119,9 @@ on independently of its source.
 HMAC of the parts joined into one message. Its blocks are 64 bytes for
 SHA-256 and 128 bytes for SHA-384 and SHA-512. A key longer than the block is
 hashed first, the padded key is XORed with `0x36` for the inner hash and with
-`0x5c` for the outer hash, and the padded key block is filled with zeros
-before the outer hash finishes. `hkdf_extract` is `sign` with the salt as the
+`0x5c` for the outer hash, and the padded key block is overwritten with zeros
+through `fill(0)` plus `black_box` before the outer hash finishes, the same
+shape as `KeyShare`. `hkdf_extract` is `sign` with the salt as the
 key and the input keying material as the one part, as RFC 5869 defines it. An
 empty salt needs no case of its own, because `sign` pads it to the same block
 of zeros as the salt of hash length zeros that RFC 5869 puts in its place.
@@ -315,7 +316,7 @@ do not. The tests of ChaCha20, Poly1305, X25519, and the field live in
 | `ed25519_test.rs` | tests 1 and 2 of RFC 8032, a CTF message, wrong messages and lengths, a non-canonical `s`, `s` plus the order, an undecodable key, and a modified R |
 | `gcm_test.rs` | key lengths, AES-128 and AES-256 known answers, round trips, refused tags and additional data that leave the ciphertext as it was, also on a 5000-byte text, and `seal` and `open` against a bitwise GHASH over `TableAes` counter blocks for lengths from 0 to 70,001 bytes, which reach the short records, the Horner and the four-power GHASH, the 128-counter pieces, and the tables after 32 KiB |
 | `hash_test.rs` | SHA-256 and SHA-384 of `abc` and of empty input, the refusal of SHA-512, `alg`, updates in parts, `current` before later updates, and the independence of a clone |
-| `hmac_test.rs` | RFC 4231 for the three hashes, parts against their concatenation, tag lengths, the first and the third case of RFC 5869, info parts, and the requested length of `hkdf_expand` |
+| `hmac_test.rs` | RFC 4231 for the three hashes, parts against their concatenation, tag lengths, the first and the third case of RFC 5869, info parts, and the requested length of `hkdf_expand`. `hmac.rs` checks that `wipe_secret` leaves a buffer of zeros |
 | `kx_test.rs` | group ids, `from_id`, the group of a share, an agreement in each group, and refused shares of the wrong length, of low order, off the curve, in the wrong encoding, and from the other curve. `kx.rs` checks that `wipe_secret` leaves a buffer of zeros |
 | `nist_test.rs` | ECDH vectors on both curves, the generator times the order, invalid scalars, the identity without an encoding, addition against doubling, and invalid points |
 | `random_test.rs` | two fills that differ and an empty buffer |
