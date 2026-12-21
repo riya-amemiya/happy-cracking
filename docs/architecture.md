@@ -66,6 +66,7 @@ flowchart TD
     subgraph search["crates/search"]
         internal["hc-internal"]
         args["hc-args"]
+        base64["hc-base64"]
         derive["hc-args-derive"]
         err["hc-error"]
         find["hc-find"]
@@ -99,6 +100,7 @@ flowchart TD
     math --> encoding
     math --> bigint
     encoding --> bigint
+    encoding --> base64
     hash --> encoding
     hash --> digest
     hash --> json
@@ -155,6 +157,7 @@ flowchart TD
     symmetric --> args
     args --> derive
     internal --> args
+    internal --> base64
     internal --> charset
     internal --> find
     internal --> fs
@@ -230,9 +233,10 @@ flowchart TD
 | `hc-gnu` | `colors`, `exclude`, `locale`, `output`, `regex`, `tables` | GNU grep compatible regular expressions, locale classes, colors, exclude patterns, and output |
 | `hc-args` | `complete`, `derive`, `help`, `parse`, `reader`, `spec` | A command line parser driven by a static table of options, groups, and subcommands, with the errors, the help, and the shell completions of clap 4, behind the fd command line of `hc-find` and the commands of `happy-cracking`, with the `Subcommand` and `Field` traits that the derive macros implement behind its `derive` feature, and a `Reader` that yields the options and values of a command line one at a time without a table |
 | `hc-args-derive` | `case`, `item`, `table` | The `Subcommand` and `ValueEnum` derive macros, which read an enum with its `command` and `arg` attributes from the token stream and write the static table of `hc-args` and the code that fills the enum from the `Matches`, with no dependencies |
+| `hc-base64` | `lib` | Base64 with padding and base64url without padding, encoded through a table of the 4096 pairs of letters and decoded through a table of the 256 byte values, with no dependencies, behind the `base64` module of `hc-encoding` |
 | `hc-error` | `lib` | The error type that `main` and every `run()` of `happy-cracking` return, one pointer wide, which holds a message or a converted error under context messages, with the `Context` trait and the `err!` and `bail!` macros, in safe Rust with no dependencies |
 | `hc-find` | `args`, `expr`, `walk`, `fd` | The command lines of `hfd` and `hfind`, read as a find expression evaluated on its own preorder walk, or as an fd command line run on `hc-walker`, with `run`, which takes the arguments, the program name, and the reading of bare positional arguments, and `main`, which takes them from the process |
-| `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{args, encoding, find, gitconfig, gnu, grep, ignore, inflate, json, memchr, nfc, par, pcre, re, ucd, unixhome, url, walker}`, and of `hc-noise` as `hc_internal::noise` |
+| `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{args, base64, encoding, find, gitconfig, gnu, grep, ignore, inflate, json, memchr, nfc, par, pcre, re, ucd, unixhome, url, walker}`, and of `hc-noise` as `hc_internal::noise` |
 | `hrg` | `app`, `escape`, `flags`, `gitfilter`, `gnu_search`, `gnuwalk`, `haystack`, `hiargs`, `hostname`, `matchers`, `messages`, `ordered`, `out`, `patterns`, `process`, `queue`, `worker`, `doc`, `bin` | The `hrg`, `hgrep`, and `hg` binaries, which take the GNU grep or the ripgrep meaning of a flag from the program name, and search with the GNU printer in the order of the walk or with the printers of `hc-grep` in parallel |
 | `hfd` | `bin` | The `hfd` and `hfind` binaries, which call `hc_internal::find::main` |
 

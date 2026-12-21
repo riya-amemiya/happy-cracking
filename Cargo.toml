@@ -14,6 +14,7 @@ members = [
     "crates/crypto/symmetric",
     "crates/search/args",
     "crates/search/args-derive",
+    "crates/search/base64",
     "crates/search/charset",
     "crates/search/error",
     "crates/search/find",
@@ -53,6 +54,7 @@ hc-aes = { path = "crates/crypto/aes", version = "=2.0.0" }
 hc-analysis = { path = "crates/tools/analysis", version = "=2.0.0" }
 hc-args = { path = "crates/search/args", version = "=2.0.0" }
 hc-args-derive = { path = "crates/search/args-derive", version = "=2.0.0" }
+hc-base64 = { path = "crates/search/base64", version = "=2.0.0" }
 hc-bigint = { path = "crates/crypto/bigint", version = "=2.0.0" }
 hc-charset = { path = "crates/search/charset", version = "=2.0.0" }
 hc-cipher = { path = "crates/crypto/cipher", version = "=2.0.0" }

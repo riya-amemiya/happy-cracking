@@ -44,6 +44,14 @@
   0x20 are escaped, and indented output steps by two spaces. `parse` in
   `src/value.rs` refuses the 128th nested array or object, so its
   recursion is bounded.
+- `hc-base64` depends on no crate and has no `unsafe`. `decode` accepts a
+  last group with or without its padding, and `hc_encoding::base64::decode`
+  refuses a length that is not a multiple of 4 before it calls it, so the
+  `base64` command keeps requiring the padding. `decode` and
+  `decode_url_safe` refuse bits after the last byte that are not zero, so a
+  byte sequence has one encoding, and they check the characters once after
+  the loop over the groups, which a table entry of 255 for every byte outside
+  the alphabet makes possible.
 - `hc-par` depends on no crate and has no `unsafe`. Its closures borrow the
   data of the caller only because every helper thread starts and is joined
   inside `std::thread::scope`, so no helper outlives the loop that started
