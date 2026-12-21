@@ -173,7 +173,10 @@ hands out the other 32 bytes of that block and then the blocks from 1 on.
 The bytes of a call so come from a key that the generator no longer holds
 after the call. A buffer above a mebibyte takes a new key for each
 mebibyte, and an empty buffer leaves the key as it is. `Secret::reseed`
-reads 32 bytes with `fill` and combines them into the key with XOR.
+reads 32 bytes with `fill` and combines them into the key with XOR. `Drop`
+of `Secret` overwrites the key with zeros through `fill(0)` plus `black_box`,
+the same shape as `Keypair`, so a thread-local `Secret` of `random::secret`
+leaves those bytes as zeros when the thread exits.
 
 `random::secret` fills a buffer from the `Secret` of the calling thread. It
 creates that `Secret` on the first call of the thread and reseeds it after
@@ -189,7 +192,9 @@ zeros with ChaCha20 under that key, 16 blocks at a time, and hands the
 keystream out as little-endian `u64` words through `next_u64` and as bytes
 through `fill`. The nonce starts at 0 and counts up when the block counter
 wraps. `fork` reads 32 bytes of the stream as the key of a new `Rng`, so
-each job of a parallel search owns a generator.
+each job of a parallel search owns a generator. `Drop` of `Rng` overwrites
+its key, the ChaCha20 state that holds a copy of it, and the leftover
+keystream words with zeros.
 
 `Below::new(bound)` prepares the draw of indices under `bound`. Its span is
 the largest power of `bound` that is at most 2^57, or `bound` itself above
@@ -256,5 +261,7 @@ same keys and payloads. `random_test.rs` compares the bytes and the words of
 `Rng` with the keystream of `ChaCha20` under the same key, checks which bytes
 `fork` takes, counts how often `Below` draws each index and each pair of
 neighbours under a bound of 3, and compares the bytes of `Secret` and the
-key of its next call with the blocks of `ChaCha20` under the same key. `hc-encoding` is the dev-dependency that turns
-the hex of the vectors into bytes.
+key of its next call with the blocks of `ChaCha20` under the same key.
+`random.rs` checks that `wipe_secret` leaves a buffer of zeros.
+`hc-encoding` is the dev-dependency that turns the hex of the vectors into
+bytes.

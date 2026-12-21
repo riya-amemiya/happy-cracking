@@ -1,8 +1,14 @@
 use crate::chacha20::{BATCH, ChaCha20};
 use std::cell::RefCell;
 use std::fs::File;
+use std::hint::black_box;
 use std::io::{self, Read};
 use std::sync::OnceLock;
+
+fn wipe_secret(bytes: &mut [u8]) {
+    bytes.fill(0);
+    black_box(bytes);
+}
 
 static SOURCE: OnceLock<File> = OnceLock::new();
 
@@ -105,6 +111,16 @@ impl Rng {
     }
 }
 
+impl Drop for Rng {
+    fn drop(&mut self) {
+        wipe_secret(&mut self.key);
+        self.cipher = ChaCha20::new(&[0; 32], &[0; 12]);
+        black_box(&self.cipher);
+        self.words.fill(0);
+        black_box(&self.words);
+    }
+}
+
 const SPAN: u64 = 1 << 57;
 
 pub struct Below {
@@ -193,6 +209,12 @@ impl Secret {
     }
 }
 
+impl Drop for Secret {
+    fn drop(&mut self) {
+        wipe_secret(&mut self.key);
+    }
+}
+
 thread_local! {
     static SECRET: RefCell<Option<(Secret, u32)>> = const { RefCell::new(None) };
 }
@@ -211,4 +233,23 @@ pub fn secret(bytes: &mut [u8]) -> io::Result<()> {
         secret.fill(bytes);
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wipe_secret;
+
+    #[test]
+    fn wipe_secret_overwrites_bytes() {
+        let mut bytes = [0xA5u8; 32];
+        wipe_secret(&mut bytes);
+        assert_eq!(bytes, [0; 32]);
+    }
+
+    #[test]
+    fn wipe_secret_overwrites_a_filled_key() {
+        let mut bytes = [0x5Au8; 32];
+        wipe_secret(&mut bytes);
+        assert!(bytes.iter().all(|&byte| byte == 0));
+    }
 }
