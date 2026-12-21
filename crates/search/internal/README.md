@@ -6,7 +6,7 @@ The shared walker, search, printer, regex, encoding, and filesystem library behi
 
 ```toml
 [dependencies]
-hc-internal = "2.0.0"
+hc-internal = "2.1.0"
 ```
 
 The crate is imported as `hc_internal`. It is released together with `hrg`, `hfd`, `happy-cracking`, and the other crates of the happy-cracking workspace, and every one of them shares one version number. Each module is a re-export of one of the `hc-*` crates under `crates/search/`, except `noise`, which re-exports `hc-noise` from `crates/crypto/`.

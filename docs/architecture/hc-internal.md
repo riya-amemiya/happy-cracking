@@ -118,10 +118,10 @@ Neither package imports `hc_internal::unixhome`. `hrg` searches with `grep`,
 ## Versions and releases
 
 Every package of the workspace takes its version from `[workspace.package]`
-in the root `Cargo.toml`, which is `2.0.0`. `[workspace.dependencies]` lists
+in the root `Cargo.toml`, which is `2.1.0`. `[workspace.dependencies]` lists
 every `hc-*` crate with its path and an `=` requirement on that version, for
 example `hc-internal = { path = "crates/search/internal", version =
-"=2.0.0" }`. `hc-internal` names its seventeen crates with
+"=2.1.0" }`. `hc-internal` names its seventeen crates with
 `workspace = true`, so a release of `hc-internal` depends on the crates of
 the same release. A version change edits `[workspace.package]` and every `=`
 requirement together, and the README of `hc-internal` shows the version in
