@@ -27,7 +27,7 @@ The crate is imported as `hc_internal`. It is released together with `hrg`, `hfd
 | `ucd`       | Unicode 17.0.0 character data: general categories, scripts, grapheme breaks, case folding, the canonical decomposition and composition of code points (`decompose`, `compose`), Normalization Form C of a string (`nfc`), bidi classes, joining types, and the IDNA mapping table (`idna`) |
 | `url`       | URL parser of the WHATWG URL Standard with relative resolution, IDNA hosts, Punycode, and percent-encoding (`Url`, `Host`, `ParseError`) |
 | `json`      | JSON writer with compact and indented output and JSON reader into a tree of values (`ToJson`, `Out`, `to_string`, `parse`, `Value`) |
-| `inflate`   | Raw DEFLATE and zlib decoder with an output limit, and the decoding of the start of a stream (`inflate`, `zlib`, `inflate_prefix`, `Prefix`) |
+| `inflate`   | Raw DEFLATE and zlib decoder with an output limit, the decoding of the start of a stream, and the compressor to both formats (`inflate`, `zlib`, `inflate_prefix`, `Prefix`, `deflate`, `zlib_deflate`) |
 | `memchr`    | The first or last place of one, two, or three bytes, the count of a byte, and a substring finder (`memchr`, `memchr2`, `memchr3`, `memrchr`, `count`, `memmem::Finder`) |
 | `encoding`  | Text encoding decoding for searched files (`Encoding`, `DecodeReader`)                     |
 | `gitconfig` | Git config file reading (`RepoOpts`, `read_config_file_with_limit`)                        |

@@ -191,6 +191,45 @@ The output starts with room for the expected size, up to the limit, and
 doubles when it fills, so `inflate` starts with 1 MiB, and `inflate_prefix`
 and `inflate_pieces` with the size that the caller gives.
 
+## DEFLATE compression
+
+`deflate` in `src/deflate.rs` of `hc-inflate` compresses a slice into a raw
+DEFLATE stream, and `zlib_deflate` puts the zlib header and the Adler-32
+around it. `hc-internal` re-exports both, and `hc-zip`, which only reads
+archives, calls neither.
+
+```mermaid
+flowchart LR
+    data["input"] --> finder["Finder: hash chains over the last 32 KiB"]
+    finder -- "literals and matches" --> tokens["up to 32,768 tokens"]
+    tokens --> lengths["lengths: Huffman codes of at most 15 bits"]
+    lengths --> size{"smallest of the three"}
+    size --> dynamic["dynamic block"]
+    size --> fixed["fixed block"]
+    size --> stored["stored block"]
+    dynamic --> writer["Writer: 64-bit register"]
+    fixed --> writer
+    stored --> writer
+```
+
+`Finder` hashes the four bytes at a position into one of 32,768 slots.
+`heads` holds the last position of each slot and `links` the position before
+it for each place of the window, so `search` walks from the nearest earlier
+position to farther ones. It gives up after 24 positions, at the end of the
+window, or once a match is as long as 258 bytes or the rest of the input. It
+compares the byte that a longer match needs before it compares the whole
+match, eight bytes at a time. When a match is shorter than 32 bytes,
+`compress` also searches one byte later, and writes a literal instead of the
+match when the later one is longer.
+
+A block ends after 32,768 tokens. `lengths` builds the Huffman tree from two
+queues, the sorted weights and the joined nodes, which both stay in order. It
+then cuts codes that are too long down to the limit and lengthens shorter
+ones until the code is complete again. `Header` writes the code lengths as runs with their own
+Huffman code. `block` adds up the bits of the block with its own codes and
+with the fixed ones and writes the smaller, or stores the input bytes when
+they take less room than both.
+
 ## Tests
 
 `zip_test.rs` of `hc-zip` writes its archives with the `zip` crate, a
@@ -211,4 +250,9 @@ streams cut inside a fixed block, a dynamic header, a stored header, and a
 stored body. The cases of `inflate_pieces` cut streams of fixed, dynamic,
 and stored blocks into two pieces at every byte and into pieces of one
 byte, put empty pieces between the bytes, end the pieces before the final
-block, and pass the limit inside a stored block that spans two pieces.
+block, and pass the limit inside a stored block that spans two pieces. The
+cases of `deflate` check the bytes of short streams and the type of the first
+block, and decode the streams of matches of every length and at both ends of
+every distance code, of a match at the far end of the window and one past it,
+of byte counts that follow the Fibonacci numbers, whose codes would pass 15
+bits, and of more tokens than one block holds.

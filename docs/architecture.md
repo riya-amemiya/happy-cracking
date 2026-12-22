@@ -16,7 +16,8 @@ its certificate checks and its cryptography, and the root certificates that
 it trusts. `search` holds the regular expression
 engines, their Unicode data, the byte and substring search under them, the
 directory walker, the filesystem helpers,
-the encoding decoders, the JSON writer and reader, the DEFLATE decoder, the
+the encoding decoders, the JSON writer and reader, the DEFLATE decoder and
+compressor, the
 line searcher and printer, the GNU grep
 compatibility layer, the find and fd command lines behind `hfd`, and
 `hc-internal`, the public library that re-exports them for `hrg`, `hfd`,
@@ -224,7 +225,7 @@ flowchart TD
 | `hc-url` | `encode`, `host`, `idna`, `parse`, `punycode` | URL parser of the WHATWG URL Standard with relative resolution, IPv4 and IPv6 hosts, international domain names in ASCII with Punycode, and percent-encoding, behind `httpload` |
 | `hc-json` | `float`, `value`, `write` | JSON writer with compact and indented output through the `ToJson` trait, and JSON reader into a tree of `Value`, with no dependencies, behind the JSON printer of `hc-grep`, the summary of `hrg`, `jwt`, and `httpload` |
 | `hc-par` | `lib` | Parallel searches and maps over index ranges and slices on helper threads that `std::thread::scope` starts and joins for each loop, with a process-wide limit of helper threads, in safe Rust with no dependencies, behind the line searcher of `hc-grep`, the GNU search of `hrg`, `hashcrack`, `zipcrack`, `jwt crack`, and `enigma crack` |
-| `hc-inflate` | `lib` | Decoder of raw DEFLATE and zlib streams with an output limit, of a raw stream handed over in pieces one at a time, and of the start of a stream into its output, a truncated stream, or an invalid one, with no dependencies, behind `hc-zip` |
+| `hc-inflate` | `lib`, `deflate` | Decoder of raw DEFLATE and zlib streams with an output limit, of a raw stream handed over in pieces one at a time, and of the start of a stream into its output, a truncated stream, or an invalid one, and compressor to raw DEFLATE and zlib streams, with no dependencies, behind `hc-zip` |
 | `hc-memchr` | `lib`, `memmem`, `simd` | The first and the last place of one, two, or three bytes, the count of a byte, the frequency rank of a byte, and a substring `Finder`, with no dependencies, behind `hc-re`, `hc-pcre`, `hc-gnu`, `hc-grep`, `hc-fs`, `hc-walker`, and `hrg` |
 | `hc-walker` | `default_types`, `dir`, `fsys`, `gitignore`, `glob`, `overrides`, `types`, `walk` | Sequential and parallel directory walks filtered by `.gitignore`, `.ignore`, the global and explicit ignore files, globs, overrides, and file types |
 | `hc-fs` | `gitconfig`, `ignore`, `nfc`, `unixhome` | The git ignore rules and the git configuration with its includes that the find syntax of `hfind` and the GNU recursion of `hgrep` read, NFC names on macOS, and the home directory of `~user` |
@@ -256,7 +257,7 @@ Each topic has its own file in `docs/architecture/`.
 - [Noise](architecture/noise.md) covers the XX handshake of `hc-noise`, its transport messages, and how ChaCha20, Poly1305, BLAKE2s, X25519, and the Edwards25519 table are laid out for speed.
 - [Analysis](architecture/analysis.md) covers the identification and inspection tools of `hc-analysis`.
 - [Cracking](architecture/cracking.md) covers `hashcrack`, `wordgen`, and `zipcrack`.
-  - [ZIP reader](architecture/zip.md) covers how `hc-zip` finds the entries of an archive, checks a password, and decrypts ZipCrypto and WinZip AES entries, and how `hc-inflate` decodes DEFLATE and the start of a stream.
+  - [ZIP reader](architecture/zip.md) covers how `hc-zip` finds the entries of an archive, checks a password, and decrypts ZipCrypto and WinZip AES entries, and how `hc-inflate` decodes DEFLATE and the start of a stream, and compresses to DEFLATE.
 - [Solving](architecture/solving.md) covers `auto`, `chain`, and `solve`.
 - [Network](architecture/network.md) covers `portscan` and `httpload`.
   - [URL parser](architecture/url.md) covers how `hc-url` parses and resolves URLs, reads hosts, converts international domain names, and percent-encodes each component.

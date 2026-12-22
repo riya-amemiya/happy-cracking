@@ -263,7 +263,7 @@ happy-cracking/
 │   │   ├── fs/               # hc-fs: ignore rules, git configuration, NFC name normalization, and home directory lookup
 │   │   ├── gnu/              # hc-gnu: GNU grep compatible regular expressions, locale classes, colors, exclude patterns, and output
 │   │   ├── grep/             # hc-grep: line searcher, regex matcher, and grep output printer
-│   │   ├── inflate/          # hc-inflate: decoder of raw DEFLATE and zlib streams with an output limit, of a raw DEFLATE stream handed over in pieces, and of the start of a raw DEFLATE stream, with no dependencies, behind hc-zip, unit tests in src/tests.rs
+│   │   ├── inflate/          # hc-inflate: decoder of raw DEFLATE and zlib streams with an output limit, of a raw DEFLATE stream handed over in pieces, and of the start of a raw DEFLATE stream, and src/deflate.rs for the compressor to raw DEFLATE and zlib streams, with no dependencies, behind hc-zip, unit tests in src/tests.rs
 │   │   ├── internal/         # hc-internal: re-exports the search crates as hc_internal::{args, base64, encoding, find, gitconfig, gnu, grep, ignore, inflate, json, memchr, nfc, par, pcre, re, ucd, unixhome, url, walker}
 │   │   ├── json/             # hc-json: JSON writer with compact and indented output and JSON reader into a tree of values, with no dependencies, behind the JSON printer of hc-grep, the summary of hrg, jwt of hc-hash, and httpload of hc-net, unit tests in src/tests.rs
 │   │   ├── memchr/           # hc-memchr: first and last place of one, two, or three bytes, count of a byte, and substring finder with no dependencies, behind hc-re, hc-pcre, hc-gnu, hc-grep, hc-fs, hc-walker, and hrg, unit tests in src/tests.rs
