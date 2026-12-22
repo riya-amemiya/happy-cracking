@@ -290,9 +290,9 @@ because it answers a `CertificateRequest` with an empty `Certificate`.
 
 | Crate | Version in `[workspace.dependencies]` | Used by | For |
 | --- | --- | --- | --- |
-| `hc-aes` | `=2.1.0`, the workspace crate | `gcm` | the AES-128 and AES-256 block functions and the counter keystream |
-| `hc-bigint` | `=2.1.0`, the workspace crate | `ecdsa`, `ed25519`, `rsa` | `BigUint` arithmetic of the signature checks |
-| `hc-noise` | `=2.1.0`, the workspace crate | `aead`, `ed25519`, `kx`, `random` | ChaCha20-Poly1305, X25519, the Edwards25519 points, and the random bytes of `secret` |
+| `hc-aes` | `=2.2.0`, the workspace crate | `gcm` | the AES-128 and AES-256 block functions and the counter keystream |
+| `hc-bigint` | `=2.2.0`, the workspace crate | `ecdsa`, `ed25519`, `rsa` | `BigUint` arithmetic of the signature checks |
+| `hc-noise` | `=2.2.0`, the workspace crate | `aead`, `ed25519`, `kx`, `random` | ChaCha20-Poly1305, X25519, the Edwards25519 points, and the random bytes of `secret` |
 | `sha2` | `0.11.3` | `digest`, `hash`, `hmac` | SHA-256, SHA-384, and SHA-512 |
 
 `hc-aes`, `hc-bigint`, and `hc-noise` are the three workspace crates that the crate depends on.
