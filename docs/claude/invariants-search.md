@@ -71,7 +71,12 @@
   the current one, and `fast` never reads past the slice it was given. `inflate_prefix` answers `Truncated` only when
   the input ran out before the final block ended, and `Invalid` for a
   stream that breaks the format before that, so `hc-zip` decrypts more of
-  an entry only for a stream that may still be valid.
+  an entry only for a stream that may still be valid. `deflate` and
+  `zlib_deflate` in `src/deflate.rs` compare at most `TRIES`, 24, earlier
+  places for one position, so no input makes them quadratic, and `lengths`
+  keeps every code within the 15 bits, or the 7 bits of the code length
+  codes, that the decoder accepts. A block holds at most `TOKENS`, 32,768,
+  literals and matches.
 - The range tables of `hc-ucd`, its `PROPERTY_NAMES`, `DECOMPOSITION` by
   code point, and `COMPOSITION` by pair stay sorted, because they are
   searched with a binary search.

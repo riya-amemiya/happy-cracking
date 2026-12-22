@@ -1,6 +1,9 @@
 use std::slice;
 
-use crate::{Prefix, inflate, inflate_pieces, inflate_prefix, zlib};
+use crate::{
+    DISTANCE_BASE, DISTANCE_EXTRA, Prefix, deflate, inflate, inflate_pieces, inflate_prefix, zlib,
+    zlib_deflate,
+};
 
 const REPEATED: [u8; 5] = [0x4B, 0x4C, 0xC4, 0x04, 0x00];
 const QUICK: [u8; 56] = [
@@ -459,4 +462,155 @@ fn pieces_that_end_before_the_final_block_are_rejected() {
 #[test]
 fn stored_block_spanning_pieces_past_the_limit_is_rejected() {
     assert_eq!(inflate_pieces([&MIXED[..50], &MIXED[50..]], 60, 60), None);
+}
+
+fn noise(length: usize, alphabet: &[u8]) -> Vec<u8> {
+    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+    (0..length)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            alphabet[(state >> 32) as usize % alphabet.len()]
+        })
+        .collect()
+}
+
+fn every_byte() -> Vec<u8> {
+    (0..=u8::MAX).collect()
+}
+
+fn assert_restored(data: &[u8]) {
+    assert_eq!(inflate(&deflate(data), data.len()).as_deref(), Some(data));
+}
+
+#[test]
+fn deflating_no_bytes_writes_an_empty_fixed_block() {
+    assert_eq!(deflate(&[]), [0x03, 0x00]);
+}
+
+#[test]
+fn deflating_a_short_text_writes_a_fixed_block() {
+    assert_eq!(deflate(b"abc"), [0x4B, 0x4C, 0x4A, 0x06, 0x00]);
+}
+
+#[test]
+fn deflating_a_run_writes_one_literal_and_one_match() {
+    assert_eq!(
+        deflate(&[b'a'; 20]),
+        bits("1 10 10010001 0001101 00 00000 0000000")
+    );
+}
+
+#[test]
+fn deflating_text_writes_a_dynamic_block() {
+    let text = noise(4096, b"etaoin shrdlu");
+    let stream = deflate(&text);
+    assert_eq!(stream[0] & 7, 5);
+    assert!(stream.len() < 2048);
+    assert_eq!(inflate(&stream, 4096), Some(text));
+}
+
+#[test]
+fn deflating_noise_writes_stored_blocks() {
+    let data = noise(66_536, &every_byte());
+    let stream = deflate(&data);
+    assert_eq!(stream[0], 0);
+    assert!(stream.len() <= data.len() + 15);
+    assert_eq!(inflate(&stream, data.len()), Some(data));
+}
+
+#[test]
+fn deflating_one_stored_block_ends_the_stream_with_it() {
+    let data = noise(1000, &every_byte());
+    let stream = deflate(&data);
+    assert_eq!(stream[..5], [0x01, 0xE8, 0x03, 0x17, 0xFC]);
+    assert_eq!(stream[5..], data);
+}
+
+#[test]
+fn deflating_more_tokens_than_one_block_holds_writes_more_blocks() {
+    let data = noise(200_000, b"0123456789abcdef");
+    let stream = deflate(&data);
+    assert_eq!(stream[0] & 7, 4);
+    assert_eq!(inflate(&stream, data.len()), Some(data));
+}
+
+#[test]
+fn deflated_matches_of_every_length_are_restored() {
+    let source = noise(300, &every_byte());
+    for length in 3..=300 {
+        assert_restored(&[&source[..], b"|", &source[..length], b"|"].concat());
+    }
+}
+
+#[test]
+fn deflated_matches_at_every_distance_code_are_restored() {
+    for (&base, &extra) in DISTANCE_BASE.iter().zip(&DISTANCE_EXTRA) {
+        for distance in [usize::from(base), usize::from(base) + (1 << extra) - 1] {
+            assert_restored(&noise(distance, &every_byte()).repeat(2));
+        }
+    }
+}
+
+#[test]
+fn match_reaches_back_at_most_the_whole_window() {
+    let word = noise(200, &every_byte());
+    let near = [&word[..], &vec![0; 32768 - 200], &word[..]].concat();
+    let far = [&word[..], &vec![0; 32769 - 200], &word[..]].concat();
+    assert_restored(&near);
+    assert_restored(&far);
+    assert!(deflate(&near).len() + 150 < deflate(&far).len());
+}
+
+#[test]
+fn longer_match_one_byte_later_is_taken() {
+    let data = b"abcde bcdefghijk abcdefghijk";
+    let plain = b"abcde bcdefghijk ABCDEFGHIJK";
+    assert_restored(data);
+    assert!(deflate(data).len() + 7 < deflate(plain).len());
+}
+
+#[test]
+fn deflated_codes_stay_within_fifteen_bits() {
+    let mut weights = vec![1, 1];
+    while weights.len() < 21 {
+        weights.push(weights[weights.len() - 1] + weights[weights.len() - 2]);
+    }
+    let mut left: Vec<(u8, usize)> = (0..).zip(weights).collect();
+    let mut data = Vec::new();
+    while left.iter().any(|&(_, count)| count > 0) {
+        for (byte, count) in &mut left {
+            let taken = count.div_ceil(64);
+            *count -= taken;
+            data.extend(noise(taken, &[*byte]));
+        }
+    }
+    assert_restored(&data);
+}
+
+#[test]
+fn deflated_alphabets_with_gaps_of_every_run_code_are_restored() {
+    for gaps in [
+        &[0, 1, 2, 3][..],
+        &[0, 2, 4, 6, 8],
+        &[0, 4, 14, 25, 100, 239],
+        &[200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211],
+    ] {
+        assert_restored(&noise(3000, gaps));
+    }
+}
+
+#[test]
+fn deflated_zlib_stream_holds_the_header_and_the_checksum() {
+    assert_eq!(
+        zlib_deflate(&[]),
+        [0x78, 0x9C, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01]
+    );
+}
+
+#[test]
+fn deflated_zlib_stream_is_restored() {
+    let data = noise(100_000, b"zlib wrapper");
+    assert_eq!(zlib(&zlib_deflate(&data), data.len()), Some(data));
 }
