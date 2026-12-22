@@ -91,23 +91,31 @@ pub struct FrequencyResult {
     pub total_chars: usize,
 }
 
+fn ascii_letter_counts(input: &str) -> ([u64; 26], u64) {
+    let mut counts = [0u64; 26];
+    let mut total = 0u64;
+    for &b in input.as_bytes() {
+        let folded = b | 0x20;
+        if folded.is_ascii_lowercase() {
+            counts[usize::from(folded - b'a')] += 1;
+            total += 1;
+        }
+    }
+    (counts, total)
+}
+
 #[must_use]
 pub fn analyze(input: &str, alpha_only: bool) -> FrequencyResult {
     let mut frequencies: Vec<(char, usize, f64)> = Vec::new();
     let mut total = 0usize;
 
     if alpha_only {
-        let mut counts = [0usize; 26];
-
-        for c in input.chars() {
-            if c.is_ascii_alphabetic() {
-                counts[(c.to_ascii_uppercase() as u8 - b'A') as usize] += 1;
-                total += 1;
-            }
-        }
+        let (counts, letter_total) = ascii_letter_counts(input);
+        total = letter_total as usize;
 
         for (i, &count) in counts.iter().enumerate() {
             if count > 0 {
+                let count = count as usize;
                 let percentage = if total > 0 {
                     (count as f64 / total as f64) * 100.0
                 } else {
@@ -159,25 +167,17 @@ pub fn analyze(input: &str, alpha_only: bool) -> FrequencyResult {
 // Lower score means closer to English distribution.
 #[must_use]
 pub fn chi_squared(input: &str) -> f64 {
-    let mut counts = [0u32; 26];
-    let mut total = 0u32;
-
-    for c in input.chars() {
-        if c.is_ascii_alphabetic() {
-            counts[(c.to_ascii_uppercase() as u8 - b'A') as usize] += 1;
-            total += 1;
-        }
-    }
+    let (counts, total) = ascii_letter_counts(input);
 
     if total == 0 {
         return f64::INFINITY;
     }
 
-    let total_f = f64::from(total);
+    let total_f = total as f64;
     ENGLISH_FREQ
         .iter()
         .map(|&(ch, expected_pct)| {
-            let observed = f64::from(counts[(ch as u8 - b'A') as usize]);
+            let observed = counts[usize::from(ch as u8 - b'A')] as f64;
             let expected = expected_pct / 100.0 * total_f;
             if expected > 0.0 {
                 (observed - expected).powi(2) / expected
@@ -191,15 +191,7 @@ pub fn chi_squared(input: &str) -> f64 {
 // English text has IoC ~0.0667, random text ~0.0385 (1/26).
 #[must_use]
 pub fn index_of_coincidence(input: &str) -> f64 {
-    let mut counts = [0u64; 26];
-    let mut total = 0u64;
-
-    for c in input.chars() {
-        if c.is_ascii_alphabetic() {
-            counts[(c.to_ascii_uppercase() as u8 - b'A') as usize] += 1;
-            total += 1;
-        }
-    }
+    let (counts, total) = ascii_letter_counts(input);
 
     if total <= 1 {
         return 0.0;

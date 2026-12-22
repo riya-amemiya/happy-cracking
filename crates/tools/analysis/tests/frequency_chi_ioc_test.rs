@@ -70,6 +70,26 @@ fn ioc_empty() {
 }
 
 #[test]
+fn ioc_and_chi_squared_fold_ascii_and_skip_non_ascii_letters() {
+    assert_eq!(
+        frequency::index_of_coincidence("HELLO"),
+        frequency::index_of_coincidence("hello")
+    );
+    assert_eq!(
+        frequency::chi_squared("HELLO"),
+        frequency::chi_squared("hello")
+    );
+    assert_eq!(
+        frequency::index_of_coincidence("café"),
+        frequency::index_of_coincidence("caf")
+    );
+    assert_eq!(
+        frequency::chi_squared("café"),
+        frequency::chi_squared("caf")
+    );
+}
+
+#[test]
 fn ioc_repeated_char() {
     let repeated = "AAAAAAAAAA";
     let ioc = frequency::index_of_coincidence(repeated);
