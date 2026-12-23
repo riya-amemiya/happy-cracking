@@ -116,7 +116,9 @@
   failed step it refuses every later one. `Transport` refuses the counter
   `u64::MAX` with `Error::Nonce` and a message above `MESSAGE`, 65535 bytes,
   with `Error::Length`. `Keypair` and `Transport` overwrite their secrets
-  with zeros in `Drop`.
+  with zeros in `Drop`. A dropped `Handshake` overwrites its chaining key
+  and cipher key with zeros through `fill(0)` plus `black_box`, which
+  `wipe_secret_overwrites_bytes` of `noise.rs` pins.
 - The messages, the handshake hash, and the transport messages that
   `noise_test.rs` pins come from snow 0.10.3 with the same keys, so a change
   that alters them breaks interoperation with snow and with every other

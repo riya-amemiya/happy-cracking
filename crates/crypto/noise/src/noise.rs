@@ -84,6 +84,11 @@ impl Drop for Keypair {
     }
 }
 
+fn wipe_secret(bytes: &mut [u8]) {
+    bytes.fill(0);
+    black_box(bytes);
+}
+
 fn nonce(counter: u64) -> [u8; 12] {
     let mut bytes = [0; 12];
     bytes[4..].copy_from_slice(&counter.to_le_bytes());
@@ -177,6 +182,15 @@ impl Symmetric {
         };
         self.mix_hash(message);
         Ok(length)
+    }
+}
+
+impl Drop for Symmetric {
+    fn drop(&mut self) {
+        wipe_secret(&mut self.chaining);
+        if let Some(key) = self.key.as_mut() {
+            wipe_secret(key);
+        }
     }
 }
 
@@ -376,5 +390,24 @@ impl Drop for Transport {
         self.receive.fill(0);
         black_box(&self.send);
         black_box(&self.receive);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wipe_secret;
+
+    #[test]
+    fn wipe_secret_overwrites_bytes() {
+        let mut bytes = [0xA5u8; super::KEY];
+        wipe_secret(&mut bytes);
+        assert_eq!(bytes, [0; super::KEY]);
+    }
+
+    #[test]
+    fn wipe_secret_overwrites_a_filled_key() {
+        let mut bytes = [0x5Au8; super::KEY];
+        wipe_secret(&mut bytes);
+        assert!(bytes.iter().all(|&byte| byte == 0));
     }
 }

@@ -75,7 +75,9 @@ nonce from 4 zero bytes and the counter in little-endian order, as the
 `StatelessTransportState` of snow does. The counter `u64::MAX` is reserved
 and returns `Error::Nonce`. `remote_static` returns the static key of the
 peer and `hash` the handshake hash. `Keypair` and `Transport` overwrite
-their secret keys with zeros in `Drop`.
+their secret keys with zeros in `Drop`. A dropped `Handshake` overwrites
+its chaining key and cipher key the same way, including after
+`into_transport`.
 
 ## ChaCha20 and the AEAD
 
@@ -252,7 +254,8 @@ with its 1 and 1000 iterations, and from RFC 8032 for the public keys of
 derived Ed25519 scalars come from the `cryptography` package and `hashlib`
 of Python, and `noise_test.rs` pins the three handshake messages, the
 handshake hash, and two transport messages that snow 0.10.3 wrote with the
-same keys and payloads. `random_test.rs` compares the bytes and the words of
+same keys and payloads. `noise.rs` checks that `wipe_secret` leaves a buffer
+of zeros. `random_test.rs` compares the bytes and the words of
 `Rng` with the keystream of `ChaCha20` under the same key, checks which bytes
 `fork` takes, counts how often `Below` draws each index and each pair of
 neighbours under a bound of 3, and compares the bytes of `Secret` and the
