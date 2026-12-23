@@ -107,36 +107,38 @@ pub fn run(action: AutoDecodeAction) -> Result<()> {
 pub fn detect_and_decode(input: &str) -> Vec<(&'static str, String)> {
     let input = input.trim();
     let mut results = Vec::new();
+    let ascii = input.is_ascii().then(|| AsciiScan::of(input));
+    let ascii = ascii.as_ref();
 
-    if looks_like_base64(input)
+    if looks_like_base64(input, ascii)
         && let Ok(decoded) = base64::decode(input)
         && is_printable(&decoded)
     {
         results.push(("Base64", decoded));
     }
 
-    if looks_like_base32(input)
+    if looks_like_base32(input, ascii)
         && let Ok(decoded) = base32::decode(input)
         && is_printable(&decoded)
     {
         results.push(("Base32", decoded));
     }
 
-    if looks_like_base58(input)
+    if looks_like_base58(input, ascii)
         && let Ok(decoded) = base58::decode(input)
         && is_printable(&decoded)
     {
         results.push(("Base58", decoded));
     }
 
-    if looks_like_base62(input)
+    if looks_like_base62(input, ascii)
         && let Ok(decoded) = base62::decode(input)
         && is_printable_ascii(&decoded)
     {
         results.push(("Base62", decoded));
     }
 
-    if looks_like_base45(input)
+    if looks_like_base45(input, ascii)
         && let Ok(bytes) = base45::decode(input)
         && let Ok(decoded) = String::from_utf8(bytes)
         && is_printable_ascii(&decoded)
@@ -144,21 +146,21 @@ pub fn detect_and_decode(input: &str) -> Vec<(&'static str, String)> {
         results.push(("Base45", decoded));
     }
 
-    if looks_like_base85(input)
+    if looks_like_base85(input, ascii)
         && let Ok(decoded) = base85::decode(input)
         && is_printable_ascii(&decoded)
     {
         results.push(("Base85", decoded));
     }
 
-    if looks_like_base91(input)
+    if looks_like_base91(input, ascii)
         && let Ok(decoded) = base91::decode(input)
         && is_printable_ascii(&decoded)
     {
         results.push(("Base91", decoded));
     }
 
-    if looks_like_hex(input)
+    if looks_like_hex(input, ascii)
         && let Ok(decoded) = hex::decode(input)
         && is_printable(&decoded)
     {
@@ -172,20 +174,20 @@ pub fn detect_and_decode(input: &str) -> Vec<(&'static str, String)> {
         results.push(("URL", decoded));
     }
 
-    if looks_like_binary(input)
+    if looks_like_binary(input, ascii)
         && let Ok(decoded) = binary::decode(input)
         && is_printable(&decoded)
     {
         results.push(("Binary", decoded));
     }
 
-    if looks_like_morse(input)
+    if looks_like_morse(input, ascii)
         && let Ok(decoded) = morse::decode(input)
     {
         results.push(("Morse", decoded));
     }
 
-    if looks_like_tapcode(input)
+    if looks_like_tapcode(input, ascii)
         && let Ok(decoded) = tapcode::decode(input)
         && is_printable_ascii(&decoded)
     {
@@ -199,14 +201,14 @@ pub fn detect_and_decode(input: &str) -> Vec<(&'static str, String)> {
         results.push(("Baudot", decoded));
     }
 
-    if looks_like_baconian(input)
+    if looks_like_baconian(input, ascii)
         && let Ok(decoded) = baconian::decode(input)
         && is_printable_ascii(&decoded)
     {
         results.push(("Baconian", decoded));
     }
 
-    if looks_like_a1z26(input)
+    if looks_like_a1z26(input, ascii)
         && !looks_like_semaphore(input)
         && let Ok(decoded) = a1z26::decode(input)
         && is_printable_ascii(&decoded)
@@ -214,7 +216,7 @@ pub fn detect_and_decode(input: &str) -> Vec<(&'static str, String)> {
         results.push(("A1Z26", decoded));
     }
 
-    if looks_like_phone(input)
+    if looks_like_phone(input, ascii)
         && let Ok(decoded) = phone::decode(input)
         && is_printable_ascii(&decoded)
     {
@@ -228,14 +230,14 @@ pub fn detect_and_decode(input: &str) -> Vec<(&'static str, String)> {
         results.push(("Semaphore", decoded));
     }
 
-    if looks_like_nato(input)
+    if looks_like_nato(input, ascii)
         && let Ok(decoded) = nato::decode(input)
         && is_printable_ascii(&decoded)
     {
         results.push(("NATO", decoded));
     }
 
-    if looks_like_braille(input)
+    if looks_like_braille(input, ascii)
         && let Ok(decoded) = braille::decode(input)
         && is_printable_ascii(&decoded)
     {
@@ -443,70 +445,249 @@ pub fn decode_tree(input: &str, max_depth: usize, max_nodes: usize) -> Vec<(Stri
     best
 }
 
-fn looks_like_base64(s: &str) -> bool {
+const B64: u32 = 1 << 0;
+const B32: u32 = 1 << 1;
+const B58: u32 = 1 << 2;
+const B62: u32 = 1 << 3;
+const B45: u32 = 1 << 4;
+const B85: u32 = 1 << 5;
+const B91: u32 = 1 << 6;
+const HEX: u32 = 1 << 7;
+const BIN: u32 = 1 << 8;
+const MORSE: u32 = 1 << 9;
+const TAP: u32 = 1 << 10;
+const BACON: u32 = 1 << 11;
+const A1Z26: u32 = 1 << 12;
+const PHONE: u32 = 1 << 13;
+const NATO: u32 = 1 << 14;
+const SPACE: u32 = 1 << 15;
+const BIT: u32 = 1 << 16;
+const NON_WS: u32 = 1 << 17;
+const DIGIT: u32 = 1 << 18;
+const A1_SEP: u32 = 1 << 19;
+const PHONE_KEY: u32 = 1 << 20;
+
+const ASCII_FLAGS: [u32; 256] = {
+    let mut table = [0u32; 256];
+    let mut i = 0usize;
+    while i < 256 {
+        table[i] = ascii_flag(i as u8);
+        i += 1;
+    }
+    table
+};
+
+const fn ascii_flag(b: u8) -> u32 {
+    let mut f = 0u32;
+    let alnum = b.is_ascii_alphanumeric();
+    if alnum || b == b'+' || b == b'/' || b == b'=' {
+        f |= B64;
+    }
+    if b.is_ascii_alphabetic() || matches!(b, b'2'..=b'7' | b'=') {
+        f |= B32;
+    }
+    if alnum && !matches!(b, b'0' | b'O' | b'I' | b'l') {
+        f |= B58;
+    }
+    if alnum {
+        f |= B62;
+    }
+    if b.is_ascii_digit()
+        || b.is_ascii_uppercase()
+        || matches!(
+            b,
+            b' ' | b'$' | b'%' | b'*' | b'+' | b'-' | b'.' | b'/' | b':'
+        )
+    {
+        f |= B45;
+    }
+    if (b >= b'!' && b <= b'u') || b == b'z' {
+        f |= B85;
+    }
+    if b.is_ascii_graphic() && !matches!(b, b'-' | b'\'' | b'\\') {
+        f |= B91;
+    }
+    if b.is_ascii_hexdigit() {
+        f |= HEX;
+    }
+    if b == b'0' || b == b'1' {
+        f |= BIN | BIT;
+    }
+    if b.is_ascii_whitespace() {
+        f |= BIN | BACON | NATO;
+    } else {
+        f |= NON_WS;
+    }
+    if b == b' ' {
+        f |= SPACE;
+    }
+    if matches!(b, b'.' | b'-' | b' ' | b'/') {
+        f |= MORSE;
+    }
+    if matches!(b, b'.' | b' ' | b'/') {
+        f |= TAP;
+    }
+    if matches!(b, b'A' | b'B' | b'a' | b'b') {
+        f |= BACON;
+    }
+    if b.is_ascii_digit() || matches!(b, b'-' | b' ' | b',') {
+        f |= A1Z26;
+    }
+    if b.is_ascii_digit() {
+        f |= DIGIT;
+    }
+    if matches!(b, b'-' | b' ' | b',') {
+        f |= A1_SEP;
+    }
+    if b.is_ascii_digit() || matches!(b, b'-' | b' ') {
+        f |= PHONE;
+    }
+    if matches!(b, b'2'..=b'9') {
+        f |= PHONE_KEY;
+    }
+    if b.is_ascii_alphabetic() || b == b'-' || b.is_ascii_whitespace() {
+        f |= NATO;
+    }
+    f
+}
+
+struct AsciiScan {
+    mask: u32,
+    seen: u32,
+    bits: usize,
+    non_ws: usize,
+}
+
+impl AsciiScan {
+    fn of(s: &str) -> Self {
+        let mut mask = u32::MAX;
+        let mut seen = 0u32;
+        let mut bits = 0usize;
+        let mut non_ws = 0usize;
+        for &b in s.as_bytes() {
+            let f = ASCII_FLAGS[b as usize];
+            mask &= f;
+            seen |= f;
+            bits += usize::from(f & BIT != 0);
+            non_ws += usize::from(f & NON_WS != 0);
+        }
+        Self {
+            mask,
+            seen,
+            bits,
+            non_ws,
+        }
+    }
+
+    fn all(&self, bit: u32) -> bool {
+        self.mask & bit != 0
+    }
+
+    fn any(&self, bit: u32) -> bool {
+        self.seen & bit != 0
+    }
+}
+
+fn looks_like_base64(s: &str, ascii: Option<&AsciiScan>) -> bool {
     if s.len() < 2 {
         return false;
     }
-    let valid_chars = s
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/' || c == '=');
+    let valid_chars = match ascii {
+        Some(scan) => scan.all(B64),
+        None => s
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/' || c == '='),
+    };
     valid_chars && (s.len().is_multiple_of(4) || s.ends_with('='))
 }
 
-fn looks_like_base32(s: &str) -> bool {
+fn looks_like_base32(s: &str, ascii: Option<&AsciiScan>) -> bool {
     if s.len() < 2 {
         return false;
     }
-    let valid_chars = s
-        .chars()
-        .all(|c| c.is_ascii_alphabetic() || matches!(c, '2'..='7' | '='));
+    let valid_chars = match ascii {
+        Some(scan) => scan.all(B32),
+        None => s
+            .chars()
+            .all(|c| c.is_ascii_alphabetic() || matches!(c, '2'..='7' | '=')),
+    };
     valid_chars && s.len().is_multiple_of(8)
 }
 
-fn looks_like_base58(s: &str) -> bool {
+fn looks_like_base58(s: &str, ascii: Option<&AsciiScan>) -> bool {
     if s.len() < 2 {
         return false;
     }
-    // Base58 excludes 0, O, I, l
-    s.chars()
-        .all(|c| c.is_ascii_alphanumeric() && !matches!(c, '0' | 'O' | 'I' | 'l'))
+    match ascii {
+        Some(scan) => scan.all(B58),
+        None => s
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() && !matches!(c, '0' | 'O' | 'I' | 'l')),
+    }
 }
 
-fn looks_like_base62(s: &str) -> bool {
-    s.len() >= 2 && s.chars().all(|c| c.is_ascii_alphanumeric())
+fn looks_like_base62(s: &str, ascii: Option<&AsciiScan>) -> bool {
+    s.len() >= 2
+        && match ascii {
+            Some(scan) => scan.all(B62),
+            None => s.chars().all(|c| c.is_ascii_alphanumeric()),
+        }
 }
 
-fn looks_like_base45(s: &str) -> bool {
+fn looks_like_base45(s: &str, ascii: Option<&AsciiScan>) -> bool {
     s.len() >= 2
         && s.len() % 3 != 1
-        && s.chars().all(|c| {
-            c.is_ascii_digit()
-                || c.is_ascii_uppercase()
-                || matches!(c, ' ' | '$' | '%' | '*' | '+' | '-' | '.' | '/' | ':')
-        })
+        && match ascii {
+            Some(scan) => scan.all(B45),
+            None => s.chars().all(|c| {
+                c.is_ascii_digit()
+                    || c.is_ascii_uppercase()
+                    || matches!(c, ' ' | '$' | '%' | '*' | '+' | '-' | '.' | '/' | ':')
+            }),
+        }
 }
 
-fn looks_like_base85(s: &str) -> bool {
-    s.len() >= 4 && s.bytes().all(|b| (b'!'..=b'u').contains(&b) || b == b'z')
-}
-
-fn looks_like_base91(s: &str) -> bool {
+fn looks_like_base85(s: &str, ascii: Option<&AsciiScan>) -> bool {
     s.len() >= 4
-        && s.bytes()
-            .all(|b| b.is_ascii_graphic() && !matches!(b, b'-' | b'\'' | b'\\'))
+        && match ascii {
+            Some(scan) => scan.all(B85),
+            None => s.bytes().all(|b| (b'!'..=b'u').contains(&b) || b == b'z'),
+        }
 }
 
-fn looks_like_hex(s: &str) -> bool {
-    s.len() >= 2 && s.len().is_multiple_of(2) && s.chars().all(|c| c.is_ascii_hexdigit())
+fn looks_like_base91(s: &str, ascii: Option<&AsciiScan>) -> bool {
+    s.len() >= 4
+        && match ascii {
+            Some(scan) => scan.all(B91),
+            None => s
+                .bytes()
+                .all(|b| b.is_ascii_graphic() && !matches!(b, b'-' | b'\'' | b'\\')),
+        }
 }
 
-fn looks_like_binary(s: &str) -> bool {
-    let non_ws_count = s.chars().filter(|c| !c.is_whitespace()).count();
-    non_ws_count >= 8 && s.chars().all(|c| c == '0' || c == '1' || c.is_whitespace())
+fn looks_like_hex(s: &str, ascii: Option<&AsciiScan>) -> bool {
+    s.len() >= 2
+        && s.len().is_multiple_of(2)
+        && match ascii {
+            Some(scan) => scan.all(HEX),
+            None => s.chars().all(|c| c.is_ascii_hexdigit()),
+        }
 }
 
-fn looks_like_tapcode(s: &str) -> bool {
-    s.contains(' ') && s.chars().all(|c| matches!(c, '.' | ' ' | '/'))
+fn looks_like_binary(s: &str, ascii: Option<&AsciiScan>) -> bool {
+    if let Some(scan) = ascii {
+        scan.bits >= 8 && scan.all(BIN)
+    } else {
+        let non_ws_count = s.chars().filter(|c| !c.is_whitespace()).count();
+        non_ws_count >= 8 && s.chars().all(|c| c == '0' || c == '1' || c.is_whitespace())
+    }
+}
+
+fn looks_like_tapcode(s: &str, ascii: Option<&AsciiScan>) -> bool {
+    match ascii {
+        Some(scan) => scan.any(SPACE) && scan.all(TAP),
+        None => s.contains(' ') && s.chars().all(|c| matches!(c, '.' | ' ' | '/')),
+    }
 }
 
 fn looks_like_baudot(s: &str) -> bool {
@@ -515,25 +696,39 @@ fn looks_like_baudot(s: &str) -> bool {
         && tokens.all(|t| t.len() == 5 && t.chars().all(|c| c == '0' || c == '1'))
 }
 
-fn looks_like_baconian(s: &str) -> bool {
-    let letters = s.chars().filter(|c| !c.is_whitespace()).count();
-    letters >= 5
-        && letters.is_multiple_of(5)
-        && s.chars()
-            .all(|c| matches!(c, 'A' | 'B' | 'a' | 'b') || c.is_whitespace())
+fn looks_like_baconian(s: &str, ascii: Option<&AsciiScan>) -> bool {
+    if let Some(scan) = ascii {
+        scan.non_ws >= 5 && scan.non_ws.is_multiple_of(5) && scan.all(BACON)
+    } else {
+        let letters = s.chars().filter(|c| !c.is_whitespace()).count();
+        letters >= 5
+            && letters.is_multiple_of(5)
+            && s.chars()
+                .all(|c| matches!(c, 'A' | 'B' | 'a' | 'b') || c.is_whitespace())
+    }
 }
 
-fn looks_like_a1z26(s: &str) -> bool {
-    s.chars().any(|c| matches!(c, '-' | ' ' | ','))
-        && s.chars().any(|c| c.is_ascii_digit())
-        && s.chars()
-            .all(|c| c.is_ascii_digit() || matches!(c, '-' | ' ' | ','))
+fn looks_like_a1z26(s: &str, ascii: Option<&AsciiScan>) -> bool {
+    match ascii {
+        Some(scan) => scan.any(A1_SEP) && scan.any(DIGIT) && scan.all(A1Z26),
+        None => {
+            s.chars().any(|c| matches!(c, '-' | ' ' | ','))
+                && s.chars().any(|c| c.is_ascii_digit())
+                && s.chars()
+                    .all(|c| c.is_ascii_digit() || matches!(c, '-' | ' ' | ','))
+        }
+    }
 }
 
-fn looks_like_phone(s: &str) -> bool {
-    s.chars().any(|c| matches!(c, '2'..='9'))
-        && s.chars()
-            .all(|c| c.is_ascii_digit() || matches!(c, '-' | ' '))
+fn looks_like_phone(s: &str, ascii: Option<&AsciiScan>) -> bool {
+    match ascii {
+        Some(scan) => scan.any(PHONE_KEY) && scan.all(PHONE),
+        None => {
+            s.chars().any(|c| matches!(c, '2'..='9'))
+                && s.chars()
+                    .all(|c| c.is_ascii_digit() || matches!(c, '-' | ' '))
+        }
+    }
 }
 
 fn looks_like_semaphore(s: &str) -> bool {
@@ -545,14 +740,19 @@ fn looks_like_semaphore(s: &str) -> bool {
         })
 }
 
-fn looks_like_nato(s: &str) -> bool {
+fn looks_like_nato(s: &str, ascii: Option<&AsciiScan>) -> bool {
     s.split_whitespace().count() >= 2
-        && s.chars()
-            .all(|c| c.is_ascii_alphabetic() || c == '-' || c.is_whitespace())
+        && match ascii {
+            Some(scan) => scan.all(NATO),
+            None => s
+                .chars()
+                .all(|c| c.is_ascii_alphabetic() || c == '-' || c.is_whitespace()),
+        }
 }
 
-fn looks_like_braille(s: &str) -> bool {
-    s.chars().any(|c| ('\u{2801}'..='\u{28FF}').contains(&c))
+fn looks_like_braille(s: &str, ascii: Option<&AsciiScan>) -> bool {
+    ascii.is_none()
+        && s.chars().any(|c| ('\u{2801}'..='\u{28FF}').contains(&c))
         && s.chars()
             .all(|c| ('\u{2800}'..='\u{28FF}').contains(&c) || c == ' ')
 }
@@ -563,8 +763,12 @@ fn looks_like_quoted_printable(s: &str) -> bool {
         .any(|w| w[0] == b'=' && w[1].is_ascii_hexdigit() && w[2].is_ascii_hexdigit())
 }
 
-fn looks_like_morse(s: &str) -> bool {
+fn looks_like_morse(s: &str, ascii: Option<&AsciiScan>) -> bool {
     s.len() >= 2
-        && s.chars()
-            .all(|c| c == '.' || c == '-' || c == ' ' || c == '/')
+        && match ascii {
+            Some(scan) => scan.all(MORSE),
+            None => s
+                .chars()
+                .all(|c| c == '.' || c == '-' || c == ' ' || c == '/'),
+        }
 }

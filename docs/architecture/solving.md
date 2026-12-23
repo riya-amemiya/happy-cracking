@@ -35,7 +35,10 @@ flowchart LR
 `autodecode::detect_and_decode` trims its input and runs 21 detectors in a
 fixed order. A detector first checks the shape of the text with a
 `looks_like_*` function, then calls the decoder, and keeps the result only
-when the decoder succeeds and the result passes a check. `is_printable`
+when the decoder succeeds and the result passes a check. An ASCII input
+walks its bytes once into a flag table, and those `looks_like_*` checks
+read the flags instead of scanning the text again. A non-ASCII input keeps
+the per-detector `chars()` walks. `is_printable`
 accepts any text without control characters other than `\n`, `\t`, and `\r`.
 `is_printable_ascii` also requires a non-empty text of ASCII graphic
 characters, spaces, `\n`, `\t`, and `\r`. The shape checks keep the decoders
