@@ -221,7 +221,10 @@ plaintext and a pair of method and plaintext that it has seen, and computes
 the score and the flag mark of the rest.
 
 `score_plaintext` gives an empty text negative infinity and otherwise adds
-the following parts.
+the following parts. An ASCII text counts printable bytes, spaces, and
+letters in one byte walk. Each token of ASCII letters is compared only with
+the `COMMON_WORDS` that share its first letter, ignoring case, so the scorer
+does not lowercase a copy of the whole text.
 
 | Part | Points |
 | --- | --- |
