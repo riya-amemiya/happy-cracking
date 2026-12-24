@@ -13,6 +13,35 @@ const COMMON_WORDS: &[&str] = &[
     "are", "was", "were", "hello", "world", "secret", "password", "key", "crypto",
 ];
 
+const WORDS_BY_FIRST: [&[&str]; 26] = [
+    &["and", "a", "as", "at", "are"],
+    &["be", "but", "by"],
+    &["crypto"],
+    &["do"],
+    &[],
+    &["for", "from", "flag"],
+    &[],
+    &["have", "he", "his", "hello"],
+    &["in", "it", "is"],
+    &[],
+    &["key"],
+    &[],
+    &[],
+    &["not"],
+    &["of", "on"],
+    &["password"],
+    &[],
+    &[],
+    &["secret"],
+    &["the", "to", "that", "this", "they"],
+    &[],
+    &[],
+    &["with", "we", "was", "were", "world"],
+    &[],
+    &["you"],
+    &[],
+];
+
 #[derive(Subcommand)]
 pub enum SolveAction {
     #[command(about = "Aggressively try encodings and classic ciphers against input")]
@@ -318,30 +347,49 @@ pub fn score_plaintext(text: &str) -> f64 {
     let mut printable = 0usize;
     let mut spaces = 0usize;
     let mut letters = 0usize;
-    for c in text.chars() {
-        if !c.is_control() || c == '\n' || c == '\t' || c == '\r' {
-            printable += 1;
+    if text.is_ascii() {
+        for &b in text.as_bytes() {
+            if !b.is_ascii_control() || matches!(b, b'\n' | b'\t' | b'\r') {
+                printable += 1;
+            }
+            if b == b' ' {
+                spaces += 1;
+            }
+            if b.is_ascii_alphabetic() {
+                letters += 1;
+            }
         }
-        if c == ' ' {
-            spaces += 1;
-        }
-        if c.is_ascii_alphabetic() {
-            letters += 1;
+    } else {
+        for c in text.chars() {
+            if !c.is_control() || c == '\n' || c == '\t' || c == '\r' {
+                printable += 1;
+            }
+            if c == ' ' {
+                spaces += 1;
+            }
+            if c.is_ascii_alphabetic() {
+                letters += 1;
+            }
         }
     }
     score += (printable as f64 / text.len() as f64) * 50.0;
 
-    let lower = text.to_ascii_lowercase();
     let mut found = [false; COMMON_WORDS.len()];
-    for token in lower.split(|c: char| !c.is_ascii_alphabetic()) {
+    for token in text.split(|c: char| !c.is_ascii_alphabetic()) {
         if token.is_empty() {
             continue;
         }
-        if let Some(i) = COMMON_WORDS.iter().position(|&w| w == token)
-            && !found[i]
-        {
-            found[i] = true;
-            score += 8.0;
+        let first = token.as_bytes()[0].to_ascii_lowercase();
+        for &w in WORDS_BY_FIRST[(first - b'a') as usize] {
+            if token.eq_ignore_ascii_case(w) {
+                if let Some(i) = COMMON_WORDS.iter().position(|&x| x == w)
+                    && !found[i]
+                {
+                    found[i] = true;
+                    score += 8.0;
+                }
+                break;
+            }
         }
     }
 
@@ -391,5 +439,27 @@ fn print_results(results: &[SolveCandidate], top: usize) {
             c.method,
             display_solve_text(&c.plaintext)
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{COMMON_WORDS, WORDS_BY_FIRST};
+
+    #[test]
+    fn words_by_first_covers_common_words() {
+        let mut seen = 0usize;
+        for (i, bucket) in WORDS_BY_FIRST.iter().enumerate() {
+            for &word in *bucket {
+                assert_eq!(word.as_bytes()[0], b'a' + i as u8);
+                assert!(COMMON_WORDS.contains(&word));
+                seen += 1;
+            }
+        }
+        assert_eq!(seen, COMMON_WORDS.len());
+        for &word in COMMON_WORDS {
+            let i = (word.as_bytes()[0] - b'a') as usize;
+            assert!(WORDS_BY_FIRST[i].contains(&word));
+        }
     }
 }
