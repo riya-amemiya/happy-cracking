@@ -151,22 +151,39 @@ macro_rules! searches {
 
             #[inline]
             #[target_feature(enable = $feature)]
-            fn wide_pairs(
-                x: &[u8; WIDE],
-                y: &[u8; WIDE],
-                [v1, v2]: [Vector; 2],
-            ) -> Option<[u64; 2]> {
-                let (x, y) = (x.as_chunks::<BYTES>().0, y.as_chunks::<BYTES>().0);
-                let hits: [Vector; WIDE / BYTES] =
-                    core::array::from_fn(|k| $and($eq(load(&x[k]), v1), $eq(load(&y[k]), v2)));
+            fn union(hits: &[Vector]) -> bool {
                 let mut any = hits[0];
                 for hit in &hits[1..] {
                     any = $or(any, *hit);
                 }
-                if !some(any) {
+                some(any)
+            }
+
+            #[inline]
+            #[target_feature(enable = $feature)]
+            fn block_pairs(x: &[u8; BLOCK], y: &[u8; BLOCK], [v1, v2]: [Vector; 2]) -> u64 {
+                let (x, y) = (x.as_chunks::<BYTES>().0, y.as_chunks::<BYTES>().0);
+                let hits: [Vector; BLOCK / BYTES] =
+                    core::array::from_fn(|k| $and($eq(load(&x[k]), v1), $eq(load(&y[k]), v2)));
+                if union(&hits) { bits64(hits) } else { 0 }
+            }
+
+            #[inline]
+            #[target_feature(enable = $feature)]
+            fn wide_pairs(
+                x: &[u8; WIDE],
+                y: &[u8; WIDE],
+                [v1, v2]: [Vector; 2],
+            ) -> Option<u128> {
+                let (x, y) = (x.as_chunks::<BYTES>().0, y.as_chunks::<BYTES>().0);
+                let hits: [Vector; WIDE / BYTES] =
+                    core::array::from_fn(|k| $and($eq(load(&x[k]), v1), $eq(load(&y[k]), v2)));
+                if !union(&hits) {
                     return None;
                 }
-                Some([0, BLOCK / BYTES].map(|at| bits64(core::array::from_fn(|k| hits[at + k]))))
+                let [lo, hi] =
+                    [0, BLOCK / BYTES].map(|at| bits64(core::array::from_fn(|k| hits[at + k])));
+                Some(u128::from(hi) << BLOCK | u128::from(lo))
             }
 
             #[inline]
@@ -179,19 +196,16 @@ macro_rules! searches {
                 let (y, ys) = c.split_first_chunk()?;
                 let m = pairs(x, y, v);
                 if m != 0
-                    && let Some(q) = f.first::<LONG>(hay, 0, u64::from(m), &mut work)
+                    && let Some(q) = f.first::<LONG>(hay, 0, u128::from(m), &mut work)
                 {
                     return Some(q);
                 }
                 let (xs, ys) = (xs.as_chunks::<WIDE>().0, ys.as_chunks::<WIDE>().0);
                 let mut iter = xs.iter().zip(ys);
                 while let Some((x, y)) = iter.next() {
-                    if let Some([lo, hi]) = wide_pairs(x, y, v) {
+                    if let Some(m) = wide_pairs(x, y, v) {
                         let p = STEP + (xs.len() - 1 - iter.len()) * WIDE;
-                        if let Some(q) = f.first::<LONG>(hay, p, lo, &mut work) {
-                            return Some(q);
-                        }
-                        if let Some(q) = f.first::<LONG>(hay, p + BLOCK, hi, &mut work) {
+                        if let Some(q) = f.first::<LONG>(hay, p, m, &mut work) {
                             return Some(q);
                         }
                         if LONG && work > 4 * p + 1024 {
@@ -202,18 +216,15 @@ macro_rules! searches {
                 let mut p = STEP + xs.len() * WIDE;
                 if p < count && count >= WIDE {
                     let base = count - WIDE;
-                    let [lo, hi] = wide_pairs(a.last_chunk()?, c.last_chunk()?, v)?;
-                    let m = (u128::from(hi) << BLOCK | u128::from(lo)) >> (p - base) << (p - base);
-                    return f
-                        .first::<LONG>(hay, base, m as u64, &mut work)
-                        .or_else(|| f.first::<LONG>(hay, base + BLOCK, (m >> BLOCK) as u64, &mut work));
+                    let m = wide_pairs(a.last_chunk()?, c.last_chunk()?, v)?;
+                    return f.first::<LONG>(hay, base, m >> (p - base) << (p - base), &mut work);
                 }
                 while p < count {
                     let base = p.min(count - STEP);
                     let m = pairs(a[base..].first_chunk()?, c[base..].first_chunk()?, v);
                     let m = m >> (p - base) << (p - base);
                     if m != 0
-                        && let Some(q) = f.first::<LONG>(hay, base, u64::from(m), &mut work)
+                        && let Some(q) = f.first::<LONG>(hay, base, u128::from(m), &mut work)
                     {
                         return Some(q);
                     }
@@ -243,34 +254,33 @@ macro_rules! searches {
                 let (a, c) = f.sides(hay, at, lim);
                 let v = [splat(f.b1), splat(f.b2)];
                 let (xs, ys) = (a.as_chunks::<WIDE>().0, c.as_chunks::<WIDE>().0);
-                let mut stop = usize::MAX;
+                let end = xs.len() * WIDE;
+                let Some(i) = xs.iter().zip(ys).position(|(x, y)| wide_pairs(x, y, v).is_some())
+                else {
+                    return (0, at + end);
+                };
+                let from = i * WIDE;
+                let to = end.min(from + SPAN);
+                let xs = a[from..to].as_chunks::<BLOCK>().0;
+                let ys = c[from..to].as_chunks::<BLOCK>().0;
                 let mut found = 0;
-                for (i, (x, y)) in xs.iter().zip(ys).enumerate() {
-                    let p = at + i * WIDE;
-                    if p >= stop {
-                        return (found, p);
-                    }
-                    let Some([lo, hi]) = wide_pairs(x, y, v) else {
-                        continue;
-                    };
-                    for (p, mut m) in [(p, lo), (p + BLOCK, hi)] {
-                        while m != 0 {
-                            let q = p + m.trailing_zeros() as usize;
-                            if f.check::<false>(hay, q, &mut 0) {
-                                let Some(slot) = out.get_mut(found) else {
-                                    return (found, q);
-                                };
-                                *slot = q;
-                                if found == 0 {
-                                    stop = p + SPAN;
-                                }
-                                found += 1;
-                            }
-                            m &= m - 1;
+                let mut p = at + from;
+                for (x, y) in xs.iter().zip(ys) {
+                    let mut m = block_pairs(x, y, v);
+                    while m != 0 {
+                        let q = p + m.trailing_zeros() as usize;
+                        if f.starts(hay, q) {
+                            let Some(slot) = out.get_mut(found) else {
+                                return (found, q);
+                            };
+                            *slot = q;
+                            found += 1;
                         }
+                        m &= m - 1;
                     }
+                    p += BLOCK;
                 }
-                (found, at + xs.len() * WIDE)
+                (found, p)
             }
         }
     };
@@ -418,7 +428,7 @@ impl Finder {
         &self,
         hay: &[u8],
         base: usize,
-        mut m: u64,
+        mut m: u128,
         work: &mut usize,
     ) -> Option<usize> {
         while m != 0 {

@@ -201,13 +201,27 @@ impl Finder {
 
     #[cfg(target_arch = "x86_64")]
     #[inline]
+    fn head_eq(&self, lo: u64, hi: u64) -> bool {
+        let [h0, h1] = self.head;
+        let [m0, m1] = self.mask;
+        ((lo & m0) ^ h0) | ((hi & m1) ^ h1) == 0
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[inline]
+    pub(crate) fn starts(&self, hay: &[u8], q: usize) -> bool {
+        hay[q..]
+            .first_chunk::<SHORT>()
+            .is_some_and(|w| self.head_eq(load(w, 0), load(w, WORD)))
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[inline]
     pub(crate) fn check<const LONG: bool>(&self, hay: &[u8], q: usize, work: &mut usize) -> bool {
         let at = q.min(hay.len() - SHORT);
         let w = u128::from(load(hay, at)) | u128::from(load(hay, at + WORD)) << 64;
         let w = w >> (8 * (q - at));
-        let [h0, h1] = self.head;
-        let [m0, m1] = self.mask;
-        if ((w as u64 & m0) ^ h0) | (((w >> 64) as u64 & m1) ^ h1) != 0 {
+        if !self.head_eq(w as u64, (w >> 64) as u64) {
             return false;
         }
         if !LONG {

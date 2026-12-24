@@ -184,13 +184,21 @@ linear in its length.
 
 `search` compares both bytes at 32 places from the start and at 128 places in
 each block after them, and tests a block of 128 with one `movemask` of the
-combined results. A block that holds a candidate gets a mask of 64 places for
-each half, and `first` checks their candidates in order. The places after the
-last block of 128 are read as one block that overlaps it, whose mask drops the
-places tested before, so the end of the haystack costs one more test. `check`
-loads its two words from the candidate, or from the last 16 bytes of the
-haystack, shifted to the candidate, when fewer than 16 bytes follow it, so it
-has no branch on the distance to the end.
+combined results. A block that holds a candidate gets one 128-bit mask of its
+places, and `first` checks their candidates in order. Two masks of 64 places
+would add a branch on which half holds the candidate, which the processor
+cannot predict. The places after the last block of 128 are read as one block
+that overlaps it, whose mask drops the places tested before, so the end of the
+haystack costs one more test. `check` loads its two words from the candidate,
+or from the last 16 bytes of the haystack, shifted to the candidate, when
+fewer than 16 bytes follow it, so it has no branch on the distance to the end.
+
+`batch`, the loop of `find_many`, skips blocks of 128 places without a
+candidate and reads the 8192 places from the first block with a candidate on
+in blocks of 64. Matches that stand 100 to 400 bytes apart fall into about
+every second block of 128, and blocks of 64 read them faster. `batch` stops 16
+bytes before the end of the haystack, so `starts` loads the 16 bytes at a
+candidate without the shift of `check`.
 
 ### Places on other targets
 
@@ -232,11 +240,11 @@ places.
 places where the needle overlaps itself included, and returns how many it
 wrote and the offset where the next call goes on. For a needle of up to 16
 bytes it starts at the first block that holds a match and reads up to 8192
-bytes from there. On x86_64 it reads blocks of 128 places with the test of
-`search`. Elsewhere it reads blocks of 64 with the tests of `short`, and for
-a needle of one byte it tests blocks of 64, the lanes of 16 inside a block
-that holds the byte, and the two 8-byte halves of such a lane with a SWAR
-test. When a batch finds nothing, and for a longer needle, it writes the next
+bytes from there. On x86_64 it looks for that block in steps of 128 places
+with the test of `search` and reads blocks of 64 after it. Elsewhere it reads
+blocks of 64 with the tests of `short`, and for a needle of one byte it tests
+blocks of 64, the lanes of 16 inside a block that holds the byte, and the two
+8-byte halves of such a lane with a SWAR test. When a batch finds nothing, and for a longer needle, it writes the next
 place that `find` finds. `hc-re` counts the matches of a pattern that is one
 literal with it, and keeps the next candidates of a `Substring` prefilter or
 of the literal of a split from one batch, as
