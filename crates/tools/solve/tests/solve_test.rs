@@ -23,6 +23,18 @@ fn score_prefers_flag_and_english() {
 }
 
 #[test]
+fn score_common_words_ignore_ascii_case() {
+    assert_eq!(
+        score_plaintext("The World holds a flag"),
+        score_plaintext("the world holds a flag")
+    );
+    assert_eq!(
+        score_plaintext("THE WORLD HOLDS A FLAG"),
+        score_plaintext("the world holds a flag")
+    );
+}
+
+#[test]
 fn solve_caesar_recovers_hello() {
     // "Khoor" is "Hello" with shift 3
     let results = solve::solve(
