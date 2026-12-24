@@ -1,9 +1,16 @@
 pub mod memmem;
+#[cfg(not(target_arch = "x86_64"))]
+mod portable;
 #[cfg(target_arch = "x86_64")]
-pub(crate) mod simd;
+mod x86;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(not(target_arch = "x86_64"))]
+use portable as long;
+#[cfg(target_arch = "x86_64")]
+use x86 as long;
 
 const LANE: usize = 16;
 const BLOCK: usize = 64;
@@ -12,45 +19,21 @@ const ROUNDS: usize = 255;
 const LO: u64 = 0x0101_0101_0101_0101;
 const HI: u64 = 0x8080_8080_8080_8080;
 const LOW7: u64 = 0x7f7f_7f7f_7f7f_7f7f;
-#[cfg(not(target_arch = "x86_64"))]
-const INDEX: [u8; BLOCK] = {
-    let mut index = [0; BLOCK];
-    let mut i = 0;
-    while i < BLOCK {
-        index[i] = i as u8;
-        i += 1;
-    }
-    index
-};
-#[cfg(not(target_arch = "x86_64"))]
-const DOWN: [u8; BLOCK] = {
-    let mut down = [0; BLOCK];
-    let mut i = 0;
-    while i < BLOCK {
-        down[i] = (BLOCK - i) as u8;
-        i += 1;
-    }
-    down
-};
-
-macro_rules! any {
-    ($block:expr, $hit:expr) => {{
-        let mut found = false;
-        for &b in $block {
-            found |= $hit(b);
-        }
-        found
-    }};
-}
 
 #[must_use]
 pub fn memchr(n: u8, hay: &[u8]) -> Option<usize> {
-    find(hay, |b| b ^ n, |b| b == n, |w| first_zero(w ^ splat(n)))
+    if hay.len() >= long::LEAST {
+        return long::memchr(n, hay);
+    }
+    small(hay, |b| b ^ n, |b| b == n, |w| first_zero(w ^ splat(n)))
 }
 
 #[must_use]
 pub fn memchr2(a: u8, b: u8, hay: &[u8]) -> Option<usize> {
-    find(
+    if hay.len() >= long::LEAST {
+        return long::memchr2(a, b, hay);
+    }
+    small(
         hay,
         |x| (x ^ a).min(x ^ b),
         |x| u8::from(x == a) | u8::from(x == b) != 0,
@@ -60,7 +43,10 @@ pub fn memchr2(a: u8, b: u8, hay: &[u8]) -> Option<usize> {
 
 #[must_use]
 pub fn memchr3(a: u8, b: u8, c: u8, hay: &[u8]) -> Option<usize> {
-    find(
+    if hay.len() >= long::LEAST {
+        return long::memchr3(a, b, c, hay);
+    }
+    small(
         hay,
         |x| (x ^ a).min(x ^ b).min(x ^ c),
         |x| u8::from(x == a) | u8::from(x == b) | u8::from(x == c) != 0,
@@ -70,43 +56,16 @@ pub fn memchr3(a: u8, b: u8, c: u8, hay: &[u8]) -> Option<usize> {
 
 #[must_use]
 pub fn memrchr(n: u8, hay: &[u8]) -> Option<usize> {
-    let hit = |b| b == n;
-    let len = hay.len();
-    if len < 8 {
+    if hay.len() >= long::LEAST {
+        return long::memrchr(n, hay);
+    }
+    if hay.len() < 8 {
         return hay.iter().rposition(|&b| b == n);
     }
-    if len < LANE {
+    if hay.len() < LANE {
         return last_word(hay, n);
     }
-    if len < BLOCK {
-        return windows(hay, |b| b ^ n).then(|| last_word(hay, n)).flatten();
-    }
-    let last = hay.last_chunk::<BLOCK>()?;
-    if let Some(i) = tail(last, n) {
-        return Some(len - BLOCK + i);
-    }
-    let end = len - BLOCK;
-    let mut rest = &hay[..end + (BLOCK - (hay.as_ptr().addr() + end) % BLOCK) % BLOCK];
-    while let Some((head, wide)) = rest.split_last_chunk::<WIDE>() {
-        if any!(wide, hit) {
-            let blocks = wide.as_chunks::<BLOCK>().0;
-            let k = usize::from(any!(&blocks[1], hit));
-            return Some(head.len() + k * BLOCK + last_in(&blocks[k], hit));
-        }
-        rest = head;
-    }
-    let mut end = rest.len();
-    while let Some(block) = hay[..end].last_chunk::<BLOCK>() {
-        if any!(block, hit) {
-            return Some(end - BLOCK + last_in(block, hit));
-        }
-        end -= BLOCK;
-    }
-    if end == 0 {
-        return None;
-    }
-    let block = hay.first_chunk::<BLOCK>()?;
-    any!(block, hit).then(|| last_in(block, hit))
+    windows(hay, |b| b ^ n).then(|| last_word(hay, n)).flatten()
 }
 
 #[must_use]
@@ -196,44 +155,6 @@ const fn rank(byte: u8) -> u8 {
     }
 }
 
-#[inline]
-fn find(
-    hay: &[u8],
-    miss: impl Fn(u8) -> u8 + Copy,
-    hit: impl Fn(u8) -> bool + Copy,
-    zeros: impl Fn(u64) -> u64 + Copy,
-) -> Option<usize> {
-    let len = hay.len();
-    let Some(first) = hay.first_chunk::<BLOCK>() else {
-        return small(hay, miss, hit, zeros);
-    };
-    if let Some(i) = head(first, miss, hit, zeros) {
-        return Some(i);
-    }
-    let mut rest = &hay[BLOCK - (hay.as_ptr().addr() + BLOCK) % BLOCK..];
-    while let Some((wide, tail)) = rest.split_first_chunk::<WIDE>() {
-        if any!(wide, hit) {
-            let blocks = wide.as_chunks::<BLOCK>().0;
-            let k = usize::from(!any!(&blocks[0], hit));
-            return Some(len - rest.len() + k * BLOCK + first_in(&blocks[k], hit));
-        }
-        rest = tail;
-    }
-    let mut at = len - rest.len();
-    while let Some(block) = hay[at..].first_chunk::<BLOCK>() {
-        if any!(block, hit) {
-            return Some(at + first_in(block, hit));
-        }
-        at += BLOCK;
-    }
-    if at == len {
-        return None;
-    }
-    let last = len - BLOCK;
-    let block = hay[last..].first_chunk::<BLOCK>()?;
-    any!(block, hit).then(|| last + first_in(block, hit))
-}
-
 #[inline(never)]
 fn small(
     hay: &[u8],
@@ -304,122 +225,6 @@ fn last_word(hay: &[u8], n: u8) -> Option<usize> {
     }
     let z = exact_zeros(u64::from_le_bytes(*hay.first_chunk::<8>()?) ^ splat(n));
     (z != 0).then(|| 7 - (z.leading_zeros() / 8) as usize)
-}
-
-#[cfg(target_arch = "x86_64")]
-#[inline]
-fn head(
-    first: &[u8; BLOCK],
-    _: impl Fn(u8) -> u8,
-    hit: impl Fn(u8) -> bool,
-    _: impl Fn(u64) -> u64,
-) -> Option<usize> {
-    let (halves, _) = first.as_chunks::<{ BLOCK / 2 }>();
-    for (k, half) in halves.iter().enumerate() {
-        let m = marks(half, &hit);
-        if m != 0 {
-            return Some(k * BLOCK / 2 + m.trailing_zeros() as usize);
-        }
-    }
-    None
-}
-
-#[cfg(not(target_arch = "x86_64"))]
-#[inline]
-fn head(
-    first: &[u8; BLOCK],
-    miss: impl Fn(u8) -> u8,
-    _: impl Fn(u8) -> bool,
-    zeros: impl Fn(u64) -> u64,
-) -> Option<usize> {
-    let (lanes, _) = first.as_chunks::<LANE>();
-    for (k, lane) in lanes.iter().enumerate() {
-        if any!(lane, |b| miss(b) == 0) {
-            let (lo, hi) = lane.split_at(8);
-            let z = zeros(load(lo));
-            let bit = if z == 0 {
-                64 + zeros(load(hi)).trailing_zeros()
-            } else {
-                z.trailing_zeros()
-            };
-            return Some(k * LANE + (bit / 8) as usize);
-        }
-    }
-    None
-}
-
-#[cfg(target_arch = "x86_64")]
-#[inline]
-fn tail(last: &[u8; BLOCK], n: u8) -> Option<usize> {
-    let (halves, _) = last.as_chunks::<{ BLOCK / 2 }>();
-    for (k, half) in halves.iter().enumerate().rev() {
-        let m = marks(half, |b| b == n);
-        if m != 0 {
-            return Some(k * BLOCK / 2 + 63 - m.leading_zeros() as usize);
-        }
-    }
-    None
-}
-
-#[cfg(not(target_arch = "x86_64"))]
-#[inline]
-fn tail(last: &[u8; BLOCK], n: u8) -> Option<usize> {
-    let (lanes, _) = last.as_chunks::<LANE>();
-    for (k, lane) in lanes.iter().enumerate().rev() {
-        if any!(lane, |b| b == n) {
-            let (lo, hi) = lane.split_at(8);
-            let z = exact_zeros(load(hi) ^ splat(n));
-            let bit = if z == 0 {
-                64 + exact_zeros(load(lo) ^ splat(n)).leading_zeros()
-            } else {
-                z.leading_zeros()
-            };
-            return Some(k * LANE + LANE - 1 - (bit / 8) as usize);
-        }
-    }
-    None
-}
-
-#[cfg(target_arch = "x86_64")]
-#[inline]
-fn first_in(block: &[u8; BLOCK], hit: impl Fn(u8) -> bool) -> usize {
-    marks(block, hit).trailing_zeros() as usize
-}
-
-#[cfg(target_arch = "x86_64")]
-#[inline]
-fn last_in(block: &[u8; BLOCK], hit: impl Fn(u8) -> bool) -> usize {
-    BLOCK - 1 - marks(block, hit).leading_zeros() as usize
-}
-
-#[cfg(not(target_arch = "x86_64"))]
-#[inline]
-fn first_in(block: &[u8; BLOCK], hit: impl Fn(u8) -> bool) -> usize {
-    let mut at = 0;
-    for (&b, &i) in block.iter().zip(&DOWN) {
-        at = at.max(if hit(b) { i } else { 0 });
-    }
-    BLOCK - usize::from(at)
-}
-
-#[cfg(not(target_arch = "x86_64"))]
-#[inline]
-fn last_in(block: &[u8; BLOCK], hit: impl Fn(u8) -> bool) -> usize {
-    let mut at = 0;
-    for (&b, &i) in block.iter().zip(&INDEX) {
-        at = at.max(if hit(b) { i } else { 0 });
-    }
-    usize::from(at)
-}
-
-#[cfg(target_arch = "x86_64")]
-#[inline]
-fn marks<const N: usize>(block: &[u8; N], hit: impl Fn(u8) -> bool) -> u64 {
-    let mut v = [0u8; N];
-    for (slot, &b) in v.iter_mut().zip(block) {
-        *slot = 0u8.wrapping_sub(u8::from(hit(b)));
-    }
-    simd::high_bits(&v)
 }
 
 #[inline]

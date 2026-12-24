@@ -137,10 +137,16 @@
   `check_config` fail with `ConfigError::MismatchedLineTerminators`.
 - `HYPERLINK_PATTERN_ALIASES` stays sorted for its binary search, as
   `aliases_are_sorted` checks.
-- `unsafe` in the search crates appears only in
+- `unsafe` in the search crates appears only in the macro `pick!` of
+  `crates/search/memchr/src/x86.rs`, in
   `crates/search/grep/src/searcher/bitcount.rs`, in the memory map of
   `crates/search/grep/src/searcher/mod.rs`, and in the C library
   declarations of `crates/search/find/src/fd`, outside the tests.
+- `pick!` is the only way into the modules `avx2` and `sse2` of
+  `crates/search/memchr/src/x86.rs`, and it calls `avx2` only after `wide`
+  has found AVX2 on the processor. A new search goes into the macro
+  `searches!`, so both modules get it, and its test into the list of
+  `a_processor_without_avx2_gives_the_same_results`.
 - The texts of the errors and warnings of `hc-gnu` follow GNU grep.
   `gnu_error_messages`, `gnu_warnings`, `diagnostics_match_gnu`, and
   `spencer_bre_ere_exit_status` pin them, and `gnu::regex::Matcher` and
