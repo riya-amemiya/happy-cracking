@@ -118,7 +118,10 @@
   with `Error::Length`. `Keypair` and `Transport` overwrite their secrets
   with zeros in `Drop`. A dropped `Handshake` overwrites its chaining key
   and cipher key with zeros through `fill(0)` plus `black_box`, which
-  `wipe_secret_overwrites_bytes` of `noise.rs` pins.
+  `wipe_secret_overwrites_bytes` of `noise.rs` pins. `hmac` overwrites its
+  inner and outer pads with zeros through `fill(0)` plus `black_box` after
+  it has hashed them, which `wipe_secret_overwrites_a_blake2s_block` of
+  `noise.rs` pins.
 - The messages, the handshake hash, and the transport messages that
   `noise_test.rs` pins come from snow 0.10.3 with the same keys, so a change
   that alters them breaks interoperation with snow and with every other

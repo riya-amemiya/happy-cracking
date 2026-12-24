@@ -104,10 +104,13 @@ fn hmac(key: &[u8; HASH], parts: &[&[u8]]) -> [u8; HASH] {
     }
     let mut inner = Blake2s::new();
     inner.update(&inner_pad);
+    wipe_secret(&mut inner_pad);
     for part in parts {
         inner.update(part);
     }
-    blake2s::hash(&[&outer_pad, &inner.finalize()])
+    let tag = blake2s::hash(&[&outer_pad, &inner.finalize()]);
+    wipe_secret(&mut outer_pad);
+    tag
 }
 
 fn hkdf(chaining: &[u8; HASH], material: &[u8]) -> ([u8; HASH], [u8; HASH]) {
@@ -407,6 +410,13 @@ mod tests {
     #[test]
     fn wipe_secret_overwrites_a_filled_key() {
         let mut bytes = [0x5Au8; super::KEY];
+        wipe_secret(&mut bytes);
+        assert!(bytes.iter().all(|&byte| byte == 0));
+    }
+
+    #[test]
+    fn wipe_secret_overwrites_a_blake2s_block() {
+        let mut bytes = [0x5Au8; crate::blake2s::BLOCK];
         wipe_secret(&mut bytes);
         assert!(bytes.iter().all(|&byte| byte == 0));
     }
