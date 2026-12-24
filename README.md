@@ -10,7 +10,7 @@ cargo install happy-cracking
 
 This installs the `happy-cracking` CLI only. The companion tools are separate packages. `cargo install hrg` installs `hrg`, `hgrep`, and `hg`, and `cargo install hfd` installs `hfd` and `hfind`.
 
-On x86_64 Linux, the searches scan with AVX2 registers only when the build targets an x86-64-v3 CPU, one with AVX2. A build inside the repository does so through `.cargo/config.toml`, and an install from crates.io does so with the flag set:
+On x86_64, the byte and substring searches use AVX2 on a processor that has it, whatever CPU the build targets. The other loops of the search commands use AVX2 only when the build targets an x86-64-v3 CPU. A build inside the repository does so on Linux through `.cargo/config.toml`, and an install from crates.io does so with the flag set:
 
 ```bash
 RUSTFLAGS="-C target-cpu=x86-64-v3" cargo install hrg

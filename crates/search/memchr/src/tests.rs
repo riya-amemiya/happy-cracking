@@ -250,6 +250,16 @@ fn finder_finds_a_needle_after_a_haystack_where_every_other_place_is_a_candidate
     }
 }
 
+#[test]
+fn finder_finds_a_long_needle_after_many_places_that_match_all_but_its_last_byte() {
+    let mut needle = b"qz".repeat(500);
+    needle.push(b'e');
+    let mut hay = b"qz".repeat(5_000);
+    assert_eq!(Finder::new(&needle).find(&hay), None);
+    hay.push(b'e');
+    assert_eq!(Finder::new(&needle).find(&hay), Some(9_000));
+}
+
 fn places_of(hay: &[u8], needle: &[u8], from: usize) -> Vec<usize> {
     hay.windows(needle.len())
         .enumerate()
@@ -343,4 +353,30 @@ fn a_clone_of_a_finder_finds_the_same_place() {
     let finder = Finder::new(b"needle");
     let hay = b"hay hay needle hay";
     assert_eq!(finder.clone().find(hay), finder.find(hay));
+}
+
+#[cfg(target_arch = "x86_64")]
+#[test]
+fn a_processor_without_avx2_gives_the_same_results() {
+    crate::x86::NARROW.set(true);
+    memchr_finds_a_byte_at_every_offset_of_every_length();
+    memchr_returns_none_when_the_byte_is_absent();
+    memchr_finds_a_zero_byte_among_bytes_of_every_value();
+    memchr_finds_a_byte_with_the_high_bit_next_to_its_neighbors();
+    memchr_reads_no_byte_outside_the_slice();
+    memchr2_finds_the_first_of_two_bytes_like_a_byte_by_byte_scan();
+    memchr3_finds_the_first_of_three_bytes_like_a_byte_by_byte_scan();
+    memrchr_finds_a_byte_at_every_offset_of_every_length();
+    memchr_and_memrchr_find_a_byte_at_every_offset_of_every_alignment();
+    memrchr_returns_none_when_the_byte_is_absent();
+    memrchr_finds_the_last_byte_like_a_byte_by_byte_scan();
+    finder_finds_a_needle_like_a_scan_of_every_window();
+    finder_finds_a_needle_at_the_end_of_every_length();
+    finder_finds_a_needle_of_repeated_bytes_after_partial_matches();
+    finder_finds_a_needle_after_a_haystack_where_every_other_place_is_a_candidate();
+    finder_finds_a_long_needle_after_many_places_that_match_all_but_its_last_byte();
+    find_many_writes_every_place_of_a_needle_like_a_scan_of_every_window();
+    find_many_writes_nothing_for_an_absent_needle();
+    find_many_writes_each_place_of_a_long_haystack_once();
+    find_many_with_no_room_writes_nothing_and_stays_at_its_offset();
 }
