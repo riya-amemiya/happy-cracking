@@ -4,13 +4,14 @@
 `hfd`, and `hc-internal` re-exports it as `hc_internal::walker`. `hrg` builds
 its walker in `HiArgs::walk_builder_for` of `crates/app/hrg/src/hiargs.rs`,
 and the fd form of `hfd` builds its walker in `build_walker` of
-`crates/search/find/src/fd/walk.rs` in `hc-find`. The crate depends on `hc-re` for its globs
-and on `hc-memchr`. [hgrep](hgrep.md) and [hfind](hfind.md)
-describe the commands, and [the regular expression engine](regex-engine.md)
-describes `hc-re`.
-[Why hgrep and hfind outrun ripgrep and fd](../hgrep-hfind-performance.md)
-compares four parts of this walker with the `ignore` crate, and this file
-links to it instead of repeating it.
+`crates/search/find/src/fd/walk.rs` in `hc-find`. The crate depends on
+`matchador` for its globs and on `haymdall`. [hgrep](hgrep.md) and
+[hfind](hfind.md) describe the commands, and the [architecture
+document](https://github.com/riya-amemiya/matchador/blob/main/docs/architecture.md)
+of `matchador` describes the regular expression engine. [Why hgrep and hfind
+outrun ripgrep and fd](../hgrep-hfind-performance.md) compares four parts of
+this walker with the `ignore` crate, and this file links to it instead of
+repeating it.
 
 ## Public surface
 
@@ -290,7 +291,7 @@ expression for it, which starts with `(?-u)`, adds `(?i)` when
 `backslash_escape` is on by default where `\` is not a path separator. With
 `allow_unclosed_class` on, a `[` without a closing `]` is a literal `[`, and
 without it the glob fails with `ErrorKind::UnclosedClass`. The regular
-expressions compile through `hc-re` with `dot_matches_new_line`, and both
+expressions compile through `matchador` with `dot_matches_new_line`, and both
 `size_limit` and `dfa_size_limit` are `REGEX_SIZE_LIMIT`, 10 MiB.
 
 `GlobSet::new` sorts each glob into the first `MatchStrategy` that fits it,

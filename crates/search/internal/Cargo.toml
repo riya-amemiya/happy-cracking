@@ -7,6 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+haymdall.workspace = true
 hc-args.workspace = true
 hc-charset.workspace = true
 hc-crc32.workspace = true
@@ -15,12 +16,11 @@ hc-fs.workspace = true
 hc-gnu.workspace = true
 hc-grep.workspace = true
 hc-inflate.workspace = true
-hc-memchr.workspace = true
 hc-noise.workspace = true
 hc-par.workspace = true
 hc-pcre.workspace = true
-hc-re.workspace = true
 hc-walker.workspace = true
+matchador.workspace = true
 ninjson.workspace = true
 radixty.workspace = true
 runicode.workspace = true

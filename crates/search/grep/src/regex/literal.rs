@@ -1,4 +1,4 @@
-use hc_memchr::memmem::Finder;
+use haymdall::memmem::Finder;
 
 use super::super::matcher::Match;
 

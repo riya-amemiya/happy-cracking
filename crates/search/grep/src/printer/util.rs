@@ -414,10 +414,10 @@ where
     Ok(())
 }
 
-fn grapheme_regex() -> &'static hc_re::Regex {
-    static RE: OnceLock<hc_re::Regex> = OnceLock::new();
+fn grapheme_regex() -> &'static matchador::Regex {
+    static RE: OnceLock<matchador::Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        hc_re::Regex::new(
+        matchador::Regex::new(
             r"(?x)
             \A(?:
             \p{gcb=CR} \p{gcb=LF}

@@ -4,7 +4,7 @@ use std::fmt::{self, Write as _};
 use std::hash::{BuildHasherDefault, Hasher};
 use std::path::{Path, is_separator};
 
-use hc_re::{Regex, RegexBuilder, RegexSet, RegexSetBuilder};
+use matchador::{Regex, RegexBuilder, RegexSet, RegexSetBuilder};
 
 const REGEX_SIZE_LIMIT: usize = 10 * (1 << 20);
 
@@ -866,10 +866,10 @@ impl<'a> Candidate<'a> {
     }
 
     fn from_cow(path: Cow<'a, [u8]>) -> Candidate<'a> {
-        let base = hc_memchr::memrchr(b'/', &path).map_or(0, |i| i + 1);
+        let base = haymdall::memrchr(b'/', &path).map_or(0, |i| i + 1);
         let has_base = !path.is_empty() && &path[base..] != b"..";
         let ext = if has_base {
-            hc_memchr::memrchr(b'.', &path[base..]).map_or(path.len(), |i| base + i)
+            haymdall::memrchr(b'.', &path[base..]).map_or(path.len(), |i| base + i)
         } else {
             path.len()
         };

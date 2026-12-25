@@ -1,6 +1,6 @@
 use std::io::{self, Read};
 
-use hc_memchr::{memchr, memrchr};
+use haymdall::{memchr, memrchr};
 
 use hc_internal::gnu::output::{
     BinaryFiles, GOOD_READSIZE, LineInfo, LineKind, LineOutcome, OutputConfig,
@@ -597,7 +597,7 @@ impl<X: GnuExec + Sync, W: WriteColor> Grep<'_, X, W> {
     fn nlscan(&mut self, lim: usize) {
         let eol = self.eol();
         if self.lastnl < lim {
-            self.totalnl += hc_memchr::count(eol, &self.buf[self.lastnl..lim]) as u64;
+            self.totalnl += haymdall::count(eol, &self.buf[self.lastnl..lim]) as u64;
         }
         self.lastnl = lim;
     }
@@ -744,7 +744,7 @@ impl<X: GnuExec + Sync, W: WriteColor> Grep<'_, X, W> {
         let mut total = 0u64;
         let mut start = beg;
         let mut line_base = if numbered {
-            self.totalnl + hc_memchr::count(eol, &self.buf[self.bufbeg..beg]) as u64
+            self.totalnl + haymdall::count(eol, &self.buf[self.bufbeg..beg]) as u64
         } else {
             0
         };
@@ -759,7 +759,7 @@ impl<X: GnuExec + Sync, W: WriteColor> Grep<'_, X, W> {
             let buf: &[u8] = &self.buf;
             let counts: Vec<u64> = if numbered {
                 par::map(bounds.len() - 1, |k| {
-                    hc_memchr::count(eol, &buf[bounds[k]..bounds[k + 1]]) as u64
+                    haymdall::count(eol, &buf[bounds[k]..bounds[k + 1]]) as u64
                 })
             } else {
                 vec![0; bounds.len() - 1]
@@ -788,7 +788,7 @@ impl<X: GnuExec + Sync, W: WriteColor> Grep<'_, X, W> {
                     let mut counted = s;
                     let mut emit = |ls: usize, le: usize| -> ExecResult<()> {
                         if numbered {
-                            line_no += hc_memchr::count(eol, &buf[counted..ls]) as u64;
+                            line_no += haymdall::count(eol, &buf[counted..ls]) as u64;
                             counted = ls;
                         }
                         let spans = if spans_wanted {
@@ -1332,7 +1332,7 @@ fn parallel_count<X: GnuExec + Sync>(
                 }
             }
             Ok(if invert {
-                hc_memchr::count(eol, &buf[start..end]) as u64 - matched
+                haymdall::count(eol, &buf[start..end]) as u64 - matched
             } else {
                 matched
             })

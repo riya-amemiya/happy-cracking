@@ -1,7 +1,7 @@
 use std::io::{self, Write};
 
-use hc_memchr::memchr;
-use hc_re::{Regex, RegexBuilder};
+use haymdall::memchr;
+use matchador::{Regex, RegexBuilder};
 
 use super::super::Flags;
 use super::super::matcher::{

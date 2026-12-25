@@ -7,8 +7,8 @@ of `crates/app/hrg/src/matchers.rs`, which turns on `utf` and `ucp` unless
 Unicode is turned off. [hgrep.md](hgrep.md) describes that command line. The
 crate root exports `Regex`, `Config`, `MatchOptions`, `CaptureLocations`,
 `Error`, and `escape`, and re-exports `runicode` as `ucd` and its `charset`
-module as `charset`. It depends on `runicode`, on `hc-re`, and on
-`hc-memchr`, and `hc-internal` re-exports it as `hc_internal::pcre`.
+module as `charset`. It depends on `runicode`, on `matchador`, and on
+`haymdall`, and `hc-internal` re-exports it as `hc_internal::pcre`.
 
 ```mermaid
 flowchart TD
@@ -248,7 +248,7 @@ a pattern of one branch holds, when it has 2 bytes or more.
 | Condition                                                | `next` returns                                                       |
 | -------------------------------------------------------- | -------------------------------------------------------------------- |
 | `anchored`                                               | The start of the search, and nothing after it                        |
-| `prefixes` gives literals                                | The next literal: `memchr`, `memchr2`, `memchr3`, a byte table, `memmem::Finder`, or an `hc-re` `Regex` |
+| `prefixes` gives literals                                | The next literal: `memchr`, `memchr2`, `memchr3`, a byte table, `memmem::Finder`, or a `matchador` `Regex` |
 | `first` is known                                         | The next `first` code unit, with `memchr` or `memchr2`               |
 | `first_bytes` gives a set                                | The next byte of the set, past ASCII places without a word boundary when every branch starts with `\b` |
 | `startline`                                              | The start of the next line under the newline convention              |
@@ -273,15 +273,16 @@ character from the failed start, and any other pattern moves to the next
 character. Under a newline convention that includes CRLF, a start between
 `\r` and `\n` is skipped when the pattern names neither byte.
 
-## The literal search through hc-re
+## The literal search through matchador
 
 `Searcher::from_lits` turns several literal prefixes of more than one byte
-into one `hc-re` pattern, `(?s-u:...)` with every literal as an alternative
-of `\x` escapes, built with Unicode mode off. The `Regex` of that pattern
-returns the leftmost place where any literal starts, with the literal
-prefilters that [regex-engine.md](regex-engine.md) describes. A single
-literal uses `memmem::Finder`, and literals of one byte use `memchr` or a
-table of 256 flags.
+into one `matchador` pattern, `(?s-u:...)` with every literal as an
+alternative of `\x` escapes, built with Unicode mode off. The `Regex` of that
+pattern returns the leftmost place where any literal starts, with the literal
+prefilters that its [architecture
+document](https://github.com/riya-amemiya/matchador/blob/main/docs/architecture.md)
+describes. A single literal uses `memmem::Finder`, and literals of one byte
+use `memchr` or a table of 256 flags.
 
 ## UTF-8 subjects
 

@@ -95,7 +95,7 @@ fn hash_matches(patterns: &[Vec<u8>], name: &[u8], anchored: bool) -> bool {
         if anchored {
             return false;
         }
-        match hc_memchr::memchr(b'/', f) {
+        match haymdall::memchr(b'/', f) {
             Some(i) => f = &f[i + 1..],
             None => return false,
         }

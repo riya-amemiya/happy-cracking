@@ -3,7 +3,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use hc_re::Regex;
+use matchador::Regex;
 
 use super::glob::{Candidate, GlobBuilder, GlobSet, GlobSetBuilder};
 use super::{Error, Match, PartialErrorBuilder, is_file_name, strip_prefix};
@@ -201,7 +201,7 @@ impl GitignoreBuilder {
         let mut rest = data.as_slice();
         while !rest.is_empty() {
             lineno += 1;
-            let (raw, next) = match hc_memchr::memchr(b'\n', rest) {
+            let (raw, next) = match haymdall::memchr(b'\n', rest) {
                 Some(i) => {
                     let line = &rest[..i];
                     (line.strip_suffix(b"\r").unwrap_or(line), &rest[i + 1..])

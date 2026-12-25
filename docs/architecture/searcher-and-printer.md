@@ -2,7 +2,7 @@
 
 `hc-grep` in `crates/search/grep` is the line search library behind the
 ripgrep-style search of `hrg`, and `hc-internal` re-exports it as
-`hc_internal::grep`. It depends on `hc-memchr`, `hc-par`, `hc-re`, `memmap2`,
+`hc_internal::grep`. It depends on `haymdall`, `hc-par`, `matchador`, `memmap2`,
 and `ninjson`. Outside the tests, each of its five public modules
 uses only the modules above it in the table. `Flags` in
 `crates/search/grep/src/lib.rs` is the `u32` bit set in which the builders of
@@ -12,7 +12,7 @@ every module keep their boolean options.
 | --- | --- | --- |
 | `bytes` | `crates/search/grep/src/bytes.rs` | `decode` and `decode_utf8` for UTF-8, and `debug_bytes` for escaped byte strings in messages |
 | `matcher` | `crates/search/grep/src/matcher.rs` | The `Matcher` and `ParallelMatcher` traits, `Match`, `LineTerminator`, `ByteSet`, `Captures`, and `interpolate` |
-| `regex` | `crates/search/grep/src/regex/` | `RegexMatcherBuilder` and `RegexMatcher`, a `Matcher` built on `hc-re` |
+| `regex` | `crates/search/grep/src/regex/` | `RegexMatcherBuilder` and `RegexMatcher`, a `Matcher` built on `matchador` |
 | `searcher` | `crates/search/grep/src/searcher/` | `SearcherBuilder`, `Searcher`, the `Sink` trait, `BinaryDetection`, `MmapChoice`, `LineIter`, `LineStep`, and `split_chunks` |
 | `printer` | `crates/search/grep/src/printer/` | The `Standard`, `Summary`, and `JSON` printers, `PathPrinterBuilder`, `ColorSpecs`, the hyperlink types, `Stats`, and `termcolor` |
 
@@ -71,7 +71,9 @@ classDiagram
     SummarySink --> WriteColor : writes to
 ```
 
-[Regex engine](regex-engine.md) explains `hc-re`, which runs the patterns, and
+The [architecture
+document](https://github.com/riya-amemiya/matchador/blob/main/docs/architecture.md)
+of `matchador` explains the engine that runs the patterns, and
 [hgrep](hgrep.md) explains how `hrg` builds a matcher, a searcher, and a
 printer from its command line. [Why hgrep and hfind outrun ripgrep and
 fd](../hgrep-hfind-performance.md) explains when `FastLine` replaces the regex
@@ -142,16 +144,16 @@ flowchart TD
     strip --> edits["hir::apply_edits rewrites the pattern"]
     bf --> wrap["WHOLE_LINE or WORD wrapper"]
     edits --> wrap
-    wrap --> build["hc_re::RegexBuilder::build"]
+    wrap --> build["matchador::RegexBuilder::build"]
     build --> nm["hir::non_matching_bytes"]
     build --> anchor{"hir::has_anchor_haystack"}
     anchor -- "yes" --> nolt["matcher has no line terminator"]
     anchor -- "no" --> lt["matcher keeps the configured terminator"]
     lt --> fast{"fixed path, one non-empty literal, no WORD or WHOLE_LINE"}
-    fast -- "yes" --> fl["FastLine over hc_memchr::memmem::Finder"]
+    fast -- "yes" --> fl["FastLine over haymdall::memmem::Finder"]
 ```
 
-`build_fixed` escapes every pattern with `hc_re::escape`, joins them into
+`build_fixed` escapes every pattern with `matchador::escape`, joins them into
 `(?u-ix:...)`, and keeps their bytes as the literal list. With no pattern the
 body is `[a&&b]`, an empty class, so the matcher matches nothing.
 
@@ -166,7 +168,7 @@ about the pattern itself.
 2. `Translator::translate` in `crates/search/grep/src/regex/hir.rs` builds an
    `Hir` and records an `Edit` for every part of the text that could match a
    terminator. A dot becomes `[^\x0A]`, a class becomes `[...&&[^\x0A]]`, and
-   a literal terminator becomes `[a&&b]`, so the regex that `hc-re` compiles
+   a literal terminator becomes `[a&&b]`, so the regex that `matchador` compiles
    can never match the terminator.
 3. `hir::non_matching_bytes` computes the `ByteSet` that the searcher reads,
    and `hir::has_anchor_haystack` finds `\A` and `\z`, and `^` and `$` outside
@@ -180,13 +182,13 @@ terminator, so `a|\n` matches `a` and not a line break. `hir::ban_check`
 refuses a pattern that can only match the banned byte, which `hrg` sets to
 NUL when binary detection is on. The parser stops at a nesting depth of
 10,000. When the parser fails or a check refuses the pattern,
-`Config::syntax_error` first compiles the joined text with `hc-re` and a size
-limit of 0, and a syntax error of `hc-re`, when there is one, is the error
+`Config::syntax_error` first compiles the joined text with `matchador` and a size
+limit of 0, and a syntax error of `matchador`, when there is one, is the error
 that the build returns.
 
 | `ErrorKind` | Message |
 | --- | --- |
-| `Regex` | The text of the `hc-re` error, or `compiled regex exceeds size limit of N` for `CompiledTooBig` |
+| `Regex` | The text of the `matchador` error, or `compiled regex exceeds size limit of N` for `CompiledTooBig` |
 | `NotAllowed` | `the literal "\n" is not allowed in a regex` |
 | `InvalidLineTerminator` | `line terminators must be ASCII, but "\xff" is not` |
 | `Banned` | `pattern contains "\0" but it is impossible to match` |
@@ -194,7 +196,7 @@ that the build returns.
 `WHOLE_LINE` wraps the pattern in `(?m:^)(?:...)(?m:$)`, and `WORD` wraps it
 in `\b{start-half}(?:...)\b{end-half}`. The build raises `nest_limit` by 16 for
 the wrapper. `find_at`, `shortest_match_at`, and the candidate line search
-use `FastLine` when the matcher has one, and the `hc_re::Regex` otherwise.
+use `FastLine` when the matcher has one, and the `matchador::Regex` otherwise.
 `par_fork` clones the matcher.
 
 ## Searcher
@@ -420,7 +422,7 @@ the separator after the path. `context_break` writes `--`.
 A line longer than `max_columns` bytes becomes `[Omitted long matching
 line]`, `[Omitted long context line]`, or `[Omitted long line with N
 matches]`. With the preview on, the line is cut after `max_columns` grapheme
-clusters, which `grapheme_len` finds with a `\p{gcb=...}` regex of `hc-re`,
+clusters, which `grapheme_len` finds with a `\p{gcb=...}` regex of `matchador`,
 and ends in ` [... omitted end of long line]` or ` [... N more matches]`.
 `finish` writes `WARNING: stopped searching binary file after match (found
 "\0" byte around offset N)` for the quit mode and `binary file matches
@@ -505,7 +507,7 @@ link. `{line}` and `{column}` fall back to 1.
 | `BLOCK`, `MAX_NEEDLE` | 64 bytes, 4 bytes | `crates/search/grep/src/searcher/bitcount.rs` | Block of the bitmask count and longest needle it counts |
 | `GROUP` | `BLOCK * 255` | `crates/search/grep/src/searcher/bitcount.rs` | Bytes counted by `u8` lanes before they are summed |
 | `MAX_LOOK_AHEAD` | 128 bytes | `crates/search/grep/src/printer/mod.rs` | Bytes after a multi-line range that the printers search |
-| `size_limit`, `dfa_size_limit` | 100 MiB, 1000 MiB | `crates/search/grep/src/regex/mod.rs` | Limits passed to `hc_re::RegexBuilder` |
-| `nest_limit` | 250, plus 16 at the build | `crates/search/grep/src/regex/mod.rs` | Nesting passed to `hc_re::RegexBuilder` |
+| `size_limit`, `dfa_size_limit` | 100 MiB, 1000 MiB | `crates/search/grep/src/regex/mod.rs` | Limits passed to `matchador::RegexBuilder` |
+| `nest_limit` | 250, plus 16 at the build | `crates/search/grep/src/regex/mod.rs` | Nesting passed to `matchador::RegexBuilder` |
 | `Parser` depth | 10,000 | `crates/search/grep/src/regex/ast.rs` | Deepest group or class that the parser accepts |
 | `DecimalFormatter::MAX_U64_LEN` | 20 | `crates/search/grep/src/printer/util.rs` | Digits of the largest line number or offset |

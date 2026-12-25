@@ -18,7 +18,7 @@ use std::time::Duration;
 
 use hc_args::complete::{self, Shell};
 use hc_args::{Stop, help};
-use hc_re::{Regex, RegexBuilder};
+use matchador::{Regex, RegexBuilder};
 
 use cli::{ColorWhen, FileType, Flag, HyperlinkWhen, Opts};
 use exec::{CommandSet, FormatTemplate};
@@ -272,7 +272,7 @@ fn build_pattern_regex(pattern: &str, opts: &Opts) -> Result<String> {
             .regex()
             .to_owned()
     } else if opts.flags.has(Flag::FixedStrings) {
-        hc_re::escape(pattern)
+        matchador::escape(pattern)
     } else {
         String::from(pattern)
     })

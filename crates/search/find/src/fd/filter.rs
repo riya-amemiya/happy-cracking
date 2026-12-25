@@ -1,7 +1,7 @@
 use std::sync::OnceLock;
 use std::time::SystemTime;
 
-use hc_re::Regex;
+use matchador::Regex;
 
 use super::bin;
 use super::cli::FileType;
