@@ -6,6 +6,7 @@ use hc_bigint::BigUint;
 use hc_error::Result;
 
 use crate::euclid::gcd;
+use crate::field::{Field, value};
 use crate::mathtools::{Montgomery, Montgomery64};
 
 const SHORT_RHO_LIMIT: u128 = 1 << 12;
@@ -786,7 +787,7 @@ fn factor_recursive_biguint(n: BigUint, factors: &mut Vec<BigUint>) {
         return;
     }
 
-    match pollard_rho_biguint(&n) {
+    match pollard_rho_biguint(&n).or_else(|_| ecm_biguint(&n)) {
         Ok((d, q)) => {
             factor_recursive_biguint(d, factors);
             factor_recursive_biguint(q, factors);
@@ -818,70 +819,108 @@ pub fn pollard_rho_biguint(n: &BigUint) -> Result<(BigUint, BigUint)> {
         return Ok((d, q));
     }
 
+    let Some(field) = Field::new(n) else {
+        hc_error::bail!("Pollard's Rho failed to factor n");
+    };
     for c_val in 1u64..20 {
-        let c = BigUint::from(c_val);
-        if let Some(d) = pollard_rho_brent(n, &c)
-            && d > BigUint::ONE
-            && &d < n
-        {
-            let q = n / &d;
-            return Ok((d, q));
+        match pollard_rho_brent(&field, n, c_val) {
+            Walk::Factor(d) => {
+                let q = n / &d;
+                return Ok((d, q));
+            }
+            Walk::Spent => break,
+            Walk::Cycle => {}
         }
     }
 
     hc_error::bail!("Pollard's Rho failed to factor n")
 }
 
-fn pollard_rho_brent(n: &BigUint, c: &BigUint) -> Option<BigUint> {
-    let f = |x: &BigUint| -> BigUint { (x * x + c) % n };
+pub fn ecm_biguint(n: &BigUint) -> Result<(BigUint, BigUint)> {
+    if n <= &BigUint::ONE {
+        hc_error::bail!("Cannot factorize n <= 1");
+    }
 
-    let mut y = BigUint::from(2u32);
+    if !n.bit(0) {
+        let two = BigUint::from(2u32);
+        let other = n / &two;
+        return Ok((two, other));
+    }
+
+    let Some(d) = crate::ecm::factor(n) else {
+        hc_error::bail!("The elliptic curve method failed to factor n");
+    };
+    let q = n / &d;
+    Ok((d, q))
+}
+
+enum Walk {
+    Factor(BigUint),
+    Cycle,
+    Spent,
+}
+
+fn pollard_rho_brent(field: &Field, n: &BigUint, c: u64) -> Walk {
+    let count = field.limbs();
+    let c = field.enter(&BigUint::from(c));
+
+    let mut y = field.enter(&BigUint::from(2u32));
     let mut r: u64 = 1;
-    let mut q = BigUint::ONE;
+    let mut q = field.one().to_vec();
 
     let mut x = y.clone();
     let mut ys = y.clone();
     let mut g = BigUint::ONE;
+    let mut square = vec![0; count];
+    let mut diff = vec![0; count];
 
     while g == BigUint::ONE {
-        x.clone_from(&y);
+        x.copy_from_slice(&y);
 
         for _ in 0..r {
-            y = f(&y);
+            field.mul(&mut square, &y, &y);
+            field.add(&mut y, &square, &c);
         }
 
         let mut k: u64 = 0;
         while k < r && g == BigUint::ONE {
-            ys.clone_from(&y);
+            ys.copy_from_slice(&y);
 
             let batch_size = std::cmp::min(128, r - k);
             for _ in 0..batch_size {
-                y = f(&y);
-                let diff = if x > y { &x - &y } else { &y - &x };
-                q = (q * diff) % n;
+                field.mul(&mut square, &y, &y);
+                field.add(&mut y, &square, &c);
+                field.sub(&mut diff, &x, &y);
+                field.mul(&mut square, &q, &diff);
+                std::mem::swap(&mut q, &mut square);
             }
 
-            g = gcd(&q, n);
+            g = gcd(&value(&q), n);
             k += batch_size;
         }
 
         r *= 2;
 
-        if r > 1_000_000 {
-            return None;
+        if g == BigUint::ONE && r > 1_000_000 {
+            return Walk::Spent;
         }
     }
 
     if &g == n {
         loop {
-            ys = f(&ys);
-            let diff = if x > ys { &x - &ys } else { &ys - &x };
-            g = gcd(&diff, n);
+            field.mul(&mut square, &ys, &ys);
+            field.add(&mut ys, &square, &c);
+            field.sub(&mut diff, &x, &ys);
+            g = gcd(&value(&diff), n);
             if g > BigUint::ONE {
                 break;
             }
         }
     }
 
-    if &g == n { None } else { Some(g) }
+    if &g == n {
+        Walk::Cycle
+    } else {
+        Walk::Factor(g)
+    }
 }

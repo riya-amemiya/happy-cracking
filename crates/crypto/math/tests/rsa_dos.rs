@@ -46,6 +46,13 @@ fn test_pollard_rho_factor_zero_modulus_no_panic() {
 }
 
 #[test]
+fn test_ecm_factor_zero_modulus_no_panic() {
+    let n = BigUint::ZERO;
+    let res = hc_math::primes::ecm_biguint(&n);
+    assert!(res.is_err());
+}
+
+#[test]
 fn test_fermat_factor_zero_modulus_no_panic() {
     let n = BigUint::ZERO;
     let res = rsa::fermat_factor(&n, 100);

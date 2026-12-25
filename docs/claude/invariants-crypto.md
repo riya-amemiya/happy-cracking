@@ -60,6 +60,12 @@
   factor: what Pollard's Rho leaves goes to the elliptic curve method, which
   runs until it splits the number, and `primes_dos.rs` requires the split of
   a 118-bit product of two primes within 2 seconds.
+- `pollard_rho_biguint` ends at the first walk that passes 1000000 steps
+  of `r` without a factor, and `ecm_biguint` ends after 64 curves with
+  stage 1 up to 10000 and stage 2 up to about 1050000, so both are bounded
+  for any modulus. `ecm::factor` takes the factor of the lowest `sigma` of
+  the first batch that finds one, which is the lowest `sigma` that finds
+  one at all, so the output is the same on every thread count.
 - Every `ec` subcommand checks that its points lie on the curve before it
   computes, and `is_on_curve` returns `false` for a modulus of 0. The
   baby-step giant-step searches of `ec` and `dh` and the search of the order
