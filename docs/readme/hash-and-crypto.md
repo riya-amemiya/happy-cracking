@@ -172,7 +172,7 @@ The subcommands that recover a message `M` print it on three lines: `Decimal: M`
 - A larger `B` is refused with `Smoothness bound B exceeds the maximum allowed limit of 10000000 to prevent DoS`, and an `N` of 0 or 1 with `Cannot factorize n <= 1`.
 - A GCD equal to `N` stops the method with `Pollard p-1 failed: GCD equals n (try smaller bound)`, and a search that ends at `B` without a factor reports `Pollard p-1 failed to factor n with bound B=B`.
 
-`rsa pollard-rho --n N` factors `N` with Pollard's Rho in Brent's variant and prints `p = P` and `q = Q`. An even `N` gives 2 and `N / 2`. It refuses an `N` of 0 or 1 with `Cannot factorize n <= 1`, and reports `Pollard's Rho failed to factor n` when the search gives up, which it does for an odd prime `N`.
+`rsa pollard-rho --n N` factors `N` with Pollard's Rho in Brent's variant and, when that gives up, with the elliptic curve method on 64 curves, which finds a prime factor that the first search misses, such as one of 48 bits. It prints `p = P` and `q = Q`. An even `N` gives 2 and `N / 2`. It refuses an `N` of 0 or 1 with `Cannot factorize n <= 1`, and reports `The elliptic curve method failed to factor n` when both searches give up, which they do for an odd prime `N`.
 
 `rsa auto --n N [--e E] [--c C] [--b B] [--fermat-iters COUNT]` tries the attacks in a fixed order and prints the first that succeeds. `E` is 65537 by default, `B` is 100000, and `COUNT` is 1000000. `C` is optional, and with it the command also decrypts the message.
 
@@ -181,8 +181,9 @@ The subcommands that recover a message `M` print it on three lines: `Decimal: M`
 3. fermat, with at most `COUNT` steps and never more than 10000000.
 4. pollard-p1, with the bound `B` and never more than 10000000.
 5. pollard-rho.
+6. ecm, the elliptic curve method on 64 curves.
 
-The output starts with `Method: NAME`, where `NAME` is `small-e (e=E)`, `wiener`, `fermat`, `pollard-p1`, or `pollard-rho`. Then come `p = P` and `q = Q` when the method factored `N`, `d = D` when it found the private exponent, and, when `C` was given and could be decrypted, `m (decimal) = M`, `m (ascii) = TEXT` when the bytes are printable, and `m (hex) = BYTES`. The command refuses an `N` or an `E` of 0 with `Modulus must be non-zero` and `Exponent e must be non-zero`, and reports `All automatic RSA attacks failed` when every attack fails.
+The output starts with `Method: NAME`, where `NAME` is `small-e (e=E)`, `wiener`, `fermat`, `pollard-p1`, `pollard-rho`, or `ecm`. Then come `p = P` and `q = Q` when the method factored `N`, `d = D` when it found the private exponent, and, when `C` was given and could be decrypted, `m (decimal) = M`, `m (ascii) = TEXT` when the bytes are printable, and `m (hex) = BYTES`. The command refuses an `N` or an `E` of 0 with `Modulus must be non-zero` and `Exponent e must be non-zero`, and reports `All automatic RSA attacks failed` when every attack fails.
 
 ```sh
 happy-cracking rsa compute-d --p 61 --q 53 --e 17

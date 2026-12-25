@@ -1,6 +1,7 @@
 mod curve;
 pub mod dh;
 pub mod ec;
+mod ecm;
 mod euclid;
 mod field;
 pub mod mathtools;
