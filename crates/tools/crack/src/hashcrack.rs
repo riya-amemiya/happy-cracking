@@ -395,6 +395,7 @@ struct Batch<'a> {
     words: [Range<usize>; LANES],
     wide: [Vec<u8>; LANES],
     filled: usize,
+    batched: bool,
 }
 
 impl<'a> Batch<'a> {
@@ -408,14 +409,24 @@ impl<'a> Batch<'a> {
             words: std::array::from_fn(|_| 0..0),
             wide: std::array::from_fn(|_| Vec::new()),
             filled: 0,
+            batched: match algo {
+                HashAlgo::Sha1 => Sha1::batched(),
+                HashAlgo::Sha256 => Sha256::batched(),
+                HashAlgo::Sha512 => Sha512::batched(),
+                HashAlgo::Md5 | HashAlgo::Md4 | HashAlgo::Ntlm => true,
+            },
         }
     }
 
     fn check(&mut self, word: &[u8]) -> Option<String> {
         let hit = match (self.algo, self.salt) {
-            (HashAlgo::Sha1, None) => Sha1::digest(word).as_ref() == self.target,
-            (HashAlgo::Sha256, None) => Sha256::digest(word).as_ref() == self.target,
-            (HashAlgo::Sha512, None) => Sha512::digest(word).as_ref() == self.target,
+            (HashAlgo::Sha1, None) if !self.batched => Sha1::digest(word).as_ref() == self.target,
+            (HashAlgo::Sha256, None) if !self.batched => {
+                Sha256::digest(word).as_ref() == self.target
+            }
+            (HashAlgo::Sha512, None) if !self.batched => {
+                Sha512::digest(word).as_ref() == self.target
+            }
             _ => return self.push(|input| input.extend_from_slice(word)),
         };
         hit.then(|| candidate(word))
@@ -435,10 +446,10 @@ impl<'a> Batch<'a> {
             input.extend_from_slice(salt.as_bytes());
         }
         let hit = match self.algo {
-            HashAlgo::Sha1 => Sha1::digest(input).as_ref() == self.target,
-            HashAlgo::Sha256 => Sha256::digest(input).as_ref() == self.target,
-            HashAlgo::Sha512 => Sha512::digest(input).as_ref() == self.target,
-            HashAlgo::Md5 | HashAlgo::Md4 | HashAlgo::Ntlm => {
+            HashAlgo::Sha1 if !self.batched => Sha1::digest(input).as_ref() == self.target,
+            HashAlgo::Sha256 if !self.batched => Sha256::digest(input).as_ref() == self.target,
+            HashAlgo::Sha512 if !self.batched => Sha512::digest(input).as_ref() == self.target,
+            _ => {
                 self.words[lane] = word;
                 self.filled += 1;
                 return if self.filled == LANES {
@@ -462,7 +473,9 @@ impl<'a> Batch<'a> {
         let lane = match self.algo {
             HashAlgo::Md5 => matching(&Md5::digest_lanes(inputs), self.target),
             HashAlgo::Md4 => matching(&Md4::digest_lanes(inputs), self.target),
-            HashAlgo::Sha1 | HashAlgo::Sha256 | HashAlgo::Sha512 => None,
+            HashAlgo::Sha1 => matching(&Sha1::digest_lanes(inputs), self.target),
+            HashAlgo::Sha256 => matching(&Sha256::digest_lanes(inputs), self.target),
+            HashAlgo::Sha512 => matching(&Sha512::digest_lanes(inputs), self.target),
             HashAlgo::Ntlm => {
                 for (wide, input) in self.wide.iter_mut().zip(inputs) {
                     wide.clear();
@@ -1169,4 +1182,85 @@ fn append_zero_padded(buf: &mut Vec<u8>, mut n: u32, width: u32) {
 #[must_use]
 pub fn builtin_rules() -> Vec<&'static str> {
     BUILTIN_RULES.to_vec()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn search(
+        algo: HashAlgo,
+        target: &[u8],
+        salt: Option<&str>,
+        pos: SaltPosition,
+        count: usize,
+    ) -> Option<String> {
+        let mut batch = Batch {
+            batched: true,
+            ..Batch::new(algo, target, salt, pos)
+        };
+        (0..count)
+            .find_map(|index| batch.check(format!("flag{{w{index}}}").as_bytes()))
+            .or_else(|| batch.flush())
+    }
+
+    #[test]
+    fn batched_sha_finds_a_word_in_a_full_group() {
+        let word = "flag{w13}";
+        let found = Some(word.to_string());
+        let (sha1, sha256, sha512) = (
+            Sha1::digest(word.as_bytes()),
+            Sha256::digest(word.as_bytes()),
+            Sha512::digest(word.as_bytes()),
+        );
+        let pos = SaltPosition::Suffix;
+        assert_eq!(search(HashAlgo::Sha1, &sha1, None, pos, 16), found);
+        assert_eq!(search(HashAlgo::Sha256, &sha256, None, pos, 16), found);
+        assert_eq!(search(HashAlgo::Sha512, &sha512, None, pos, 16), found);
+    }
+
+    #[test]
+    fn batched_sha_finds_a_word_in_the_group_that_flush_ends() {
+        let digest = Sha256::digest(b"flag{w17}");
+        assert_eq!(
+            search(HashAlgo::Sha256, &digest, None, SaltPosition::Suffix, 19),
+            Some("flag{w17}".to_string())
+        );
+    }
+
+    #[test]
+    fn batched_sha_finds_nothing_for_another_digest() {
+        let digest = Sha256::digest(b"flag{w40}");
+        assert_eq!(
+            search(HashAlgo::Sha256, &digest, None, SaltPosition::Suffix, 19),
+            None
+        );
+    }
+
+    #[test]
+    fn batched_sha_hashes_the_salt_on_its_side() {
+        let found = Some("flag{w5}".to_string());
+        let before = Sha1::digest(b"NaClflag{w5}");
+        let after = Sha512::digest(b"flag{w5}NaCl");
+        assert_eq!(
+            search(
+                HashAlgo::Sha1,
+                &before,
+                Some("NaCl"),
+                SaltPosition::Prefix,
+                9
+            ),
+            found
+        );
+        assert_eq!(
+            search(
+                HashAlgo::Sha512,
+                &after,
+                Some("NaCl"),
+                SaltPosition::Suffix,
+                9
+            ),
+            found
+        );
+    }
 }

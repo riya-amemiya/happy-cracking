@@ -34,4 +34,9 @@ pub trait Digest: Clone {
     fn digest_lanes(messages: [&[u8]; LANES]) -> [Self::Output; LANES] {
         messages.map(Self::digest)
     }
+
+    #[must_use]
+    fn batched() -> bool {
+        false
+    }
 }
