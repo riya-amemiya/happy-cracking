@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use hc_re::{RegexSet, RegexSetBuilder};
+use matchador::{RegexSet, RegexSetBuilder};
 
 pub struct Ignore {
     parent: Option<Arc<Ignore>>,

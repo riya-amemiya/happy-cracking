@@ -1,4 +1,4 @@
-use hc_memchr::memchr;
+use haymdall::memchr;
 
 use super::super::matcher::{LineMatchKind, Matcher};
 use super::line_buffer::BinaryDetection;

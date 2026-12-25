@@ -21,12 +21,12 @@ flowchart LR
     internal --> gnu["hc-gnu as gnu"]
     internal --> grep["hc-grep as grep"]
     internal --> inflate["hc-inflate as inflate"]
-    internal --> memchr["hc-memchr as memchr"]
     internal --> par["hc-par as par"]
     internal --> pcre["hc-pcre as pcre"]
     internal --> noise["hc-noise as noise"]
-    internal --> re["hc-re as re"]
     internal --> walker["hc-walker as walker"]
+    internal --> haymdall["haymdall as memchr"]
+    internal --> matchador["matchador as re"]
     internal --> ninjson["ninjson as json"]
     internal --> radixty["radixty as base64"]
     internal --> runicode["runicode as ucd"]
@@ -34,33 +34,33 @@ flowchart LR
     find --> args
     find --> fs
     find --> gnu
-    find --> re
+    find --> matchador
     find --> walker
-    fs --> memchr
-    fs --> re
+    fs --> haymdall
+    fs --> matchador
     fs --> runicode
-    gnu --> memchr
-    gnu --> re
-    grep --> memchr
-    grep --> re
+    gnu --> haymdall
+    gnu --> matchador
+    grep --> haymdall
+    grep --> matchador
     grep --> ninjson
     grep --> par
-    walker --> memchr
-    walker --> re
-    pcre --> memchr
-    pcre --> re
+    walker --> haymdall
+    walker --> matchador
+    pcre --> haymdall
+    pcre --> matchador
     pcre --> runicode
-    re --> memchr
-    re --> runicode
+    matchador --> haymdall
+    matchador --> runicode
     uriel --> runicode
 ```
 
-Each arrow is a dependency in a `Cargo.toml`. `hc-args`, `hc-charset`,
-`hc-crc32`, `hc-inflate`, `hc-memchr`, `hc-noise`, and `hc-par` depend on no
-other crate of the workspace. `ninjson`, `radixty`, `runicode`, and `uriel` come from
-crates.io and have their own repositories and versions. `hc-internal`
-re-exports `runicode` as `hc_internal::ucd`, and `hc-pcre` also re-exports it
-as `hc_internal::pcre::ucd` and its `charset` module as
+Each arrow is a dependency in a `Cargo.toml`. Of the `hc-*` crates that
+`hc-internal` re-exports, only `hc-find` and `hc-grep` depend on another one
+of them. `haymdall`, `matchador`, `ninjson`, `radixty`, `runicode`, and
+`uriel` come from crates.io and have their own repositories and versions.
+`hc-internal` re-exports `runicode` as `hc_internal::ucd`, and `hc-pcre` also
+re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
 `hc_internal::pcre::charset`.
 
 ## Modules
@@ -78,12 +78,12 @@ as `hc_internal::pcre::ucd` and its `charset` module as
 | `ignore` | `hc-fs`, `crates/search/fs/src/ignore.rs` | `Ignore`, `load_ignore`, `glob_to_regex`, `read_ignore_file_with_limit`, and `MAX_IGNORE_FILE_BYTES` (16 MiB) | [Filesystem helpers](filesystem-helpers.md) |
 | `inflate` | `hc-inflate`, `crates/search/inflate` | `inflate`, `zlib`, `inflate_prefix`, `Prefix`, `inflate_pieces`, `deflate`, and `zlib_deflate` | [ZIP reader](zip.md) |
 | `json` | `ninjson`, crates.io | `ToJson`, `Key`, `Out`, `Object`, `Array`, `append`, `append_pretty`, `to_string`, `to_string_pretty`, `parse`, `to_value`, `Value`, `Number`, and `Error` | [ninjson](https://github.com/riya-amemiya/ninjson/blob/main/docs/architecture.md) |
-| `memchr` | `hc-memchr`, `crates/search/memchr` | `memchr`, `memchr2`, `memchr3`, `memrchr`, `count`, `frequency`, and `memmem::Finder` | [Byte search](memchr.md) |
+| `memchr` | `haymdall`, crates.io | `memchr`, `memchr2`, `memchr3`, `memrchr`, `count`, `frequency`, and `memmem::Finder` | [haymdall](https://github.com/riya-amemiya/haymdall/blob/main/docs/architecture.md) |
 | `nfc` | `hc-fs`, `crates/search/fs/src/nfc.rs` | `precomposed` | [Filesystem helpers](filesystem-helpers.md) |
 | `noise` | `hc-noise`, `crates/crypto/noise` | ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points, and the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake | [Noise](noise.md) |
 | `par` | `hc-par`, `crates/search/par` | `threads`, `on_helper`, `lease`, `Lease`, `scope`, `Scope`, `run`, `find_map_any`, `find_map_any_init`, `find_map_chunks`, `map`, `map_init`, and `Index` | [Parallel loops](parallel.md) |
 | `pcre` | `hc-pcre`, `crates/search/pcre` | `Regex`, `Config`, `MatchOptions`, `CaptureLocations`, `escape`, `Error`, `ucd`, and `charset` | [PCRE](pcre.md) |
-| `re` | `hc-re`, `crates/search/re` | `Regex`, `RegexBuilder`, `RegexSet`, `RegexSetBuilder`, `SetMatches`, `Match`, `Matches`, `CaptureLocations`, `escape`, and `Error` | [Regex engine](regex-engine.md) |
+| `re` | `matchador`, crates.io | `Regex`, `RegexBuilder`, `RegexSet`, `RegexSetBuilder`, `SetMatches`, `Match`, `Matches`, `CaptureLocations`, `escape`, and `Error` | [matchador](https://github.com/riya-amemiya/matchador/blob/main/docs/architecture.md) |
 | `ucd` | `runicode`, crates.io | `general_category`, `grapheme_break`, the `GB_*` values, `decompose`, `Decomposition`, `compose`, `nfc`, `is_nfc`, `bidi_class`, `joining_type`, `idna`, and `Idna` | [Unicode data](unicode-data.md) |
 | `unixhome` | `hc-fs`, `crates/search/fs/src/unixhome.rs`, Unix only | `home_of`, `home_from_passwd_bytes`, `read_passwd_with_limit`, `read_passwd_file_with_limit`, and `MAX_PASSWD_FILE_BYTES` (16 MiB) | [Filesystem helpers](filesystem-helpers.md) |
 | `url` | `uriel`, crates.io | `Url`, `Host`, and `ParseError` | [uriel](https://github.com/riya-amemiya/uriel/blob/main/docs/architecture.md) |
@@ -116,25 +116,25 @@ searches.
 
 Neither package imports `hc_internal::unixhome`. `hrg` searches with `grep`,
 `gnu`, and `pcre`, and `hfd` runs `find`, which takes `hc-fs`, `hc-gnu` for
-`output::strerror`, `hc-re`, and `hc-walker` as direct dependencies, because
+`output::strerror`, `matchador`, and `hc-walker` as direct dependencies, because
 `hc-find` sits under `hc-internal` and cannot import it. [hgrep](hgrep.md) and
 [hfind](hfind.md) explain how each tool uses the modules.
 
 ## Versions and releases
 
-Every package of the workspace takes its version from `[workspace.package]`
-in the root `Cargo.toml`, which is `2.2.0`. `[workspace.dependencies]` lists
+Every package of the workspace takes its version from `[workspace.package]` in
+the root `Cargo.toml`, which is `2.2.0`. `[workspace.dependencies]` lists
 every `hc-*` crate with its path and an `=` requirement on that version, for
-example `hc-internal = { path = "crates/search/internal", version =
-"=2.2.0" }`. `hc-internal` names its fourteen `hc-*` crates with
-`workspace = true`, so a release of `hc-internal` depends on the crates of
-the same release. `digitan`, `ninjson`, `radixty`, `runicode`, and `uriel`
-carry a caret requirement in the same table and release on their own. The
-items that `hc-internal` re-exports from the last four are part of its
-public API, so a release of one of them that breaks its API is a breaking
-change of `hc-internal` too. A version change edits `[workspace.package]` and every `=`
-requirement together, and the README of `hc-internal` shows the version in
-its `[dependencies]` example.
+example `hc-internal = { path = "crates/search/internal", version = "=2.2.0"
+}`. `hc-internal` names its twelve `hc-*` crates with `workspace = true`, so a
+release of `hc-internal` depends on the crates of the same release. `digitan`,
+`haymdall`, `matchador`, `ninjson`, `radixty`, `runicode`, and `uriel` carry a
+caret requirement in the same table and release on their own. The items that
+`hc-internal` re-exports from the last six are part of its public API, so a
+release of one of them that breaks its API is a breaking change of
+`hc-internal` too. A version change edits `[workspace.package]` and every `=`
+requirement together, and the README of `hc-internal` shows the version in its
+`[dependencies]` example.
 
 `.github/workflows/release.yml` runs when a tag that matches `*.*.*` is
 pushed, and from a manual dispatch that defaults to a dry run. It checks

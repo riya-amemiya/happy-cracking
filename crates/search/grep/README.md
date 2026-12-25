@@ -14,7 +14,7 @@ cargo add hc-grep
 | ---------- | ------------------------------------------------------------------------------- |
 | `bytes`    | UTF-8 decoding and escaped debug output of byte strings                         |
 | `matcher`  | The `Matcher` trait and the match and capture types it reports                 |
-| `regex`    | A `Matcher` built on `hc-re`, with literal extraction                           |
+| `regex`    | A `Matcher` built on `matchador`, with literal extraction                       |
 | `searcher` | Line-oriented search over slices, readers, and memory maps, with context lines |
 | `printer`  | Standard, summary, and JSON output with colors, paths, and hyperlinks          |
 

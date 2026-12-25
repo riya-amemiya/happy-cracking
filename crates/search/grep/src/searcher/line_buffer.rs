@@ -1,6 +1,6 @@
 use std::io;
 
-use hc_memchr::{memchr, memrchr};
+use haymdall::{memchr, memrchr};
 
 pub const DEFAULT_BUFFER_CAPACITY: usize = 64 * (1 << 10);
 

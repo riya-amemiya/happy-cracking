@@ -15,15 +15,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "aho-corasick"
-version = "1.1.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c982642fa9e8606056828ee9a8505737230110bb1099153c79efe865c59d12ba"
-dependencies = [
- "memchr",
-]
-
-[[package]]
 name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -212,6 +203,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 
 [[package]]
+name = "haymdall"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce69814a36aa47886430ba5cd40fcec4d3ee2eeffbc693c853aa4ee446b228e6"
+
+[[package]]
 name = "hc-aes"
 version = "2.2.0"
 dependencies = [
@@ -300,8 +297,8 @@ dependencies = [
  "hc-args",
  "hc-fs",
  "hc-gnu",
- "hc-re",
  "hc-walker",
+ "matchador",
  "rustix",
 ]
 
@@ -309,8 +306,8 @@ dependencies = [
 name = "hc-fs"
 version = "2.2.0"
 dependencies = [
- "hc-memchr",
- "hc-re",
+ "haymdall",
+ "matchador",
  "runicode",
 ]
 
@@ -318,17 +315,17 @@ dependencies = [
 name = "hc-gnu"
 version = "2.2.0"
 dependencies = [
- "hc-memchr",
- "hc-re",
+ "haymdall",
+ "matchador",
 ]
 
 [[package]]
 name = "hc-grep"
 version = "2.2.0"
 dependencies = [
- "hc-memchr",
+ "haymdall",
  "hc-par",
- "hc-re",
+ "matchador",
  "memmap2",
  "ninjson",
 ]
@@ -354,6 +351,7 @@ version = "2.2.0"
 name = "hc-internal"
 version = "2.2.0"
 dependencies = [
+ "haymdall",
  "hc-args",
  "hc-charset",
  "hc-crc32",
@@ -362,12 +360,11 @@ dependencies = [
  "hc-gnu",
  "hc-grep",
  "hc-inflate",
- "hc-memchr",
  "hc-noise",
  "hc-par",
  "hc-pcre",
- "hc-re",
  "hc-walker",
+ "matchador",
  "ninjson",
  "radixty",
  "runicode",
@@ -384,10 +381,6 @@ dependencies = [
  "hc-error",
  "hc-par",
 ]
-
-[[package]]
-name = "hc-memchr"
-version = "2.2.0"
 
 [[package]]
 name = "hc-net"
@@ -418,17 +411,8 @@ version = "2.2.0"
 name = "hc-pcre"
 version = "2.2.0"
 dependencies = [
- "hc-memchr",
- "hc-re",
- "runicode",
-]
-
-[[package]]
-name = "hc-re"
-version = "2.2.0"
-dependencies = [
- "hc-memchr",
- "regex",
+ "haymdall",
+ "matchador",
  "runicode",
 ]
 
@@ -480,8 +464,8 @@ dependencies = [
 name = "hc-walker"
 version = "2.2.0"
 dependencies = [
- "hc-memchr",
- "hc-re",
+ "haymdall",
+ "matchador",
 ]
 
 [[package]]
@@ -526,8 +510,8 @@ dependencies = [
 name = "hrg"
 version = "2.2.0"
 dependencies = [
+ "haymdall",
  "hc-internal",
- "hc-memchr",
  "memmap2",
  "rustix",
 ]
@@ -587,6 +571,16 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+
+[[package]]
+name = "matchador"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8182d979a72642039547a383ab27471b33e62c8b7226875e003b23fe90433d5e"
+dependencies = [
+ "haymdall",
+ "runicode",
+]
 
 [[package]]
 name = "memchr"
@@ -660,35 +654,6 @@ name = "radixty"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cce677a0ccacce06081aac343352712858374504e2859121cad5d07fa422e29d"
-
-[[package]]
-name = "regex"
-version = "1.13.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9807af0e638c12e753aa1b4e601791bf2a8f71274023c8bbeec12fc149950857"
-dependencies = [
- "aho-corasick",
- "memchr",
- "regex-automata",
- "regex-syntax",
-]
-
-[[package]]
-name = "regex-automata"
-version = "0.4.19"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41d60ef07df457506a0a1a2073112eb4aae5733dbd2813c3da77d1b0fd441158"
-dependencies = [
- "aho-corasick",
- "memchr",
- "regex-syntax",
-]
-
-[[package]]
-name = "regex-syntax"
-version = "0.8.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "runicode"

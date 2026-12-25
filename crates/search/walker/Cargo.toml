@@ -7,8 +7,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-hc-memchr.workspace = true
-hc-re.workspace = true
+haymdall.workspace = true
+matchador.workspace = true
 
 [lints]
 workspace = true

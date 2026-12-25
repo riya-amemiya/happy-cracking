@@ -105,7 +105,7 @@ wherever they stand, and the last one wins.
 | --- | --- | --- |
 | `-name`, `-iname` | `Expr::Glob` with `whole` false | `glob_match` on the base name |
 | `-path`, `-ipath` | `Expr::Glob` with `whole` true | `glob_match` on the whole path |
-| `-regex`, `-iregex` | `Expr::Regex` | `hc-re` on the whole path, anchored as `^(?:PATTERN)$`, on bytes, with `.` matching a newline |
+| `-regex`, `-iregex` | `Expr::Regex` | `matchador` on the whole path, anchored as `^(?:PATTERN)$`, on bytes, with `.` matching a newline |
 | `-type f`, `d`, `l` | `Expr::Type` | `Kind::File`, `Kind::Dir`, or `Kind::Link` of the entry |
 | `-size [+-]N[cwbkMG]` | `Expr::Size` | size rounded up to units of 1, 2, 512, 1024, 1048576, or 1073741824 bytes, 512 without a suffix |
 | `-empty` | `Expr::Empty` | a regular file of length 0 or a directory without entries |
@@ -236,14 +236,14 @@ standard input, then `COLUMNS`, then 100, and never more than 98.
    separator and names a directory, unless `--full-path` is given.
 4. `build_pattern_regex` turns a `--glob` pattern into a regex through
    `GlobBuilder` and escapes a `--fixed-strings` pattern with
-   `hc_re::escape`.
+   `matchador::escape`.
 5. `construct_config` resolves smart case with
    `smart::pattern_has_uppercase_char`, colors, hyperlinks, the ignore
    switches, and the filters into `Config`, whose switches are bits of
    `Set`.
 6. `ensure_use_hidden_option_for_leading_dot_pattern` refuses a pattern that
    only matches names that start with a dot while hidden files are skipped.
-7. `build_regex` compiles each pattern with `hc_re::RegexBuilder`,
+7. `build_regex` compiles each pattern with `matchador::RegexBuilder`,
    case insensitive unless the search is case sensitive, and drops empty
    patterns, which match everything.
 8. `walk::scan` walks and prints.

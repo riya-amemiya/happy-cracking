@@ -23,14 +23,11 @@ cargo run -- <command>
 cargo run -p hrg --bin hgrep -- <args>
 cargo run -p hfd --bin hfind -- <args>
 
-# The re bench of hc-re, which bench.yml runs on the head and the base of a pull request
-cargo bench -p hc-re --bench re
-
 # The hc-noise timings, which bench.yml runs on macOS for the head and the base of a pull request
 cargo run --release --manifest-path .github/bench/noise/Cargo.toml
 ```
 
-`.cargo/config.toml` builds every crate for `x86_64-unknown-linux-gnu` with `target-cpu=x86-64-v3`, so the compiler vectorizes loops such as `count` of `hc-memchr` with AVX2 registers. The other searches of `hc-memchr` pick AVX2 at run time and need no flag. Cargo reads that file only when it runs inside the repository, and a `RUSTFLAGS` variable replaces those flags, so add `-C target-cpu=x86-64-v3` to it when setting it on that target.
+`.cargo/config.toml` builds every crate for `x86_64-unknown-linux-gnu` with `target-cpu=x86-64-v3`, so the compiler vectorizes loops such as `count` of `haymdall` with AVX2 registers. The other searches of `haymdall` pick AVX2 at run time and need no flag. Cargo reads that file only when it runs inside the repository, and a `RUSTFLAGS` variable replaces those flags, so add `-C target-cpu=x86-64-v3` to it when setting it on that target.
 
 The commands of the fuzz targets are in [Fuzzing](fuzzing.md).
 

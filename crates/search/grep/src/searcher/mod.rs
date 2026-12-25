@@ -912,7 +912,7 @@ impl Searcher {
                 match parallel::check_region(data, checked, next, term, guard) {
                     parallel::Region::Binary => return Ok(Flow::Replay),
                     parallel::Region::LongLine => {
-                        if hc_memchr::memchr(guard.byte, &data[next..]).is_some() {
+                        if haymdall::memchr(guard.byte, &data[next..]).is_some() {
                             return Ok(Flow::Replay);
                         }
                         guarded = false;
@@ -924,7 +924,7 @@ impl Searcher {
             let limit = if checked == data.len() {
                 data.len()
             } else {
-                hc_memchr::memrchr(term, &data[..checked - DEFAULT_BUFFER_CAPACITY])
+                haymdall::memrchr(term, &data[..checked - DEFAULT_BUFFER_CAPACITY])
                     .map_or(0, |i| i + 1)
             };
             if !run_core(core, &data[..limit])? {
@@ -952,7 +952,7 @@ impl Searcher {
                 match shared.region(k).worst(ahead) {
                     parallel::Region::Binary => return Ok(Flow::Replay),
                     parallel::Region::LongLine => {
-                        if hc_memchr::memchr(guard.byte, &data[start..]).is_some() {
+                        if haymdall::memchr(guard.byte, &data[start..]).is_some() {
                             return Ok(Flow::Replay);
                         }
                         guarded = false;
@@ -1114,7 +1114,7 @@ impl Searcher {
         if self.config.binary.convert_byte() != Some(byte) {
             return self.read_by_line(matcher, data, first_read, Replay::resumed(sink, None));
         }
-        let offset = hc_memchr::memchr(byte, data).unwrap_or(data.len()) as u64;
+        let offset = haymdall::memchr(byte, data).unwrap_or(data.len()) as u64;
         if !sink.binary_data(self, offset)? {
             return self.read_by_line(
                 matcher,

@@ -4,7 +4,7 @@
 name of `hrg` uses: basic, extended, and fixed string patterns with their
 leftmost-longest matching, the character classes of the C and UTF-8 locales,
 `GREP_COLORS`, the `--include`, `--exclude`, and `--exclude-dir` patterns,
-and the layout of output lines. It depends on `hc-re` and `hc-memchr`, and
+and the layout of output lines. It depends on `matchador` and `haymdall`, and
 `hc-internal` re-exports it as `hc_internal::gnu`. It has no dependency on
 `hc-grep`. `hrg` joins the two crates with an adapter that implements the
 `hc-grep` matcher traits on a `hc-gnu` matcher, as the section on the
@@ -122,10 +122,10 @@ form is in the set. `Scope::Lines` adds line anchors. `Scope::Words` adds a
 non-word unit or a line edge on both sides in the C locale, and uses
 `Selector::regex_path` with `Mode::Words` in a UTF-8 locale.
 
-### Translation to hc-re
+### Translation to matchador
 
 `translate::translate_with` in `crates/search/gnu/src/regex/translate.rs`
-writes a node as an `hc-re` pattern, and `translate::build` compiles it with
+writes a node as a `matchador` pattern, and `translate::build` compiles it with
 the locale's Unicode mode, multi-line mode, the terminator as the line
 terminator, size and DFA limits of `1 << 28`, and a nest limit of 2000. A set
 loses the terminator and becomes a class of code points, written as
@@ -184,8 +184,8 @@ flowchart TD
 `Matcher::find_line(buf, at)` returns the start and the end, terminator
 included, of the first selected line at or after `at`. Its candidates come
 from `LineDfa::find`, from a `LitFinder` followed by a check of the line, or
-from `shortest_match_at` of the `hc-re` regex. A `LitFinder` is a
-`hc_memchr::memmem::Finder` for one literal, and an `hc-re` byte alternation for
+from `shortest_match_at` of the `matchador` regex. A `LitFinder` is a
+`haymdall::memmem::Finder` for one literal, and a `matchador` byte alternation for
 more. `Matcher::find_at(line, at)` returns one match span in a line. When
 no `GnuSet` decides, it builds its `Engine` on its first call, with the
 translated regex as a prefilter, so a search that only selects lines never

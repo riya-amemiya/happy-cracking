@@ -1,6 +1,6 @@
 use std::fmt;
 
-use hc_memchr::memchr;
+use haymdall::memchr;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct Match {
@@ -905,7 +905,7 @@ fn find_cap_ref(replacement: &[u8]) -> Option<CaptureRef<'_>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hc_re::{CaptureLocations, Regex};
+    use matchador::{CaptureLocations, Regex};
     use std::collections::HashMap;
 
     macro_rules! find {

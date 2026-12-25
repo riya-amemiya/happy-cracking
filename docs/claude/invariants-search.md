@@ -2,30 +2,12 @@
 
 ## Regular expression engines and Unicode data
 
-- Every path of `hc-re` where a lazy DFA returns `dfa::GaveUp` falls back to
-  the PikeVM or to `find_unanchored` in `crates/search/re/src/lib.rs`. A new
-  search path that runs a DFA keeps such a fallback, because the DFA gives up
-  after `CLEAR_LIMIT`, 16, cache clears and on the bytes that a Unicode word
-  boundary cannot judge.
-- `find_prefixed` scans from each literal candidate with a budget of twice
-  the rest of the haystack plus `BUDGET`, 1024, and falls back to
-  `find_unanchored` when the budget runs out. That budget keeps a search with
-  a prefilter linear.
-- `RegexBuilder` defaults to a `nest_limit` of 250, a `size_limit` of 10 MiB,
-  and a `dfa_size_limit` of 2 MiB. The thread cache keeps at most `SLOTS`, 8,
-  regexes and sets per thread.
-- `check` in `crates/search/re/src/tests.rs` compares the spans, `is_match`,
-  the counts, and the captures of `hc-re` with `regex::bytes::Regex`. A new
-  search path of `hc-re` gets cases there, including lengths around the
-  thresholds it adds.
 - A change to a search engine gets the `benchmark` label, so that
-  `.github/workflows/bench.yml` compares the `re` bench and the `hrg` and
-  `hfd` commands with the base of the pull request.
-- `crates/search/re/src/tables.rs` and `runicode` both hold Unicode 17.0.0
-  data, so a move to a `runicode` with a new Unicode version updates
-  `tables.rs` in the same change.
-  `age_names_the_code_points_that_unicode_17_added` pins the 4803 code points
-  of `age=17.0`.
+  `.github/workflows/bench.yml` compares the `hrg` and `hfd` commands with
+  the base of the pull request.
+- `matchador` and `runicode` both hold Unicode 17.0.0 data, so a move to a
+  `runicode` with a new Unicode version comes with a `matchador` of the same
+  Unicode version.
 - `hc-crc32` depends on no crate and has no `unsafe`. `fold_byte` and
   `fold_chunk8` in `crates/search/crc32/src/lib.rs` take and return the
   register without the inversion that `checksum` applies at the start and at
@@ -129,16 +111,10 @@
   `check_config` fail with `ConfigError::MismatchedLineTerminators`.
 - `HYPERLINK_PATTERN_ALIASES` stays sorted for its binary search, as
   `aliases_are_sorted` checks.
-- `unsafe` in the search crates appears only in the macro `pick!` of
-  `crates/search/memchr/src/x86.rs`, in
+- `unsafe` in the search crates appears only in
   `crates/search/grep/src/searcher/bitcount.rs`, in the memory map of
   `crates/search/grep/src/searcher/mod.rs`, and in the C library
   declarations of `crates/search/find/src/fd`, outside the tests.
-- `pick!` is the only way into the modules `avx2` and `sse2` of
-  `crates/search/memchr/src/x86.rs`, and it calls `avx2` only after `wide`
-  has found AVX2 on the processor. A new search goes into the macro
-  `searches!`, so both modules get it, and its test into the list of
-  `a_processor_without_avx2_gives_the_same_results`.
 - The texts of the errors and warnings of `hc-gnu` follow GNU grep.
   `gnu_error_messages`, `gnu_warnings`, `diagnostics_match_gnu`, and
   `spencer_bre_ere_exit_status` pin them, and `gnu::regex::Matcher` and

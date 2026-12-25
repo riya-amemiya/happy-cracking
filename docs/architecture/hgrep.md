@@ -323,7 +323,7 @@ flowchart TD
     start["HiArgs::matcher"] --> gnu{"uses_gnu_dialect: engine default and GnuMatcher Grep, Egrep, or Fgrep, or no matcher under hgrep"}
     gnu -- "yes" --> bg["build_gnu: hc-gnu regex, Dialect Basic, Extended, or Fixed"]
     gnu -- "no" --> eng{"EngineChoice"}
-    eng -- "Default" --> br["build_rust: hc-grep RegexMatcher on hc-re"]
+    eng -- "Default" --> br["build_rust: hc-grep RegexMatcher on matchador"]
     eng -- "Pcre2" --> bp["build_pcre2: hc-pcre"]
     eng -- "Auto" --> auto["build_rust, then build_pcre2 when it fails"]
 ```
@@ -334,7 +334,7 @@ flowchart TD
 | Variant | Built by | Engine | Selected by |
 | --- | --- | --- | --- |
 | `PatternMatcher::Gnu(GnuAdapter)` | `build_gnu` | `hc_internal::gnu::regex` | `hgrep` by default with BRE, `-E` for ERE, `-F` for fixed strings, and `-G`, `-X`, `--basic-regexp`, `--extended-regexp` under either name |
-| `PatternMatcher::Rust(RegexMatcher)` | `build_rust` | `hc_internal::grep::regex` on `hc-re` | `hg` by default, and `-F` under `hg` |
+| `PatternMatcher::Rust(RegexMatcher)` | `build_rust` | `hc_internal::grep::regex` on `matchador` | `hg` by default, and `-F` under `hg` |
 | `PatternMatcher::Pcre(PcreMatcher)` | `build_pcre2` | `hc_internal::pcre` | `-P` under either name, `--pcre2`, `--engine pcre2` |
 
 `build_rust` sets `multi_line(true)`, Unicode unless `--no-unicode`, and a
@@ -349,9 +349,10 @@ Smart case checks for an uppercase letter outside an escape. `build_gnu`
 compiles every `GnuSource` into one `gnu_regex::PatternSet`, with
 `Scope::Words` for `-w`, `Scope::Lines` for `-x`, and UTF-8 matching in a
 UTF-8 locale, and prints the warnings of the compiler.
-[Regex engine](regex-engine.md), [PCRE](pcre.md), and
-[Searcher and printer](searcher-and-printer.md) describe the engines and the
-matcher trait.
+[PCRE](pcre.md), the
+[architecture document](https://github.com/riya-amemiya/matchador/blob/main/docs/architecture.md)
+of `matchador`, and [Searcher and printer](searcher-and-printer.md) describe
+the engines and the matcher trait.
 
 ## Help, man page, completions, and version
 

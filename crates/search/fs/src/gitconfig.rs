@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::sync::OnceLock;
 use std::sync::atomic::AtomicBool;
 
-use hc_memchr::memchr;
-use hc_re::{Regex, RegexBuilder};
+use haymdall::memchr;
+use matchador::{Regex, RegexBuilder};
 
 use crate::ignore::{Ignore, glob_to_regex, load_ignore};
 #[cfg(unix)]

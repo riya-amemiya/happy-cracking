@@ -21,8 +21,8 @@ own `gitignore` module.
 | `nfc` | `precomposed`, the NFC form of a decomposed name | Converts on macOS, returns `None` elsewhere |
 | `unixhome` | `home_of`, the home directory of a named user | Unix only |
 
-The crate depends on `hc-re` for the regular expressions of the rules, on
-`hc-memchr`, and on macOS only on `runicode`.
+The crate depends on `matchador` for the regular expressions of the rules, on
+`haymdall`, and on macOS only on `runicode`.
 
 ## A repository's ignore rules
 
@@ -71,7 +71,7 @@ file adds nothing.
    before it.
 3. `parse_rule` turns each line into a regular expression, or into nothing.
 4. A file without rules returns the parent.
-5. `RegexSetBuilder` of `hc-re` compiles the rules with `unicode(false)`,
+5. `RegexSetBuilder` of `matchador` compiles the rules with `unicode(false)`,
    `dot_matches_new_line(true)`, `size_limit` of `IGNORE_SIZE_LIMIT`,
    `1 << 28` or 256 MiB, and `dfa_size_limit` of `IGNORE_DFA_SIZE_LIMIT`,
    16 MiB. A set that fails to compile sets the `errors` flag, prints the

@@ -7,9 +7,9 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-hc-memchr.workspace = true
+haymdall.workspace = true
 hc-par.workspace = true
-hc-re.workspace = true
+matchador.workspace = true
 memmap2.workspace = true
 ninjson.workspace = true
 

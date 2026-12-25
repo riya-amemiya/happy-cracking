@@ -219,8 +219,8 @@ impl Tr<'_> {
 }
 
 #[must_use]
-pub fn build(pattern: &str, utf8: bool, eol: u8) -> Option<hc_re::Regex> {
-    hc_re::RegexBuilder::new(pattern)
+pub fn build(pattern: &str, utf8: bool, eol: u8) -> Option<matchador::Regex> {
+    matchador::RegexBuilder::new(pattern)
         .unicode(utf8)
         .multi_line(true)
         .line_terminator(eol)

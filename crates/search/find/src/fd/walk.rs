@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-use hc_re::Regex;
+use matchador::Regex;
 
 use super::{Config, Exit, Set, fsx, merge_exits, output, print_error};
 use hc_walker::overrides::OverrideBuilder;
@@ -215,15 +215,17 @@ impl super::filter::FileTypes {
 
 #[derive(Clone)]
 pub(super) struct Extensions {
-    set: hc_re::RegexSet,
+    set: matchador::RegexSet,
     ascii: Option<Vec<Vec<u8>>>,
 }
 
 impl Extensions {
-    pub(super) fn new(exts: &[String]) -> Result<Self, hc_re::Error> {
+    pub(super) fn new(exts: &[String]) -> Result<Self, matchador::Error> {
         let trimmed: Vec<&str> = exts.iter().map(|e| e.trim_start_matches('.')).collect();
-        let set = hc_re::RegexSetBuilder::new(
-            trimmed.iter().map(|e| format!(r".\.{}$", hc_re::escape(e))),
+        let set = matchador::RegexSetBuilder::new(
+            trimmed
+                .iter()
+                .map(|e| format!(r".\.{}$", matchador::escape(e))),
         )
         .case_insensitive(true)
         .build()?;

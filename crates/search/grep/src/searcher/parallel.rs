@@ -2,7 +2,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 
-use hc_memchr::memchr;
+use haymdall::memchr;
 
 use super::super::matcher::{LineMatchKind, LineTerminator, ParallelMatcher};
 use super::Range;
