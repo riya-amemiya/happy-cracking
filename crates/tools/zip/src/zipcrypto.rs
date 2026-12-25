@@ -1,4 +1,4 @@
-use hc_hash::crc32::fold_byte;
+use hc_crc32::fold_byte;
 
 const HEADER: usize = 12;
 

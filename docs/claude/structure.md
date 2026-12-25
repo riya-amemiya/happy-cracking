@@ -169,7 +169,7 @@ happy-cracking/
 │   │   │       └── uuencode_test.rs
 │   │   ├── hash/             # hc-hash: checksums, hashes, and JWT
 │   │   │   ├── src/
-│   │   │   │   ├── crc32.rs          # CRC32 checksum
+│   │   │   │   ├── crc32.rs          # CRC32 command on hc-crc32
 │   │   │   │   ├── crc32_forge.rs    # CRC32 forgery
 │   │   │   │   ├── hash.rs           # Generate MD5, SHA1, SHA256, SHA512
 │   │   │   │   ├── hash_ext.rs       # Hash length extension attack
@@ -258,13 +258,14 @@ happy-cracking/
 │   │   ├── args-derive/      # hc-args-derive: the Subcommand and ValueEnum derive macros that hc-args re-exports with its derive feature, unit tests in src/case.rs, src/table.rs, and src/lib.rs
 │   │   ├── base64/           # hc-base64: Base64 and base64url encoder and decoder with no dependencies, behind the base64 module of hc-encoding, unit tests in src/tests.rs
 │   │   ├── charset/          # hc-charset: character encoding detection and streaming decoding to UTF-8, unit tests in src/tests.rs
+│   │   ├── crc32/            # hc-crc32: CRC-32 of IEEE 802.3 with no dependencies, behind hc-hash and hc-zip, unit tests in src/tests.rs
 │   │   ├── error/            # hc-error: error type one pointer wide with context messages and the err and bail macros, returned by the commands of happy-cracking, unit tests in src/tests.rs
 │   │   ├── find/             # hc-find: find expression parser and walker, and src/fd for the fd command line, behind hfd and hfind, unit tests in the modules
 │   │   ├── fs/               # hc-fs: ignore rules, git configuration, NFC name normalization, and home directory lookup
 │   │   ├── gnu/              # hc-gnu: GNU grep compatible regular expressions, locale classes, colors, exclude patterns, and output
 │   │   ├── grep/             # hc-grep: line searcher, regex matcher, and grep output printer
 │   │   ├── inflate/          # hc-inflate: decoder of raw DEFLATE and zlib streams with an output limit, of a raw DEFLATE stream handed over in pieces, and of the start of a raw DEFLATE stream, and src/deflate.rs for the compressor to raw DEFLATE and zlib streams, with no dependencies, behind hc-zip, unit tests in src/tests.rs
-│   │   ├── internal/         # hc-internal: re-exports the search crates as hc_internal::{args, base64, encoding, find, gitconfig, gnu, grep, ignore, inflate, json, memchr, nfc, par, pcre, re, ucd, unixhome, url, walker}
+│   │   ├── internal/         # hc-internal: re-exports the search crates as hc_internal::{args, base64, crc32, encoding, find, gitconfig, gnu, grep, ignore, inflate, json, memchr, nfc, par, pcre, re, ucd, unixhome, url, walker}
 │   │   ├── json/             # hc-json: JSON writer with compact and indented output and JSON reader into a tree of values, with no dependencies, behind the JSON printer of hc-grep, the summary of hrg, jwt of hc-hash, and httpload of hc-net, unit tests in src/tests.rs
 │   │   ├── memchr/           # hc-memchr: first and last place of one, two, or three bytes, count of a byte, and substring finder with no dependencies, behind hc-re, hc-pcre, hc-gnu, hc-grep, hc-fs, hc-walker, and hrg, unit tests in src/tests.rs
 │   │   ├── par/              # hc-par: parallel searches and maps over index ranges and slices on scoped threads with a process-wide limit of helper threads, with no dependencies, behind hc-grep, the GNU search of hrg, hashcrack, zipcrack, jwt crack, and enigma crack, unit tests in src/tests.rs

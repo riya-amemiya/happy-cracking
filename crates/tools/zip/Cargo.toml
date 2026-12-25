@@ -8,6 +8,7 @@ repository.workspace = true
 
 [dependencies]
 hc-aes.workspace = true
+hc-crc32.workspace = true
 hc-digest.workspace = true
 hc-hash.workspace = true
 hc-inflate.workspace = true

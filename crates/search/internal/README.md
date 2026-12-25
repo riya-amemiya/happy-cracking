@@ -17,6 +17,7 @@ The crate is imported as `hc_internal`. It is released together with `hrg`, `hfd
 | ----------- | ------------------------------------------------------------------------------------------ |
 | `walker`    | Recursive directory walker (`WalkBuilder`, `DirEntry`) with gitignore, override, and file-type filters |
 | `base64`    | Base64 with padding and base64url without padding (`encode`, `decode`, `encode_url_safe`, `decode_url_safe`, `Error`) |
+| `crc32`     | CRC-32 of IEEE 802.3 (`checksum`, `fold_byte`, `fold_chunk8`)                              |
 | `args`      | Command line parser driven by a static table of options, groups, and subcommands, with clap 4 compatible errors, help, and shell completions (`Command`, `Spec`, `parse`, `Matches`) |
 | `find`      | The find expressions and fd 10.4.2 command lines of `hfd` and `hfind` (`run`, `main`, `Positionals`) |
 | `grep`      | Matcher, searcher, printer, and regex layers used by `hrg`'s ripgrep-style search          |

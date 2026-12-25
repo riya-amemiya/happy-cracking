@@ -269,6 +269,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "hc-crc32"
+version = "2.2.0"
+
+[[package]]
 name = "hc-digest"
 version = "2.2.0"
 dependencies = [
@@ -336,6 +340,7 @@ name = "hc-hash"
 version = "2.2.0"
 dependencies = [
  "hc-args",
+ "hc-crc32",
  "hc-digest",
  "hc-encoding",
  "hc-error",
@@ -354,6 +359,7 @@ dependencies = [
  "hc-args",
  "hc-base64",
  "hc-charset",
+ "hc-crc32",
  "hc-find",
  "hc-fs",
  "hc-gnu",
@@ -508,6 +514,7 @@ name = "hc-zip"
 version = "2.2.0"
 dependencies = [
  "hc-aes",
+ "hc-crc32",
  "hc-digest",
  "hc-encoding",
  "hc-hash",

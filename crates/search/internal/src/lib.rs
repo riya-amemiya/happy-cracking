@@ -3,6 +3,7 @@
 pub use hc_args as args;
 pub use hc_base64 as base64;
 pub use hc_charset as encoding;
+pub use hc_crc32 as crc32;
 pub use hc_find as find;
 pub use hc_fs::gitconfig;
 pub use hc_fs::ignore;
