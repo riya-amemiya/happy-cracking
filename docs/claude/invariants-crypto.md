@@ -64,6 +64,14 @@
   computes, and `is_on_curve` returns `false` for a modulus of 0. The
   baby-step giant-step searches of `ec` and `dh` and the search of the order
   of a point stop at `1 << 22` steps, as `ec_dos.rs` and `dh_dos.rs` check.
+- `curve::search` runs the baby-step giant-step of `ec pohlig-hellman` for an
+  odd modulus above 1. It matches points by the low limb of their `x`, so it
+  returns a logarithm only after `scalar_multiply` reaches the target with
+  it, and it returns `None` when a `z` has no inverse or the giant stride is
+  the point at infinity, which sends `bsgs_ecdlp` to its loop on `BigInt`,
+  the path of every other modulus.
+- `Field` takes operands below its modulus on slices of `limbs()` limbs, and
+  the output slice of `mul`, `add`, and `sub` is never one of the inputs.
 
 ## Big integers
 
