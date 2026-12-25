@@ -11,6 +11,7 @@ hc-args = { workspace = true, features = ["derive"] }
 hc-bigint.workspace = true
 hc-encoding.workspace = true
 hc-error.workspace = true
+hc-par.workspace = true
 
 [lints]
 workspace = true

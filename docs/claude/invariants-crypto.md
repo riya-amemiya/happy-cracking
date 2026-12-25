@@ -55,8 +55,11 @@
   `rsa auto` cuts the steps of Fermat's method to `MAX_FERMAT_ITERS` and the
   bound of Pollard's p − 1 to `MAX_POLLARD_P1_BOUND`, both 10,000,000,
   instead of refusing them.
-- Pollard's Rho stops after `1 << 20` steps and returns the number as a
-  factor when it finds none, as `primes_dos.rs` checks.
+- `pollard_rho` stops after `1 << 20` steps and returns the number when it
+  finds no factor. `primes::factorize` never keeps a composite number as a
+  factor: what Pollard's Rho leaves goes to the elliptic curve method, which
+  runs until it splits the number, and `primes_dos.rs` requires the split of
+  a 118-bit product of two primes within 2 seconds.
 - Every `ec` subcommand checks that its points lie on the curve before it
   computes, and `is_on_curve` returns `false` for a modulus of 0. The
   baby-step giant-step searches of `ec` and `dh` and the search of the order
