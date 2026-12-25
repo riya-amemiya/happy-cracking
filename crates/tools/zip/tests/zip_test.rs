@@ -2,7 +2,7 @@ use std::io::{Cursor, Write};
 use std::sync::OnceLock;
 
 use hc_encoding::hex::decode_hex;
-use hc_zip::{Archive, Encryption, Error, Method, Strength};
+use hc_zip::{Archive, Encryption, Error, LANES, Method, Strength};
 use zip::unstable::write::FileOptionsExt;
 use zip::write::{FileOptionExtension, FileOptions, FullFileOptions, SimpleFileOptions, ZipWriter};
 use zip::{AesMode, CompressionMethod};
@@ -520,6 +520,38 @@ fn aes256_entry_decrypts_with_the_password() {
 fn aes_check_accepts_the_password() {
     let bytes = single("flag.txt", aes(AesMode::Aes256), FLAG);
     assert!(Archive::parse(&bytes, 16).unwrap().entries()[0].check(&password()));
+}
+
+#[test]
+fn aes_check_lanes_accepts_only_the_password() {
+    for mode in [AesMode::Aes128, AesMode::Aes192, AesMode::Aes256] {
+        let bytes = single("flag.txt", aes(mode), FLAG);
+        let archive = Archive::parse(&bytes, 16).unwrap();
+        let (right, wrong) = (password(), wrong_password());
+        let mut passwords: [&[u8]; LANES] = [&wrong; LANES];
+        passwords[5] = &right;
+        let checks = archive.entries()[0].check_lanes(passwords);
+        assert!(checks[5]);
+        assert_eq!(
+            checks,
+            passwords.map(|word| archive.entries()[0].check(word))
+        );
+    }
+}
+
+#[test]
+fn zipcrypto_check_lanes_agrees_with_check() {
+    let bytes = single("flag.txt", zipcrypto(stored()), FLAG);
+    let archive = Archive::parse(&bytes, 16).unwrap();
+    let (right, wrong) = (password(), wrong_password());
+    let mut passwords: [&[u8]; LANES] = [&wrong; LANES];
+    passwords[2] = &right;
+    let checks = archive.entries()[0].check_lanes(passwords);
+    assert!(checks[2]);
+    assert_eq!(
+        checks,
+        passwords.map(|word| archive.entries()[0].check(word))
+    );
 }
 
 #[test]
