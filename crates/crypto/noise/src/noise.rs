@@ -265,14 +265,16 @@ impl Handshake {
             at = KEY;
         }
         if self.step == 1 {
-            let shared = self.ephemeral.agree(&self.remote_ephemeral);
+            let mut shared = self.ephemeral.agree(&self.remote_ephemeral);
             self.symmetric.mix_key(&shared);
+            wipe_secret(&mut shared);
         }
         if self.step > 0 {
             let public = self.local.public;
             at += self.symmetric.encrypt(&public, &mut out[at..])?;
-            let shared = self.local.agree(&self.remote_ephemeral);
+            let mut shared = self.local.agree(&self.remote_ephemeral);
             self.symmetric.mix_key(&shared);
+            wipe_secret(&mut shared);
         }
         Ok(at + self.symmetric.encrypt(payload, &mut out[at..])?)
     }
@@ -302,16 +304,18 @@ impl Handshake {
             rest = tail;
         }
         if self.step == 1 {
-            let shared = self.ephemeral.agree(&self.remote_ephemeral);
+            let mut shared = self.ephemeral.agree(&self.remote_ephemeral);
             self.symmetric.mix_key(&shared);
+            wipe_secret(&mut shared);
         }
         if self.step > 0 {
             let (sealed, tail) = rest.split_first_chunk::<SEALED>().ok_or(Error::Length)?;
             let mut remote = [0; KEY];
             self.symmetric.decrypt(sealed, &mut remote)?;
             self.remote = remote;
-            let shared = self.ephemeral.agree(&self.remote);
+            let mut shared = self.ephemeral.agree(&self.remote);
             self.symmetric.mix_key(&shared);
+            wipe_secret(&mut shared);
             rest = tail;
         }
         self.symmetric.decrypt(rest, out)
@@ -420,6 +424,20 @@ mod tests {
         let mut bytes = [0x5Au8; crate::blake2s::BLOCK];
         wipe_secret(&mut bytes);
         assert!(bytes.iter().all(|&byte| byte == 0));
+    }
+
+    #[test]
+    fn mix_key_keeps_its_chaining_and_cipher_key() {
+        let mut state = super::Symmetric::new(b"");
+        let material = [0xA5u8; super::KEY];
+        let expected = super::hkdf(&state.chaining, &material);
+        let mut shared = material;
+        state.mix_key(&shared);
+        super::wipe_secret(&mut shared);
+        assert_eq!(shared, [0; super::KEY]);
+        assert_eq!(state.chaining, expected.0);
+        assert_eq!(state.key, Some(expected.1));
+        assert_eq!(state.counter, 0);
     }
 
     #[test]

@@ -108,7 +108,12 @@
   `noise.rs` pins. `hkdf` overwrites its temporary HMAC-BLAKE2s output
   through `fill(0)` plus `black_box` after it has derived the two keys,
   which `wipe_secret_overwrites_bytes` of `noise.rs` pins, and
-  `hkdf_keeps_its_two_keys` pins the two keys.
+  `hkdf_keeps_its_two_keys` pins the two keys. `compose` and `parse`
+  overwrite the X25519 output of each `ee`, `es`, and `se` mix through
+  `fill(0)` plus `black_box` after `mix_key`, which
+  `wipe_secret_overwrites_bytes` of `noise.rs` pins, and
+  `mix_key_keeps_its_chaining_and_cipher_key` pins the chaining and cipher
+  key.
 - The messages, the handshake hash, and the transport messages that
   `noise_test.rs` pins come from snow 0.10.3 with the same keys, so a change
   that alters them breaks interoperation with snow and with every other
