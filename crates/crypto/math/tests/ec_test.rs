@@ -203,6 +203,120 @@ fn test_pohlig_hellman_simple() {
     assert_eq!(check, target);
 }
 
+fn supersingular_generator(cofactor: u128, p: &BigInt) -> ec::ECPoint {
+    let start = ec::ECPoint::Affine {
+        x: BigInt::from(1),
+        y: BigInt::from(2),
+    };
+    ec::scalar_multiply(&start, &BigUint::from(cofactor), &BigInt::from(0), p).unwrap()
+}
+
+fn subgroup_prime() -> u128 {
+    (1u128 << 26..)
+        .find(|&r| hc_math::primes::is_prime(r) && hc_math::primes::is_prime(6 * r - 1))
+        .unwrap()
+}
+
+#[test]
+fn test_pohlig_hellman_prime_order_near_the_order() {
+    let r = subgroup_prime();
+    let p = BigUint::from(6 * r - 1).to_bigint();
+    let a = BigInt::from(0);
+    let generator = supersingular_generator(6, &p);
+    assert_ne!(generator, ec::ECPoint::Infinity);
+    let order = BigUint::from(r);
+    let secret = BigUint::from(r - 12345);
+    let target = ec::scalar_multiply(&generator, &secret, &a, &p).unwrap();
+
+    let recovered = ec::pohlig_hellman(&generator, &target, &a, &p, &order).unwrap();
+
+    assert_eq!(recovered, secret);
+}
+
+#[test]
+fn test_pohlig_hellman_prime_order_small_secret() {
+    let r = subgroup_prime();
+    let p = BigUint::from(6 * r - 1).to_bigint();
+    let a = BigInt::from(0);
+    let generator = supersingular_generator(6, &p);
+    let order = BigUint::from(r);
+    let secret = BigUint::from(4321u32);
+    let target = ec::scalar_multiply(&generator, &secret, &a, &p).unwrap();
+
+    let recovered = ec::pohlig_hellman(&generator, &target, &a, &p, &order).unwrap();
+
+    assert_eq!(recovered, secret);
+}
+
+#[test]
+fn test_pohlig_hellman_target_at_infinity() {
+    let r = subgroup_prime();
+    let p = BigUint::from(6 * r - 1).to_bigint();
+    let generator = supersingular_generator(6, &p);
+
+    let recovered = ec::pohlig_hellman(
+        &generator,
+        &ec::ECPoint::Infinity,
+        &BigInt::from(0),
+        &p,
+        &BigUint::from(r),
+    )
+    .unwrap();
+
+    assert_eq!(recovered, BigUint::from(0u32));
+}
+
+#[test]
+fn test_pohlig_hellman_target_beyond_the_claimed_order() {
+    let r = subgroup_prime();
+    let p = BigUint::from(6 * r - 1).to_bigint();
+    let a = BigInt::from(0);
+    let generator = supersingular_generator(6, &p);
+    let target = ec::scalar_multiply(&generator, &BigUint::from(500_000u32), &a, &p).unwrap();
+
+    let result = ec::pohlig_hellman(&generator, &target, &a, &p, &BigUint::from(1009u32));
+
+    assert!(result.is_err());
+}
+
+#[test]
+fn test_pohlig_hellman_modulus_above_one_limb() {
+    let r = subgroup_prime();
+    let k = (1u128 << 40..)
+        .find(|&k| hc_math::primes::is_prime(6 * k * r - 1))
+        .unwrap();
+    let p = BigUint::from(6 * k * r - 1).to_bigint();
+    let a = BigInt::from(0);
+    let generator = supersingular_generator(6 * k, &p);
+    assert_ne!(generator, ec::ECPoint::Infinity);
+    let order = BigUint::from(r);
+    let secret = BigUint::from(r / 2 + 99);
+    let target = ec::scalar_multiply(&generator, &secret, &a, &p).unwrap();
+
+    let recovered = ec::pohlig_hellman(&generator, &target, &a, &p, &order).unwrap();
+
+    assert_eq!(recovered, secret);
+}
+
+#[test]
+fn test_pohlig_hellman_even_modulus_takes_generic_path() {
+    let generator = ec::ECPoint::Affine {
+        x: BigInt::from(0),
+        y: BigInt::from(1),
+    };
+
+    let recovered = ec::pohlig_hellman(
+        &generator,
+        &generator,
+        &BigInt::from(1),
+        &BigInt::from(2),
+        &BigUint::from(2u32),
+    )
+    .unwrap();
+
+    assert_eq!(recovered, BigUint::from(1u32));
+}
+
 #[test]
 fn test_scalar_multiply_associativity() {
     // (a*b)*P = a*(b*P)

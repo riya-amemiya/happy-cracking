@@ -27,7 +27,7 @@ and other crates.
 line parser of `happy-cracking` and `hfd` and the derive macros that write
 its tables from the action enums, and `hc-par`, the parallel loops on scoped
 threads that the line searcher, the GNU search of `hrg`, the crackers,
-`jwt crack`, and `enigma crack` run on.
+`jwt crack`, `enigma crack`, and `ec pohlig-hellman` run on.
 The directory of a crate carries its package name without the `hc-` prefix,
 so `hc-cipher` is `crates/crypto/cipher` and `hc-tls-provider` is
 `crates/tools/tls-provider`. The fuzz targets under `fuzz/` form a nested
@@ -132,6 +132,7 @@ flowchart TD
     crack --> par
     hash --> par
     cipher --> par
+    math --> par
     crack --> zip
     zip --> digest
     zip --> crc32
@@ -228,7 +229,7 @@ flowchart TD
 | `hc-ucd` | `charset`, `tables` | Unicode 17.0.0 tables of general categories, scripts, binary properties, grapheme breaks, bidi classes, case folding, PCRE2 property names, canonical decomposition and composition, joining types, and the IDNA mapping of UTS #46, with the `CharSet` range type and `nfc`, Normalization Form C of a string |
 | `hc-url` | `encode`, `host`, `idna`, `parse`, `punycode` | URL parser of the WHATWG URL Standard with relative resolution, IPv4 and IPv6 hosts, international domain names in ASCII with Punycode, and percent-encoding, behind `httpload` |
 | `hc-json` | `float`, `value`, `write` | JSON writer with compact and indented output through the `ToJson` trait, and JSON reader into a tree of `Value`, with no dependencies, behind the JSON printer of `hc-grep`, the summary of `hrg`, `jwt`, and `httpload` |
-| `hc-par` | `lib` | Parallel searches and maps over index ranges and slices on helper threads that `std::thread::scope` starts and joins for each loop, with a process-wide limit of helper threads, in safe Rust with no dependencies, behind the line searcher of `hc-grep`, the GNU search of `hrg`, `hashcrack`, `zipcrack`, `jwt crack`, and `enigma crack` |
+| `hc-par` | `lib` | Parallel searches and maps over index ranges and slices on helper threads that `std::thread::scope` starts and joins for each loop, with a process-wide limit of helper threads, in safe Rust with no dependencies, behind the line searcher of `hc-grep`, the GNU search of `hrg`, `hashcrack`, `zipcrack`, `jwt crack`, `enigma crack`, and `ec pohlig-hellman` |
 | `hc-inflate` | `lib`, `deflate` | Decoder of raw DEFLATE and zlib streams with an output limit, of a raw stream handed over in pieces one at a time, and of the start of a stream into its output, a truncated stream, or an invalid one, and compressor to raw DEFLATE and zlib streams, with no dependencies, behind `hc-zip` |
 | `hc-memchr` | `lib`, `memmem`, `portable`, `x86` | The first and the last place of one, two, or three bytes, the count of a byte, the frequency rank of a byte, and a substring `Finder`, with no dependencies, behind `hc-re`, `hc-pcre`, `hc-gnu`, `hc-grep`, `hc-fs`, `hc-walker`, and `hrg` |
 | `hc-walker` | `default_types`, `dir`, `fsys`, `gitignore`, `glob`, `overrides`, `types`, `walk` | Sequential and parallel directory walks filtered by `.gitignore`, `.ignore`, the global and explicit ignore files, globs, overrides, and file types |
