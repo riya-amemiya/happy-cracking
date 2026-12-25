@@ -121,7 +121,10 @@
   `wipe_secret_overwrites_bytes` of `noise.rs` pins. `hmac` overwrites its
   inner and outer pads with zeros through `fill(0)` plus `black_box` after
   it has hashed them, which `wipe_secret_overwrites_a_blake2s_block` of
-  `noise.rs` pins.
+  `noise.rs` pins. `hkdf` overwrites its temporary HMAC-BLAKE2s output
+  through `fill(0)` plus `black_box` after it has derived the two keys,
+  which `wipe_secret_overwrites_bytes` of `noise.rs` pins, and
+  `hkdf_keeps_its_two_keys` pins the two keys.
 - The messages, the handshake hash, and the transport messages that
   `noise_test.rs` pins come from snow 0.10.3 with the same keys, so a change
   that alters them breaks interoperation with snow and with every other

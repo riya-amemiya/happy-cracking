@@ -114,9 +114,10 @@ fn hmac(key: &[u8; HASH], parts: &[&[u8]]) -> [u8; HASH] {
 }
 
 fn hkdf(chaining: &[u8; HASH], material: &[u8]) -> ([u8; HASH], [u8; HASH]) {
-    let temporary = hmac(chaining, &[material]);
+    let mut temporary = hmac(chaining, &[material]);
     let first = hmac(&temporary, &[&[1]]);
     let second = hmac(&temporary, &[&first, &[2]]);
+    wipe_secret(&mut temporary);
     (first, second)
 }
 
@@ -419,5 +420,27 @@ mod tests {
         let mut bytes = [0x5Au8; crate::blake2s::BLOCK];
         wipe_secret(&mut bytes);
         assert!(bytes.iter().all(|&byte| byte == 0));
+    }
+
+    #[test]
+    fn hkdf_keeps_its_two_keys() {
+        let chaining = [0x11u8; super::HASH];
+        let (first, second) = super::hkdf(&chaining, b"material");
+        assert_eq!(
+            first,
+            [
+                0xd0, 0x7d, 0x36, 0x59, 0x75, 0x88, 0x7c, 0xdf, 0xe2, 0xfd, 0x9a, 0x9a, 0xc2, 0x0b,
+                0x8a, 0x7a, 0xc0, 0x27, 0xfb, 0xd5, 0xc8, 0xe7, 0x7c, 0x8b, 0x57, 0xad, 0x6d, 0x58,
+                0xad, 0x0b, 0x79, 0x0a
+            ]
+        );
+        assert_eq!(
+            second,
+            [
+                0x62, 0xda, 0x45, 0x4a, 0x3d, 0x13, 0xd2, 0xe5, 0x61, 0xd7, 0x96, 0x39, 0x6f, 0x69,
+                0x73, 0x60, 0x35, 0x43, 0xe2, 0x84, 0xf0, 0x6b, 0xa4, 0x88, 0xd6, 0xf5, 0x66, 0x89,
+                0x06, 0x67, 0xf9, 0x5f
+            ]
+        );
     }
 }
