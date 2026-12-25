@@ -11,9 +11,10 @@ variant per module and hands the action to the `run` of that module, which
 user guide of the commands.
 
 Besides `hc-args` for its action enums and `hc-error` for its errors, the
-crate depends on `hc-bigint` of the workspace. Base58 and Base62 go through
-its `BigUint`, which [Big integers](bigint.md) describes. Every other
-encoding is written in the crate. `hc-symmetric`, `hc-analysis`, `hc-solve`, `hc-hash`, and `hc-net`
+crate depends on two crates that began in this workspace. Base58 and Base62
+go through the `BigUint` of [digitan](https://github.com/riya-amemiya/digitan),
+and Base64 through [radixty](https://github.com/riya-amemiya/radixty). Every
+other encoding is written in the crate. `hc-symmetric`, `hc-analysis`, `hc-solve`, `hc-hash`, and `hc-net`
 depend on `hc-encoding`.
 
 ```mermaid
@@ -83,25 +84,18 @@ input after trimming it, so whitespace around a valid text does not count, as
 `run_rejects_oversized_encode_input` require the refusal to come within
 100 ms, before any `BigUint` conversion.
 
-The `base64` module encodes and decodes through `hc-base64` in
-`crates/search/base64`, a crate with no dependencies that works on bytes and
-returns its own `Error`. `hc_base64::encode` writes each group of 3 bytes as
-4 characters, looking each half of the 24 bits up in a table of the 4096
-pairs of letters, and a last group of 1 or 2 bytes as 2 or 3 characters
-followed by `==` or `=`. `hc_base64::decode` drops one `=` or two at the end,
-looks each character up in a table of the 256 byte values, packs each group
-of 4 into 3 bytes, and checks the characters once after the loop, so a valid
-text takes no branch per group. It accepts a last group of 2 or 3 characters
-with or without its padding, and refuses a character outside the alphabet as
-`Byte`, an `=` before the end as `Padding`, 1 character after the groups of 4
-as `Length`, and bits after the last byte that are not zero as
-`TrailingBits`.
+The `base64` module encodes and decodes through `radixty`, which works on
+bytes and returns its own `Error`. `radixty::decode` accepts a last group of
+2 or 3 characters with or without its padding, and refuses a character
+outside the alphabet as `Byte`, an `=` before the end as `Padding`, 1
+character after the groups of 4 as `Length`, and bits after the last byte
+that are not zero as `TrailingBits`.
 
 `hc_encoding::base64::decode` trims its input, refuses a length that is not a
-multiple of 4 before it calls `hc_base64::decode`, so its padding stays
+multiple of 4 before it calls `radixty::decode`, so its padding stays
 required, and refuses bytes that are not UTF-8. A refusal of the length or of
-`hc_base64::decode` reads `Failed to decode Base64`, with the error of
-`hc-base64` written as `Invalid Base64 character`, `Invalid Base64 padding`,
+`radixty::decode` reads `Failed to decode Base64`, with the error of
+`radixty` written as `Invalid Base64 character`, `Invalid Base64 padding`,
 `Invalid Base64 length` and the length, or `Invalid Base64 trailing bits`.
 
 `encode_url_safe` and `decode_url_safe` are base64url without padding, which

@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-use hc_json::{Out, ToJson};
+use ninjson::{Out, ToJson};
 
 use super::super::matcher::{Match, Matcher};
 use super::super::searcher::{Searcher, Sink, SinkContext, SinkFinish, SinkMatch};
@@ -104,9 +104,9 @@ impl<W: io::Write> Json<W> {
     fn write_message(&mut self, message: &Message<'_>) -> io::Result<()> {
         self.line.clear();
         if self.config.pretty {
-            hc_json::append_pretty(&mut self.line, message);
+            ninjson::append_pretty(&mut self.line, message);
         } else {
-            hc_json::append(&mut self.line, message);
+            ninjson::append(&mut self.line, message);
         }
         self.line.push(b'\n');
         self.wtr.write_all(&self.line)

@@ -1,5 +1,5 @@
+use digitan::BigUint;
 use hc_args::Subcommand;
-use hc_bigint::BigUint;
 use hc_error::{Context, Result};
 
 pub const MAX_BASE58_BYTES: usize = 64 * 1024;

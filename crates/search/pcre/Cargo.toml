@@ -9,7 +9,7 @@ repository.workspace = true
 [dependencies]
 hc-memchr.workspace = true
 hc-re.workspace = true
-hc-ucd.workspace = true
+runicode.workspace = true
 
 [lints]
 workspace = true

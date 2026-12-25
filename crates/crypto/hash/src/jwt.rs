@@ -178,7 +178,7 @@ pub fn decode(token: &str) -> Result<JwtParts> {
 
 #[must_use]
 pub fn extract_algorithm(header_json: &str) -> String {
-    let v = hc_json::parse(header_json).unwrap_or(hc_json::Value::Null);
+    let v = ninjson::parse(header_json).unwrap_or(ninjson::Value::Null);
     v.get("alg")
         .and_then(|v| v.as_str())
         .unwrap_or("unknown")
@@ -189,7 +189,7 @@ pub fn extract_algorithm(header_json: &str) -> String {
 pub fn find_vulnerabilities(header_json: &str) -> Vec<String> {
     let mut warnings = Vec::new();
 
-    let Ok(v) = hc_json::parse(header_json) else {
+    let Ok(v) = ninjson::parse(header_json) else {
         return vec!["Invalid JSON header - parsing failed".to_string()];
     };
 
@@ -454,7 +454,7 @@ pub fn forge_none(payload_json: &str) -> Result<String> {
             "JWT payload exceeds maximum length of {MAX_JWT_LEN} bytes to prevent Denial of Service"
         );
     }
-    hc_json::parse(payload_json).context("Payload is not valid JSON")?;
+    ninjson::parse(payload_json).context("Payload is not valid JSON")?;
     let header = r#"{"alg":"none","typ":"JWT"}"#;
     let h = encode_url_safe(header.as_bytes());
     let p = encode_url_safe(payload_json.as_bytes());
@@ -470,11 +470,11 @@ pub fn forge_alg_confusion(token: &str, key: &[u8], alg: &str) -> Result<String>
         hc_error::bail!("Forge algorithm must be HS256, HS384, or HS512");
     }
 
-    let mut header_val = hc_json::parse(&parts.header).context("Invalid header JSON")?;
-    if !header_val.set("alg", hc_json::Value::String(alg_up.clone())) {
+    let mut header_val = ninjson::parse(&parts.header).context("Invalid header JSON")?;
+    if !header_val.set("alg", ninjson::Value::String(alg_up.clone())) {
         hc_error::bail!("JWT header is not a JSON object");
     }
-    let header_json = hc_json::to_string(&header_val);
+    let header_json = ninjson::to_string(&header_val);
 
     let h = encode_url_safe(header_json.as_bytes());
     let p = encode_url_safe(parts.payload.as_bytes());

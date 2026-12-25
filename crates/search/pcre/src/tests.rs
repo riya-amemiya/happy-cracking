@@ -405,6 +405,14 @@ fn grapheme_clusters() {
 }
 
 #[test]
+fn grapheme_clusters_end_where_pcre2_ends_them() {
+    assert_eq!(find("\\X", "\u{600}\u{1f600}"), Some((0, 2)));
+    assert_eq!(find("\\X", "\u{1f1ef}\u{301}"), Some((0, 4)));
+    assert_eq!(find("\\X", "\u{1f1ef}\u{903}"), Some((0, 4)));
+    assert_eq!(find("\\X", "\u{1f1ef}\u{200d}"), Some((0, 4)));
+}
+
+#[test]
 fn script_runs() {
     assert_eq!(find("(*sr:\\w+)", "ab\u{3b1}"), Some((0, 2)));
     assert_eq!(find("(*atomic_script_run:\\d+)", "12"), Some((0, 2)));

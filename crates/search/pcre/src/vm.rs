@@ -817,6 +817,11 @@ impl<'a> Vm<'a> {
             if lgb == ucd::GB_ZWJ && rgb == ucd::GB_EXT_PICT && !was_ep_zwj {
                 break;
             }
+            if lgb == ucd::GB_RI && rgb != ucd::GB_RI
+                || lgb == ucd::GB_PREPEND && rgb == ucd::GB_EXT_PICT
+            {
+                break;
+            }
             if lgb == ucd::GB_RI && rgb == ucd::GB_RI && (!self.prog.invalid_ok || !self.prog.jit) {
                 let mut count = 0u32;
                 let mut q = left;

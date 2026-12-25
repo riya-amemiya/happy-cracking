@@ -7,10 +7,10 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+digitan.workspace = true
 hc-args = { workspace = true, features = ["derive"] }
-hc-base64.workspace = true
-hc-bigint.workspace = true
 hc-error.workspace = true
+radixty.workspace = true
 
 [lints]
 workspace = true

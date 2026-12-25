@@ -12,8 +12,8 @@ hc-crc32.workspace = true
 hc-digest.workspace = true
 hc-encoding.workspace = true
 hc-error.workspace = true
-hc-json.workspace = true
 hc-par.workspace = true
+ninjson.workspace = true
 
 [lints]
 workspace = true

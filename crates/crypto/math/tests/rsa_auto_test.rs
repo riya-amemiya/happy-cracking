@@ -1,4 +1,4 @@
-use hc_bigint::BigUint;
+use digitan::BigUint;
 
 use hc_math::rsa;
 

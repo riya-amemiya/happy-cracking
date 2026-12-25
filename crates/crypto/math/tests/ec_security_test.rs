@@ -1,4 +1,4 @@
-use hc_bigint::BigInt;
+use digitan::BigInt;
 use hc_math::ec::{ECPoint, is_on_curve, point_add};
 
 #[test]

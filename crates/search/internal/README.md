@@ -9,7 +9,7 @@ The shared walker, search, printer, regex, encoding, and filesystem library behi
 hc-internal = "2.2.0"
 ```
 
-The crate is imported as `hc_internal`. It is released together with `hrg`, `hfd`, `happy-cracking`, and the other crates of the happy-cracking workspace, and every one of them shares one version number. Each module is a re-export of one of the `hc-*` crates under `crates/search/`, except `noise`, which re-exports `hc-noise` from `crates/crypto/`.
+The crate is imported as `hc_internal`. It is released together with `hrg`, `hfd`, `happy-cracking`, and the other crates of the happy-cracking workspace, and every one of them shares one version number. Each module is a re-export of one of the `hc-*` crates under `crates/search/`, except `noise`, which re-exports `hc-noise` from `crates/crypto/`, and `base64`, `json`, `ucd`, and `url`, which re-export [`radixty`](https://crates.io/crates/radixty), [`ninjson`](https://crates.io/crates/ninjson), [`runicode`](https://crates.io/crates/runicode), and [`uriel`](https://crates.io/crates/uriel), crates with their own repositories and versions.
 
 ## Modules
 

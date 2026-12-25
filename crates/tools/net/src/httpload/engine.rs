@@ -2,13 +2,13 @@ use super::histogram::Histogram;
 use super::{LoadReport, MAX_URL_LEN, Prepared, build_request, head, new_histogram};
 use hc_error::{Context, Result};
 use hc_tls::{Config, ServerName, Stream};
-use hc_url::Url;
 use std::collections::BTreeMap;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
+use uriel::Url;
 
 const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 const MAX_HEADER_BYTES: usize = 64 * 1024;
@@ -513,8 +513,8 @@ enum HostMatch {
 
 fn ip_host(url: &Url) -> Option<HostMatch> {
     match url.host() {
-        Some(hc_url::Host::Ipv4(ip)) => Some(HostMatch::Ip(IpAddr::V4(ip))),
-        Some(hc_url::Host::Ipv6(ip)) => Some(HostMatch::Ip(IpAddr::V6(ip))),
+        Some(uriel::Host::Ipv4(ip)) => Some(HostMatch::Ip(IpAddr::V4(ip))),
+        Some(uriel::Host::Ipv6(ip)) => Some(HostMatch::Ip(IpAddr::V6(ip))),
         _ => None,
     }
 }
@@ -528,8 +528,8 @@ struct TlsSetup {
 fn tls_setup(prep: &Prepared) -> Result<TlsSetup> {
     let host = prep.url.host_str().context("URL is missing a host")?;
     let name = match prep.url.host() {
-        Some(hc_url::Host::Ipv4(ip)) => ServerName::Ip(IpAddr::V4(ip)),
-        Some(hc_url::Host::Ipv6(ip)) => ServerName::Ip(IpAddr::V6(ip)),
+        Some(uriel::Host::Ipv4(ip)) => ServerName::Ip(IpAddr::V4(ip)),
+        Some(uriel::Host::Ipv6(ip)) => ServerName::Ip(IpAddr::V6(ip)),
         _ => ServerName::parse(host).context("invalid TLS server name")?,
     };
     let config = if prep.insecure {

@@ -21,37 +21,11 @@
 - A change to a search engine gets the `benchmark` label, so that
   `.github/workflows/bench.yml` compares the `re` bench and the `hrg` and
   `hfd` commands with the base of the pull request.
-- `crates/search/re/src/tables.rs` and `crates/search/ucd/src/tables.rs` both
-  hold Unicode 17.0.0 data, so a Unicode update changes both.
+- `crates/search/re/src/tables.rs` and `runicode` both hold Unicode 17.0.0
+  data, so a move to a `runicode` with a new Unicode version updates
+  `tables.rs` in the same change.
   `age_names_the_code_points_that_unicode_17_added` pins the 4803 code points
   of `age=17.0`.
-- `class`, `may_read_right_to_left`, and `mark` in
-  `crates/search/url/src/idna.rs` answer from ranges written in the source.
-  The three tests of `hc-url` that compare them with the tables of `hc-ucd`
-  on every code point keep them equal, so a Unicode update of `hc-ucd`
-  runs them and corrects the ranges of the code points they report.
-- `hc-url` depends on `hc-ucd` only and has no `unsafe`. Its `Url` keeps
-  the offsets of its components as `u32`, and `Draft::finish` and
-  `Url::splice` refuse a text longer than `u32::MAX` bytes.
-- `hc-json` depends on no crate and has no `unsafe`. The lines of
-  `hrg --json` and the summary of `httpload --output-format json` are read
-  by other programs, so `float`, `quoted`, `escaped`, and `Out::line` in
-  `crates/search/json/src/write.rs` and `shortest` in `src/float.rs` keep
-  their layout: a whole float ends in `.0`, a float below 1e-5 or from
-  1e16 on takes an exponent, the digits of a float are the fewest that
-  read back as the same value and the closest to it among those, with the
-  even digit on a tie, only the quote, the backslash, and the bytes below
-  0x20 are escaped, and indented output steps by two spaces. `parse` in
-  `src/value.rs` refuses the 128th nested array or object, so its
-  recursion is bounded.
-- `hc-base64` depends on no crate and has no `unsafe`. `decode` accepts a
-  last group with or without its padding, and `hc_encoding::base64::decode`
-  refuses a length that is not a multiple of 4 before it calls it, so the
-  `base64` command keeps requiring the padding. `decode` and
-  `decode_url_safe` refuse bits after the last byte that are not zero, so a
-  byte sequence has one encoding, and they check the characters once after
-  the loop over the groups, which a table entry of 255 for every byte outside
-  the alphabet makes possible.
 - `hc-crc32` depends on no crate and has no `unsafe`. `fold_byte` and
   `fold_chunk8` in `crates/search/crc32/src/lib.rs` take and return the
   register without the inversion that `checksum` applies at the start and at
@@ -59,6 +33,20 @@
   rely on that. A change to `LANE` or `LANES` keeps `SHIFTS` equal to the
   bytes that follow each lane, which the tests on lengths around the lane
   blocks check.
+- `Vm::ext_uni` of `hc-pcre` ends a cluster of `\X` where PCRE2 10.42 does.
+  The `GB_TABLE` of `runicode` follows UAX #29, so `ext_uni` breaks before it
+  at the four pairs that `grapheme_clusters_end_where_pcre2_ends_them` pins.
+- The lines of `hrg --json` and the summary of
+  `httpload --output-format json` are read by other programs, so a move to a
+  new `ninjson` keeps their layout: a whole float ends in `.0`, a float below
+  1e-5 or from 1e16 on takes an exponent, only the quote, the backslash, and
+  the bytes below 0x20 are escaped, and indented output steps by two spaces.
+- `radixty::decode` accepts a last group with or without its padding, and
+  `hc_encoding::base64::decode` refuses a length that is not a multiple of 4
+  before it calls it, so the `base64` command keeps requiring the padding.
+- `digitan`, `ninjson`, `radixty`, `runicode`, and `uriel` have their own
+  repositories. A change to one of them is a pull request there, and this
+  workspace takes it with the next version from crates.io.
 - `hc-par` depends on no crate and has no `unsafe`. Its closures borrow the
   data of the caller only because every helper thread starts and is joined
   inside `std::thread::scope`, so no helper outlives the loop that started
@@ -84,9 +72,6 @@
   keeps every code within the 15 bits, or the 7 bits of the code length
   codes, that the decoder accepts. A block holds at most `TOKENS`, 32,768,
   literals and matches.
-- The range tables of `hc-ucd`, its `PROPERTY_NAMES`, `DECOMPOSITION` by
-  code point, and `COMPOSITION` by pair stay sorted, because they are
-  searched with a binary search.
 - `hc-pcre` refuses a program of more than `MAX_INSTS`, 4,000,000,
   instructions with error 20, and a nesting of parentheses deeper than
   `PARENS_NEST_LIMIT`, 250, with error 19. Its VM backtracks on an explicit
@@ -124,8 +109,8 @@
   `dir_read_limit` allows 8 concurrent directory reads on macOS. A batch of
   files is split for another thread only when its estimated time passes
   `SPLIT_COST`, 200 microseconds.
-- `rustix` is a dependency of `hc-find` and `hrg` on Unix only, and `hc-ucd` a
-  dependency of `hc-fs` on macOS only, for `hc_ucd::nfc`. `unixhome` is
+- `rustix` is a dependency of `hc-find` and `hrg` on Unix only, and `runicode`
+  a dependency of `hc-fs` on macOS only, for `runicode::nfc`. `unixhome` is
   public on Unix only, and `hc-internal` re-exports it behind `cfg(unix)`.
 - `LABELS` of `hc-charset` stays sorted for its binary search. The streaming
   decoder and the one-shot decoder return the same text, as

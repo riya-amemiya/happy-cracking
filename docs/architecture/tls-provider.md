@@ -11,9 +11,9 @@ Ed25519, and RSA checks itself. It takes ChaCha20-Poly1305, X25519, the
 Edwards25519 points, and random bytes from `hc-noise` of the workspace, which
 [noise.md](noise.md) describes, the AES block function and its counter
 keystream from `hc-aes` of the workspace, which [aes.md](aes.md) describes,
-SHA-2 from `sha2`, and big integers from `hc-bigint` of the workspace, which
-[bigint.md](bigint.md) describes. [tls.md](tls.md) describes how
-`hc-tls` and `hc-x509` use it.
+SHA-2 from `sha2`, and big integers from
+[digitan](https://github.com/riya-amemiya/digitan). [tls.md](tls.md)
+describes how `hc-tls` and `hc-x509` use it.
 
 ```mermaid
 flowchart TD
@@ -222,7 +222,7 @@ point on the curve. `r` and `s` lie in 1 to n − 1, where n is the order.
 The digest is cut to its first `scalar_len()` bytes and reduced modulo n,
 the inverse of `s` is s^(n − 2) mod n, and the check passes when the x
 coordinate of u1·G + u2·Q, reduced modulo n, equals `r`. A sum at infinity
-fails. The integers are `BigUint`s of `hc-bigint`, and the point arithmetic
+fails. The integers are `BigUint`s of `digitan`, and the point arithmetic
 is that of `nist`.
 
 ### Ed25519
@@ -290,12 +290,12 @@ because it answers a `CertificateRequest` with an empty `Certificate`.
 
 | Crate | Version in `[workspace.dependencies]` | Used by | For |
 | --- | --- | --- | --- |
+| `digitan` | `0.1.0` | `ecdsa`, `ed25519`, `rsa` | `BigUint` arithmetic of the signature checks |
 | `hc-aes` | `=2.2.0`, the workspace crate | `gcm` | the AES-128 and AES-256 block functions and the counter keystream |
-| `hc-bigint` | `=2.2.0`, the workspace crate | `ecdsa`, `ed25519`, `rsa` | `BigUint` arithmetic of the signature checks |
 | `hc-noise` | `=2.2.0`, the workspace crate | `aead`, `ed25519`, `kx`, `random` | ChaCha20-Poly1305, X25519, the Edwards25519 points, and the random bytes of `secret` |
 | `sha2` | `0.11.3` | `digest`, `hash`, `hmac` | SHA-256, SHA-384, and SHA-512 |
 
-`hc-aes`, `hc-bigint`, and `hc-noise` are the three workspace crates that the crate depends on.
+`hc-aes` and `hc-noise` are the two workspace crates that the crate depends on.
 
 ## Tests
 

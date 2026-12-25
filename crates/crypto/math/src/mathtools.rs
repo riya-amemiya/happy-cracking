@@ -1,6 +1,6 @@
 #![allow(clippy::manual_is_multiple_of)]
+use digitan::{BigInt, BigUint};
 use hc_args::Subcommand;
-use hc_bigint::{BigInt, BigUint};
 use hc_error::{Context, Result};
 
 use crate::euclid::extended_gcd;

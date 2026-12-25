@@ -2,8 +2,8 @@
 
 `hc-grep` in `crates/search/grep` is the line search library behind the
 ripgrep-style search of `hrg`, and `hc-internal` re-exports it as
-`hc_internal::grep`. It depends on `hc-json`, `hc-memchr`, `hc-par`, `hc-re`,
-and `memmap2`. Outside the tests, each of its five public modules
+`hc_internal::grep`. It depends on `hc-memchr`, `hc-par`, `hc-re`, `memmap2`,
+and `ninjson`. Outside the tests, each of its five public modules
 uses only the modules above it in the table. `Flags` in
 `crates/search/grep/src/lib.rs` is the `u32` bit set in which the builders of
 every module keep their boolean options.
@@ -457,11 +457,11 @@ bytes as `{"bytes": ...}` in standard base64, which `base64_standard` in the
 same file encodes. `begin` waits for the first match or context line unless
 `always_begin_end` is on, and a file without output writes no `end`.
 
-The messages, `Stats`, and its `NiceDuration` implement `ToJson` of `hc-json`,
-which [json.md](json.md) describes. `Json::write_message` clears the `line`
-buffer that the printer keeps, appends the message to it with `hc_json::append`,
-or with `hc_json::append_pretty` when `pretty` is on, adds the newline, and
-hands the line to the writer in one `write_all`.
+The messages, `Stats`, and its `NiceDuration` implement `ToJson` of
+[ninjson](https://github.com/riya-amemiya/ninjson). `Json::write_message`
+clears the `line` buffer that the printer keeps, appends the message to it
+with `ninjson::append`, or with `ninjson::append_pretty` when `pretty` is on,
+adds the newline, and hands the line to the writer in one `write_all`.
 
 ### Colors and hyperlinks
 

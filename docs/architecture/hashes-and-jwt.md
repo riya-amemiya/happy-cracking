@@ -7,8 +7,8 @@ The same enum also holds `hashcrack` and `zipcrack`, which belong to
 `hc-crack`. The crate depends on `hc-crc32`, `hc-digest`, and `hc-encoding`
 of the workspace. It takes its digests from `hc-digest`, CRC-32 from
 `hc-crc32`, base64url from `hc_encoding::base64::encode_url_safe` and
-`decode_url_safe`, JSON from `hc-json`, and the parallel search from `hc-par`. The options and the
-output of each command are in [Hash and crypto](../readme/hash-and-crypto.md).
+`decode_url_safe`, JSON from `ninjson`, and the parallel search from
+`hc-par`. The options and the output of each command are in [Hash and crypto](../readme/hash-and-crypto.md).
 
 | Module        | Command       | Work                                              |
 | ------------- | ------------- | ------------------------------------------------- |
@@ -36,7 +36,7 @@ flowchart LR
     ext -- "compress256" --> block["hc_digest::sha256"]
     jwt --> digests
     jwt --> b64["hc_encoding::base64 encode_url_safe, decode_url_safe"]
-    jwt --> json["hc-json"]
+    jwt --> json["ninjson"]
     jwt --> par["hc_par::find_map_any over chunks"]
 ```
 
@@ -242,7 +242,7 @@ flowchart TD
     token["Token"] --> split["split_jwt: trim, MAX_JWT_LEN, splitn(4, '.')"]
     split --> decode["decode: base64url without padding, UTF-8 header and payload"]
     decode --> show["decode and analyze print through display_jwt_text"]
-    decode --> alg["extract_algorithm reads alg with hc-json"]
+    decode --> alg["extract_algorithm reads alg with ninjson"]
     alg --> vul["find_vulnerabilities"]
     alg --> crack["crack: HS256, HS384, or HS512 only"]
     crack --> words["Wordlist through read_jwt_bytes_with_limit, chunks of 64 KiB cut at newlines"]
@@ -328,8 +328,8 @@ pins the 100 ms bound of the length check.
 algorithm-confusion forge, which re-signs an RS* token as HS256 with a
 public key file as the HMAC secret. It decodes the token,
 uppercases the requested algorithm and accepts only HS256, HS384, and HS512,
-parses the header with `hc_json::parse`, replaces `alg` with `Value::set`,
-writes the header again with `hc_json::to_string`, which orders its fields
+parses the header with `ninjson::parse`, replaces `alg` with `Value::set`,
+writes the header again with `ninjson::to_string`, which orders its fields
 by key, and signs the base64url of the new header and of the decoded payload
 with the bytes of the key file. It does not check the algorithm of the
 original token. `Value::set` turns a `null` header into an object that holds

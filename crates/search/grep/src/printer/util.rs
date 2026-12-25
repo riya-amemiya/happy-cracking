@@ -288,8 +288,8 @@ impl NiceDuration {
     }
 }
 
-impl hc_json::ToJson for NiceDuration {
-    fn to_json(&self, out: &mut hc_json::Out<'_>) {
+impl ninjson::ToJson for NiceDuration {
+    fn to_json(&self, out: &mut ninjson::Out<'_>) {
         out.object()
             .field("secs", &self.0.as_secs())
             .field("nanos", &self.0.subsec_nanos())
