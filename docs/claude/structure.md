@@ -111,13 +111,13 @@ happy-cracking/
 │   │   ├── digest/           # hc-digest: MD4, MD5, SHA-1, SHA-256, SHA-384, and SHA-512
 │   │   │   ├── src/
 │   │   │   │   ├── buffer.rs         # Block buffer, one-shot and eight-lane hashing, and padding
-│   │   │   │   ├── lanes.rs          # Rounds over eight messages at once and over one
+│   │   │   │   ├── lanes.rs          # Rounds over eight messages at once and over one, the SHA-2 rounds of eight lanes, and whether the CPU has a fast path for SHA
 │   │   │   │   ├── lib.rs            # Digest trait
 │   │   │   │   ├── md4.rs            # MD4
 │   │   │   │   ├── md5.rs            # MD5
-│   │   │   │   ├── sha1.rs           # SHA-1 around the compression function of the sha1 crate
-│   │   │   │   ├── sha256.rs         # SHA-256 around the compression function of the sha2 crate, which it makes public
-│   │   │   │   └── sha512.rs         # SHA-384 and SHA-512 around the compression function of the sha2 crate
+│   │   │   │   ├── sha1.rs           # SHA-1 around the compression function of the sha1 crate, and its rounds over eight lanes
+│   │   │   │   ├── sha256.rs         # SHA-256 around the compression function of the sha2 crate, which it makes public, and its eight lanes
+│   │   │   │   └── sha512.rs         # SHA-384 and SHA-512 around the compression function of the sha2 crate, and their eight lanes
 │   │   │   └── tests/
 │   │   │       ├── md4_test.rs
 │   │   │       ├── md5_test.rs
