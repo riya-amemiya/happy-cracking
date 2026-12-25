@@ -9,7 +9,9 @@ mapped files of its GNU search with it, as [hgrep.md](hgrep.md) describes,
 [cracking.md](cracking.md) describes, `jwt crack` of `hc-hash` searches its
 wordlist with it, as [hashes-and-jwt.md](hashes-and-jwt.md) describes,
 `enigma crack` of `hc-cipher` scans its jobs with it, as
-[classic-ciphers.md](classic-ciphers.md) describes, and `hc-internal`
+[classic-ciphers.md](classic-ciphers.md) describes, `ec pohlig-hellman` of
+`hc-math` computes its baby steps and searches its giant steps with it, as
+[number-theory.md](number-theory.md) describes, and `hc-internal`
 re-exports it as `hc_internal::par`.
 
 ```mermaid
@@ -29,6 +31,8 @@ flowchart TD
     crack["hashcrack, zipcrack"] --> find
     jwt["jwt crack"] --> find
     enigma["enigma crack"] --> map
+    ec["ec pohlig-hellman"] --> map
+    ec --> find
 ```
 
 ## Threads and helpers

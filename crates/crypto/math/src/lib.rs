@@ -1,7 +1,10 @@
+mod curve;
 pub mod dh;
 pub mod ec;
 mod euclid;
+mod field;
 pub mod mathtools;
 pub mod numbersys;
 pub mod primes;
 pub mod rsa;
+mod table;
