@@ -233,6 +233,7 @@ dependencies = [
  "hc-bigint",
  "hc-encoding",
  "hc-error",
+ "hc-par",
 ]
 
 [[package]]

@@ -21,7 +21,10 @@ fn test_pollard_rho_dos_prevention() {
     // Without the fix, this will likely timeout.
     // With the fix, it should return quickly (either factored or failed).
     match rx.recv_timeout(Duration::from_secs(2)) {
-        Ok(_) => println!("Factorization completed successfully."),
+        Ok(factors) => assert_eq!(
+            factors,
+            vec![(288230376151711813, 1), (576460752303423619, 1)]
+        ),
         Err(_) => panic!("Factorization timed out! Potential DoS vulnerability."),
     }
 }

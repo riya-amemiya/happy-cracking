@@ -143,3 +143,54 @@ fn test_factorize_large_prime_performance() {
         "Factorize for large prime should be instant"
     );
 }
+
+#[test]
+fn test_factorize_90_bit_semiprime() {
+    assert_eq!(
+        primes::factorize(618970020095284307826627907),
+        vec![(17592186056779, 1), (35184372089833, 1)]
+    );
+}
+
+#[test]
+fn test_factorize_two_64_bit_primes_above_2_127() {
+    assert_eq!(
+        primes::factorize(340282366920938443503997519678033423301),
+        vec![(18446744073709550593, 1), (18446744073709551557, 1)]
+    );
+}
+
+#[test]
+fn test_factorize_three_primes_above_2_40() {
+    assert_eq!(
+        primes::factorize(10633823966591229844693752100595701691),
+        vec![(1099511627791, 1), (2199023255579, 1), (4398046511119, 1)]
+    );
+}
+
+#[test]
+fn test_factorize_square_of_61_bit_prime() {
+    assert_eq!(
+        primes::factorize(1329227995784915948996626364332246081),
+        vec![(1152921504606847009, 2)]
+    );
+}
+
+#[test]
+fn test_factorize_small_factor_times_large_prime() {
+    assert_eq!(
+        primes::factorize(17 * 18446744073709551557),
+        vec![(17, 1), (18446744073709551557, 1)]
+    );
+}
+
+#[test]
+fn test_is_prime_composite_above_2_127() {
+    assert!(!primes::is_prime(340282366920938443503997519678033423301));
+}
+
+#[test]
+fn test_is_prime_primes_above_2_127() {
+    assert!(primes::is_prime(255211775190703847597530955573826158773));
+    assert!(primes::is_prime(340282366920938463463374607431768211297));
+}
