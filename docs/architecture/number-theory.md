@@ -3,13 +3,16 @@
 `hc-math` in `crates/crypto/math` holds six modules. Each one defines a
 `hc_args::Subcommand` enum and a `run` function, and the private module
 `euclid` holds the GCD and the extended GCD of big integers that they share.
+The private modules `field`, `curve`, and `table` hold the arithmetic and
+the search of [Baby steps on fixed limbs](#baby-steps-on-fixed-limbs).
 `crates/app/happy-cracking/src/main.rs` wires `math`, `primes`, and
 `numconv` in `UtilitiesCommands`, `rsa` in `HashCryptoCommands`, and `ec`
 and `dh` in `AdvancedCryptoCommands`. The crate depends on `hc-encoding` of
 the workspace for hex output, on `hc-bigint` of the workspace for its big
 integers, the `BigUint` and `BigInt` that [Big integers](bigint.md)
 describes, and on `hc-par` of the workspace for the curves that the
-elliptic curve method of `primes` tries on several threads. `euclid::gcd` is Stein's binary
+elliptic curve method of `primes` tries on several threads and for the
+threads of `ec pohlig-hellman`. `euclid::gcd` is Stein's binary
 GCD on `BigUint`, and `euclid::extended_gcd` runs the extended Euclidean
 algorithm on `BigInt` and returns a non-negative GCD with its Bezout
 coefficients. The options and the output of `rsa`
@@ -360,8 +363,62 @@ as given, and nothing checks that `N P` is the point at infinity. An order of
 points. Pohlig-Hellman calls it with each prime `q`, so the limit applies to
 the largest prime factor of the order, which must be below `2^44`.
 `test_pohlig_hellman_dos_large_order` in `ec_dos.rs` pins the refusal of the
-prime order `2^61 - 1`. The giant step adds `-mP`, which `negate_point`
-builds as `(x, -y mod p)`, and the answer is `(i m + j) mod order`.
+prime order `2^61 - 1`. It first hands the search to `curve::search`, and
+runs its own loop only when that returns `None`. That loop keeps the baby
+steps as `ECPoint` keys of a `HashMap`, adds `-mP`, which `negate_point`
+builds as `(x, -y mod p)`, on each giant step, and answers
+`(i m + j) mod order`.
+
+### Baby steps on fixed limbs
+
+`curve::search` runs the same search for an odd modulus above 1 and a
+generator that is not the point at infinity, and answers 0 for a target at
+infinity. `Field` holds the modulus as 64-bit limbs and multiplies in
+Montgomery form with `R = 2^(64 n)` for `n` limbs, one pass over the limbs
+of a factor with the reduction folded into each pass, into an output slice
+that the caller owns, so a step allocates nothing. `add` and `sub` stay
+below the modulus with one conditional subtraction or addition, `enter` and
+`leave` convert from and to `BigUint`, and `invert` takes the inverse with
+`euclid::extended_gcd` and returns `None` when there is none.
+
+`Curve` keeps a point as Jacobian `(X, Y, Z)` with `x = X / Z^2` and
+`y = Y / Z^3`, and `Z = 0` for the point at infinity. `add` adds an affine
+point with eleven multiplications and no inversion, calls `double` when
+both points are equal, and gives the point at infinity for opposite points.
+`walk` takes up to `CHUNK`, 1024, steps from a start point, adding one
+affine point each time, and then inverts every `Z` of the chunk with one
+call of `invert` on their product. The key of a point is the low limb of
+its affine `x` in Montgomery form.
+
+```mermaid
+flowchart TD
+    start["search(P, Q, order, m)"] --> stride["-mP as an affine point"]
+    stride --> baby["hc_par::map_init over the chunks of 0..m"]
+    baby --> chunk["chunk c starts at (1024 c) P and walks by P"]
+    chunk --> table["Table: key of jP to j, first j kept"]
+    table --> giant["hc_par::find_map_any_init over the chunks of 0..m"]
+    giant --> walk["chunk c starts at Q - (1024 c) mP and walks by -mP"]
+    walk --> hit{"key in the table, or the point at infinity"}
+    hit -- yes --> check["scalar_multiply(P, k) equals Q for k = i m + j or i m - j"]
+    check -- yes --> out["k mod order"]
+    check -- no --> walk
+    hit -- no --> walk
+```
+
+The start of a chunk comes from `multiply`, a double and add over the bits
+of the chunk offset, so the chunks are independent and run on the threads
+of `hc-par`. `Table` is an open addressing table of 64-bit keys and 32-bit
+values with linear probing, sized to stay under two thirds full, and it
+keeps the first value of a key, so a generator of a small order cannot
+grow a probe chain. Two points with the same `x` are equal or opposite, so
+a hit names `i m + j` and `i m - j`, and `scalar_multiply` on `BigInt`
+decides between them and rejects a key that two different `x` share. When
+a `Z` of a chunk has no inverse, which needs a modulus that is not prime,
+or when `mP` is the point at infinity, `search` returns `None` and the
+loop of `bsgs_ecdlp` runs instead. The unit tests of `field.rs` compare
+`mul`, `add`, and `sub` with `BigUint` for moduli of one to nine limbs, and
+`ec_test.rs` recovers logarithms in a subgroup of prime order above `2^26`
+of the curve `y^2 = x^3 + 3`, over a modulus of one limb and of two.
 
 ## Diffie-Hellman
 

@@ -260,7 +260,7 @@ fn mod_inverse(a: &BigInt, p: &BigInt) -> Result<BigInt> {
     Ok(((x % p) + p) % p)
 }
 
-fn modp(a: &BigInt, p: &BigInt) -> BigInt {
+pub(crate) fn modp(a: &BigInt, p: &BigInt) -> BigInt {
     ((a % p) + p) % p
 }
 
@@ -389,8 +389,12 @@ fn bsgs_ecdlp(
         );
     }
 
-    let mut table: HashMap<ECPoint, BigUint> =
-        HashMap::with_capacity(usize::try_from(&m_val).unwrap_or(0));
+    let steps = usize::try_from(&m_val).unwrap_or(0);
+    if let Some(found) = crate::curve::search(generator, target, a, p, order, steps) {
+        return found;
+    }
+
+    let mut table: HashMap<ECPoint, BigUint> = HashMap::with_capacity(steps);
     let mut baby = ECPoint::Infinity;
     let mut j = BigUint::ZERO;
     while j < m_val {
