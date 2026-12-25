@@ -16,6 +16,18 @@ fn test_dh_bsgs_dos() {
 }
 
 #[test]
+fn test_dh_dlog_large_prime_order_dos() {
+    let g = BigUint::from(2u32);
+    let target = BigUint::from(5u32);
+    let p = BigUint::from(29u32);
+    let order = (BigUint::ONE << 61u64) - BigUint::ONE;
+
+    let err = dh::baby_step_giant_step(&g, &target, &p, &order).unwrap_err();
+
+    assert!(err.to_string().contains("Order too large"));
+}
+
+#[test]
 fn test_pubkey_rejects_oversized_modulus() {
     let g = BigUint::from(2u32);
     let a = BigUint::from(6u32);

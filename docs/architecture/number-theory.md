@@ -68,7 +68,7 @@ answer within 100 ms.
 | `MAX_POINT_ORDER_ITERATIONS` | `1 << 22` | `ec` | Additions of the point order search         |
 | `MAX_DH_DEC_LEN`       | 4933         | `dh`   | Digits of a trimmed decimal argument         |
 | `MAX_DH_BITS`          | 16384        | `dh`   | Bits of every operand                        |
-| `MAX_BSGS_ITERATIONS`  | `1 << 22`    | `dh`   | Baby steps, `isqrt(order) + 1`               |
+| `MAX_BSGS_ITERATIONS`  | `1 << 22`    | `dh`   | Baby steps, `isqrt(q) + 1` for each prime factor `q` of the order |
 
 ## Montgomery arithmetic
 
@@ -480,16 +480,52 @@ of the curve `y^2 = x^3 + 3`, over a modulus of one limb and of two.
 returns `B^a mod p`, both with `BigUint::modpow` after a check of `p = 0` and
 of the bits of every operand.
 
-`baby_step_giant_step` finds `x` with `g^x = target mod p`. It refuses
-`p = 0` and an order of 0, and refuses `m = isqrt(order) + 1` above
-`MAX_BSGS_ITERATIONS`, so the order must be below `2^44`.
-`test_dh_bsgs_dos` in `dh_dos.rs` pins the refusal of the order `2^64`. The
-baby steps store `g^j mod p` for `j < m` in a `HashMap`. The giant step
-multiplies by `g^-m`, which the code computes as `(g^(order - 1))^m mod p`.
-That equals `g^-m` only when `g^order = 1 mod p`, which the comment in the
-code assumes. After `m` giant steps without a match, the error says that the
-target may not be in the group that `g` generates. The answer is
-`(i m + j) mod order`. Nothing checks that `p` is prime.
+`baby_step_giant_step` finds `x` with `g^x = target mod p` by
+Pohlig-Hellman, so its cost follows the largest prime factor of the order
+and not the order. It refuses `p = 0`, an order of 0, and an operand above
+`MAX_DH_BITS`, factors the order with `primes::factorize_biguint`, and
+refuses a factor `q` with `isqrt(q) + 1` above `MAX_BSGS_ITERATIONS`, so
+every prime factor of the order must be below `2^44`. A part of the order
+that the factorization leaves composite counts as one factor here.
+
+```mermaid
+flowchart TD
+    start["baby_step_giant_step(g, target, p, order)"] --> fac["factorize_biguint(order)"]
+    fac --> lim{"a factor q with isqrt(q) + 1 above 4194304"}
+    lim -- yes --> big["Error: Order too large for BSGS algorithm"]
+    lim -- no --> each["For q^e: base = g^(order / q^e), goal = target^(order / q^e)"]
+    each --> depth["depth: the least t up to e with base^(q^t) = 1"]
+    depth --> digit["For each of the depth digits: h = (goal base^-x)^(q^(depth - 1 - k))"]
+    digit --> log{"limb_log, then map_log: d with gamma^d = h"}
+    log -- none --> miss["Error: Discrete log not found"]
+    log -- d --> acc["x = x + d q^k"]
+    acc --> crt["ec::crt over the q^depth"]
+    crt --> check{"g^x = target mod p"}
+    check -- yes --> out["x"]
+    check -- no --> miss
+```
+
+`depth` makes an order that is a multiple of the order of `g` work, since
+the digits are taken only in the part of `q^e` that `base` reaches, and
+`base^(q^e)` other than 1 is the not-found error. `gamma` is
+`base^(q^(depth - 1))`, of order `q`, and each digit is a baby-step
+giant-step of `m = isqrt(q) + 1` steps. `limb_log` runs it for an odd `p`
+above 1 on the `Field` and the `Table` of
+[Baby steps on fixed limbs](#baby-steps-on-fixed-limbs), with the low limb
+of the Montgomery form as the key, and accepts a hit only when
+`gamma^d = h` holds on `BigUint`. `map_log` runs it with `BigUint` keys in
+a `HashMap`, for an even `p` and whenever `limb_log` finds nothing, so two
+values that share a low limb cannot hide an answer. Both multiply by
+`gamma^-m`, computed as `(gamma^(q - 1))^m`. The answers of the prime
+powers are combined by `ec::crt`, and the result is returned only when
+`g^x = target mod p`, which also rejects an order that `g` does not have.
+Nothing checks that `p` is prime.
+
+`test_dh_bsgs_dos` in `dh_dos.rs` pins an error for the order `2^64` with
+`p = 29`, which is now the not-found error after 64 digits of two steps
+each. `dh_test.rs` solves a logarithm modulo a 119-bit prime `p` whose
+`p - 1` has only small factors, and one in a subgroup of a 40-bit prime
+order.
 
 ## Regression tests
 
@@ -498,7 +534,7 @@ The tests under `crates/crypto/math/tests/` whose names end in `_dos.rs` or
 
 | File                         | What it pins                                                  |
 | ---------------------------- | ------------------------------------------------------------- |
-| `dh_dos.rs`                  | BSGS refuses the order `2^64`; the bit and digit limits of `dh` |
+| `dh_dos.rs`                  | The discrete log gives an error for the order `2^64` and refuses a prime order of `2^61 - 1`; the bit and digit limits of `dh` |
 | `ec_dos.rs`                  | `factorize_biguint` above `u128`; Pohlig-Hellman refuses a prime order of `2^61 - 1`; `point_order` refuses `p = 1000000007`; the bit and digit limits of `ec` |
 | `ec_security_test.rs`        | `p = 0` gives `false` from `is_on_curve` and an error from `point_add` |
 | `mathtools_security_test.rs` | `modpow` with `m = 0`, `LCM overflow`, even moduli for both Montgomery types |
