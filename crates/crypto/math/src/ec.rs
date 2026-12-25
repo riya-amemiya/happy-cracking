@@ -513,7 +513,7 @@ fn factor_biguint(n: &BigUint) -> Vec<(BigUint, u32)> {
     primes::factorize_biguint(n.clone())
 }
 
-fn crt(residues: &[BigUint], moduli: &[BigUint]) -> Result<BigUint> {
+pub(crate) fn crt(residues: &[BigUint], moduli: &[BigUint]) -> Result<BigUint> {
     if residues.is_empty() {
         hc_error::bail!("CRT requires at least one congruence");
     }

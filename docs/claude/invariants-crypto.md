@@ -70,6 +70,11 @@
   computes, and `is_on_curve` returns `false` for a modulus of 0. The
   baby-step giant-step searches of `ec` and `dh` and the search of the order
   of a point stop at `1 << 22` steps, as `ec_dos.rs` and `dh_dos.rs` check.
+- `dh::baby_step_giant_step` solves one baby-step giant-step per digit of
+  each prime power of the order, refuses a prime factor `q` with
+  `isqrt(q) + 1` above `1 << 22` before any search, and returns `x` only
+  after `g^x = target mod p` holds, so an order that `g` does not have
+  gives an error and never a wrong logarithm.
 - `curve::search` runs the baby-step giant-step of `ec pohlig-hellman` for an
   odd modulus above 1. It matches points by the low limb of their `x`, so it
   returns a logarithm only after `scalar_multiply` reaches the target with
