@@ -1,6 +1,6 @@
 # Architecture
 
-happy-cracking is a workspace of thirty-nine crates, which sit in four groups
+happy-cracking is a workspace of forty-one crates, which sit in four groups
 under `crates/`. `app` holds the three packages that install binaries:
 `happy-cracking`, the CTF command line and the library that re-exports the
 modules of the `hc-*` crates as `happy_cracking::crypto::<module>`, `hrg`,
@@ -17,7 +17,7 @@ it trusts. `search` holds the regular expression
 engines, their Unicode data, the byte and substring search under them, the
 directory walker, the filesystem helpers,
 the encoding decoders, the JSON writer and reader, the DEFLATE decoder and
-compressor, the
+compressor, CRC-32, the
 line searcher and printer, the GNU grep
 compatibility layer, the find and fd command lines behind `hfd`, and
 `hc-internal`, the public library that re-exports them for `hrg`, `hfd`,
@@ -74,6 +74,7 @@ flowchart TD
         walker["hc-walker"]
         fs["hc-fs"]
         charset["hc-charset"]
+        crc32["hc-crc32"]
         grep["hc-grep"]
         gnu["hc-gnu"]
         pcre["hc-pcre"]
@@ -104,6 +105,7 @@ flowchart TD
     encoding --> base64
     hash --> encoding
     hash --> digest
+    hash --> crc32
     hash --> json
     symmetric --> encoding
     symmetric --> aes
@@ -132,6 +134,7 @@ flowchart TD
     cipher --> par
     crack --> zip
     zip --> digest
+    zip --> crc32
     zip --> hash
     zip --> inflate
     zip --> aes
@@ -160,6 +163,7 @@ flowchart TD
     internal --> args
     internal --> base64
     internal --> charset
+    internal --> crc32
     internal --> find
     internal --> fs
     internal --> gnu
@@ -235,9 +239,10 @@ flowchart TD
 | `hc-args` | `complete`, `derive`, `help`, `parse`, `reader`, `spec` | A command line parser driven by a static table of options, groups, and subcommands, with the errors, the help, and the shell completions of clap 4, behind the fd command line of `hc-find` and the commands of `happy-cracking`, with the `Subcommand` and `Field` traits that the derive macros implement behind its `derive` feature, and a `Reader` that yields the options and values of a command line one at a time without a table |
 | `hc-args-derive` | `case`, `item`, `table` | The `Subcommand` and `ValueEnum` derive macros, which read an enum with its `command` and `arg` attributes from the token stream and write the static table of `hc-args` and the code that fills the enum from the `Matches`, with no dependencies |
 | `hc-base64` | `lib` | Base64 with padding and base64url without padding, encoded through a table of the 4096 pairs of letters and decoded through a table of the 256 byte values, with no dependencies, behind the `base64` module of `hc-encoding` |
+| `hc-crc32` | `lib` | CRC-32 of IEEE 802.3, folded eight bytes at a time through tables built at compile time, with four lanes side by side for each 16 KiB, with no dependencies, behind `hc-hash` and `hc-zip` |
 | `hc-error` | `lib` | The error type that `main` and every `run()` of `happy-cracking` return, one pointer wide, which holds a message or a converted error under context messages, with the `Context` trait and the `err!` and `bail!` macros, in safe Rust with no dependencies |
 | `hc-find` | `args`, `expr`, `walk`, `fd` | The command lines of `hfd` and `hfind`, read as a find expression evaluated on its own preorder walk, or as an fd command line run on `hc-walker`, with `run`, which takes the arguments, the program name, and the reading of bare positional arguments, and `main`, which takes them from the process |
-| `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{args, base64, encoding, find, gitconfig, gnu, grep, ignore, inflate, json, memchr, nfc, par, pcre, re, ucd, unixhome, url, walker}`, and of `hc-noise` as `hc_internal::noise` |
+| `hc-internal` | `lib` | Re-exports of the search crates as `hc_internal::{args, base64, crc32, encoding, find, gitconfig, gnu, grep, ignore, inflate, json, memchr, nfc, par, pcre, re, ucd, unixhome, url, walker}`, and of `hc-noise` as `hc_internal::noise` |
 | `hrg` | `app`, `escape`, `flags`, `gitfilter`, `gnu_search`, `gnuwalk`, `haystack`, `hiargs`, `hostname`, `matchers`, `messages`, `ordered`, `out`, `patterns`, `process`, `queue`, `worker`, `doc`, `bin` | The `hrg`, `hgrep`, and `hg` binaries, which take the GNU grep or the ripgrep meaning of a flag from the program name, and search with the GNU printer in the order of the walk or with the printers of `hc-grep` in parallel |
 | `hfd` | `bin` | The `hfd` and `hfind` binaries, which call `hc_internal::find::main` |
 

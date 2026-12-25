@@ -231,7 +231,7 @@ impl<'a> Entry<'a> {
                         data.first(),
                         u32_at(data, 1),
                         data.get(5..).map(str::from_utf8),
-                    ) && crc32 == hc_hash::crc32::compute_bytes(entry.name)
+                    ) && crc32 == hc_crc32::checksum(entry.name)
                     {
                         entry.unicode_name = Some(name);
                     }
@@ -368,7 +368,7 @@ impl<'a> Entry<'a> {
     }
 
     fn verified(&self, out: Vec<u8>) -> Option<Vec<u8>> {
-        (hc_hash::crc32::compute_bytes(&out) == self.crc32).then_some(out)
+        (hc_crc32::checksum(&out) == self.crc32).then_some(out)
     }
 
     const fn check_byte(&self) -> u8 {

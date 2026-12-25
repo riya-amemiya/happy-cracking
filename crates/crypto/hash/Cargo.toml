@@ -8,6 +8,7 @@ repository.workspace = true
 
 [dependencies]
 hc-args = { workspace = true, features = ["derive"] }
+hc-crc32.workspace = true
 hc-digest.workspace = true
 hc-encoding.workspace = true
 hc-error.workspace = true

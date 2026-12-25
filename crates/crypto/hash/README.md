@@ -22,6 +22,7 @@ cargo add hc-hash
 
 ## Related crates
 
+- [`hc-crc32`](https://crates.io/crates/hc-crc32): the CRC-32 behind the `crc32` and `crc32_forge` modules
 - [`happy-cracking`](https://crates.io/crates/happy-cracking): CTF toolkit whose hash commands are built on this crate
 
 ## License

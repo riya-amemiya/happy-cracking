@@ -16,6 +16,7 @@ flowchart LR
     internal --> args["hc-args as args"]
     internal --> base64["hc-base64 as base64"]
     internal --> charset["hc-charset as encoding"]
+    internal --> crc32["hc-crc32 as crc32"]
     internal --> find["hc-find as find"]
     internal --> fs["hc-fs as gitconfig, ignore, nfc, unixhome"]
     internal --> gnu["hc-gnu as gnu"]
@@ -54,7 +55,7 @@ flowchart LR
     url --> ucd
 ```
 
-Each arrow is a dependency in a `Cargo.toml`. `hc-args`, `hc-base64`, `hc-charset`,
+Each arrow is a dependency in a `Cargo.toml`. `hc-args`, `hc-base64`, `hc-charset`, `hc-crc32`,
 `hc-inflate`, `hc-json`, `hc-memchr`, `hc-noise`, `hc-par`, and `hc-ucd` depend on no other crate of the workspace. `hc-internal` re-exports
 `hc-ucd` as `hc_internal::ucd`, and `hc-pcre`
 also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
@@ -66,6 +67,7 @@ also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
 | --- | --- | --- | --- |
 | `args` | `hc-args`, `crates/search/args` | `Command`, `Spec`, `Group`, `Choice`, `Kind`, `Action`, `parse`, `Matches`, `Value`, `Stop`, and the `help` and `complete` modules, the table driven command line parser of `hc_internal::find` | [Command line parser](args.md) |
 | `base64` | `hc-base64`, `crates/search/base64` | `encode`, `decode`, `encode_url_safe`, `decode_url_safe`, and `Error` | [Encodings](encodings.md) |
+| `crc32` | `hc-crc32`, `crates/search/crc32` | `checksum`, `fold_byte`, and `fold_chunk8` | [Hashes and JWT](hashes-and-jwt.md) |
 | `encoding` | `hc-charset`, `crates/search/charset` | `Encoding`, `Decoder`, `DecodeOptions`, `DecodeReader`, `decode_all`, and `CoderResult` | [Charset](charset.md) |
 | `find` | `hc-find`, `crates/search/find` | `run`, `main`, and `Positionals`, the find and fd command lines of `hfd` and `hfind` | [hfind](hfind.md) |
 | `gitconfig` | `hc-fs`, `crates/search/fs/src/gitconfig.rs` | `RepoOpts`, `repo_sources`, `read_config_file_with_limit`, and `MAX_GITCONFIG_FILE_BYTES` (16 MiB) | [Filesystem helpers](filesystem-helpers.md) |
@@ -99,7 +101,8 @@ in `fuzz/`, which depends on `crates/app/happy-cracking`. `hc-net` under
 `httpload`, `hc-zip` under `crates/tools/` takes `hc-inflate` for the
 Deflate entries of `zipcrack`, and `hc-hash` under `crates/crypto/` takes
 `hc-json` for `jwt`. `hc-encoding` under `crates/crypto/` takes `hc-base64`
-for its `base64` module.
+for its `base64` module. `hc-hash` and `hc-zip` take `hc-crc32` for their
+CRC-32.
 `hc-hash` and `hc-cipher` under `crates/crypto/` and `hc-crack` under
 `crates/tools/` take `hc-par` as a direct dependency for their parallel
 searches.

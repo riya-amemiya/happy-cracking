@@ -4,10 +4,10 @@
 `hc_args::Subcommand` enum and a `run` function, and `HashCryptoCommands` in
 `crates/app/happy-cracking/src/main.rs` turns them into the commands below.
 The same enum also holds `hashcrack` and `zipcrack`, which belong to
-`hc-crack`. The crate depends on `hc-digest` and `hc-encoding` of the
-workspace. It takes its digests from `hc-digest`, base64url from
-`hc_encoding::base64::encode_url_safe` and `decode_url_safe`, JSON
-from `hc-json`, and the parallel search from `hc-par`. The options and the
+`hc-crack`. The crate depends on `hc-crc32`, `hc-digest`, and `hc-encoding`
+of the workspace. It takes its digests from `hc-digest`, CRC-32 from
+`hc-crc32`, base64url from `hc_encoding::base64::encode_url_safe` and
+`decode_url_safe`, JSON from `hc-json`, and the parallel search from `hc-par`. The options and the
 output of each command are in [Hash and crypto](../readme/hash-and-crypto.md).
 
 | Module        | Command       | Work                                              |
@@ -29,7 +29,8 @@ flowchart LR
     cli --> forge["crc32_forge::run"]
     cli --> ext["hash_ext::run"]
     cli --> jwt["jwt::run"]
-    forge -- "fold_chunk8, fold_byte, compute_bytes" --> crc
+    crc -- "checksum" --> crate["hc-crc32"]
+    forge -- "fold_chunk8, fold_byte, checksum" --> crate
     hash --> digests["hc-digest"]
     hmac --> digests
     ext -- "compress256" --> block["hc_digest::sha256"]
@@ -119,9 +120,10 @@ on slices or on hex strings stops at the first difference.
 
 ## CRC-32
 
-`crc32::compute_bytes` is a slice-by-8 CRC-32 of the reflected polynomial
-`0xEDB8_8320`. `CRC32_SLICE8` holds eight tables of 256 entries that a
-`const fn` builds at compile time. Table 0 is the byte table, and table k
+`checksum` of `hc-crc32`, in `crates/search/crc32`, is a slice-by-8 CRC-32 of
+the reflected polynomial `0xEDB8_8320`. The crate has no dependencies, and
+`hc-internal` re-exports it as `hc_internal::crc32`. `TABLES` holds eight
+tables of 256 entries that a `const fn` builds at compile time. Table 0 is the byte table, and table k
 extends table k - 1 by one more byte shift, so `fold8` folds eight bytes with
 eight lookups. The register starts at `0xFFFF_FFFF`. Each 16 KiB block goes
 through `fold_lanes`, which splits it into four lanes of 4 KiB and folds
@@ -134,9 +136,13 @@ shift. The rest goes through `fold8` in eight-byte chunks, a remaining
 four-byte word goes through tables 0 to 3, the last bytes go through
 `fold1`, and the result is inverted. On 15 MB, the lanes take the time
 from 10.6 ms to 2.9 ms. `fold_byte` is public, so the ZipCrypto keys of
-`hc-zip` fold their bytes with the same table. `compute` formats
-it as 8 lowercase hex digits, and `test_known_vector` pins `cbf43926` for
-`123456789`.
+`hc-zip` fold their bytes with the same table. `src/tests.rs` of the crate
+compares `checksum` with `fold_byte` over every length up to 64 bytes and over
+lengths around one, two, and three blocks.
+
+`hc_hash::crc32` re-exports `checksum` as `compute_bytes`. Its `compute` formats
+the checksum as 8 lowercase hex digits, and `test_known_vector` pins `cbf43926`
+for `123456789`.
 
 `crc32 verify` lowercases the checksum and compares it as text with those 8
 digits, so a checksum written without its leading zeros never matches.
@@ -160,6 +166,7 @@ flowchart TD
 ```
 
 One step of the CRC is `state' = (state >> 8) ^ table[(state ^ byte) & 0xFF]`.
+`CRC32_TABLE` holds `fold_byte` of each byte from a register of zero, and
 `INV_TABLE` maps the top byte of every entry of `CRC32_TABLE` back to the
 index of the entry, so the top byte of a state names the table index that
 produced it. `forge_from_internal_state` walks four steps back from the
@@ -173,8 +180,8 @@ with the table index of its step.
 
 The data arrives as hex and is never decoded into a buffer.
 `crc32_internal_from_hex` turns 16 hex characters into 8 bytes with the
-`HEX_NIBBLE` table and folds them with `crc32::fold_chunk8`, which uses the
-slice-by-8 tables of `crc32`, and folds the rest with `crc32::fold_byte`. An
+`HEX_NIBBLE` table and folds them with `fold_chunk8` of `hc-crc32`, which uses
+its slice-by-8 tables, and folds the rest with `fold_byte`. An
 odd length or a character outside `0-9a-fA-F` is refused as
 `Invalid hex input`, and `crc32_hex_error` decodes the text with the `hex`
 crate once more only to attach its error as the cause.
@@ -186,7 +193,7 @@ target `cafebabe`.
 
 `crc32-forge verify` decodes the suffix into a vector with
 `decode_crc32_hex_with_limit`, folds it into the register of the data one
-byte at a time through `CRC32_TABLE`, and compares the result with the
+byte at a time with `fold_byte`, and compares the result with the
 target. It appends every byte of the suffix, whatever its length.
 
 ## SHA-256 length extension

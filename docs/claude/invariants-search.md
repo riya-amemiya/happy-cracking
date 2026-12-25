@@ -52,6 +52,13 @@
   byte sequence has one encoding, and they check the characters once after
   the loop over the groups, which a table entry of 255 for every byte outside
   the alphabet makes possible.
+- `hc-crc32` depends on no crate and has no `unsafe`. `fold_byte` and
+  `fold_chunk8` in `crates/search/crc32/src/lib.rs` take and return the
+  register without the inversion that `checksum` applies at the start and at
+  the end, and the ZipCrypto keys of `hc-zip` and the forgery of `hc-hash`
+  rely on that. A change to `LANE` or `LANES` keeps `SHIFTS` equal to the
+  bytes that follow each lane, which the tests on lengths around the lane
+  blocks check.
 - `hc-par` depends on no crate and has no `unsafe`. Its closures borrow the
   data of the caller only because every helper thread starts and is joined
   inside `std::thread::scope`, so no helper outlives the loop that started

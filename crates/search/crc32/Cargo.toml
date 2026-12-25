@@ -1,0 +1,12 @@
+[package]
+edition.workspace = true
+name = "hc-crc32"
+version.workspace = true
+description = "CRC-32 of IEEE 802.3, computed eight bytes at a time in four interleaved lanes, without dependencies, written for happy-cracking"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true
