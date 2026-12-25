@@ -1,10 +1,18 @@
 #![allow(clippy::manual_is_multiple_of)]
+use std::sync::OnceLock;
+
 use hc_args::Subcommand;
 use hc_bigint::BigUint;
 use hc_error::Result;
 
 use crate::euclid::gcd;
 use crate::mathtools::{Montgomery, Montgomery64};
+
+const SHORT_RHO_LIMIT: u128 = 1 << 12;
+
+const ECM_LEVELS: [(u32, u64); 4] = [(150, 8), (500, 24), (2_000, 64), (11_000, 256)];
+
+const ECM_B2_FACTOR: u32 = 100;
 
 #[derive(Subcommand)]
 pub enum PrimesAction {
@@ -108,13 +116,43 @@ fn factor_recursive(n: u128, factors: &mut Vec<u128>) {
         return;
     }
 
-    let divisor = pollard_rho(n);
-    if divisor == n {
-        // Failed to find a factor. Push n to avoid infinite recursion.
-        factors.push(n);
+    let divisor = find_divisor(n);
+    factor_recursive(divisor, factors);
+    factor_recursive(n / divisor, factors);
+}
+
+fn find_divisor(n: u128) -> u128 {
+    let root = isqrt(n);
+    if root * root == n {
+        return root;
+    }
+    if n <= u128::from(u64::MAX) {
+        let divisor = u128::from(pollard_rho_u64(n as u64));
+        if divisor != n {
+            return divisor;
+        }
     } else {
-        factor_recursive(divisor, factors);
-        factor_recursive(n / divisor, factors);
+        let mont = Montgomery::new(n).expect("n is odd");
+        if let Some(divisor) = brent_u128(n, &mont, 1, SHORT_RHO_LIMIT)
+            && divisor != n
+        {
+            return divisor;
+        }
+    }
+    ecm(n)
+}
+
+fn isqrt(n: u128) -> u128 {
+    if n < 2 {
+        return n;
+    }
+    let mut x = (n as f64).sqrt() as u128 + 4096;
+    loop {
+        let y = u128::midpoint(x, n / x);
+        if y >= x {
+            return x;
+        }
+        x = y;
     }
 }
 
@@ -284,73 +322,79 @@ pub fn pollard_rho(n: u128) -> u128 {
     }
 
     let mont = Montgomery::new(n).expect("n is odd");
-    let one = mont.transform(1);
 
     for c_val in [1, 3, 5, 7, 2, 4, 6, 8] {
-        let c = mont.transform(c_val);
-
-        let f = |x: u128| -> u128 {
-            let x2 = mont.mul(x, x);
-            let (sum, carry) = x2.overflowing_add(c);
-            if carry || sum >= n {
-                sum.wrapping_sub(n)
-            } else {
-                sum
-            }
-        };
-
-        // Brent's variant: only update y at powers of 2
-        let mut y = mont.transform(2);
-        let mut x = y;
-        let mut q = one;
-        let mut r: u128 = 1;
-        let mut d: u128 = 1;
-        let mut ys = y;
-
-        while d == 1 {
-            x = y;
-            for _ in 0..r {
-                y = f(y);
-            }
-
-            let mut k: u128 = 0;
-            while k < r && d == 1 {
-                ys = y;
-                // Batch GCD: accumulate product of differences over ~100 iterations
-                let batch_end = (k + 100).min(r);
-                for _ in k..batch_end {
-                    y = f(y);
-                    q = mont.mul(q, x.abs_diff(y));
-                }
-                d = binary_gcd(q, n);
-                k = batch_end;
-            }
-            r *= 2;
-
-            // Safety limit to prevent DoS (infinite loop) on hard composites.
-            // 2^20 iterations is enough for most CTF challenges but prevents hanging.
-            if r > (1 << 20) {
-                return n;
-            }
-        }
-
-        if d == n {
-            // Backtrack: retry without batching from ys
-            loop {
-                ys = f(ys);
-                d = binary_gcd(x.abs_diff(ys), n);
-                if d != 1 {
-                    break;
-                }
-            }
-        }
-
-        if d != n {
-            return d;
+        // Safety limit to prevent DoS (infinite loop) on hard composites.
+        // 2^20 iterations is enough for most CTF challenges but prevents hanging.
+        match brent_u128(n, &mont, c_val, 1 << 20) {
+            None => return n,
+            Some(d) if d != n => return d,
+            Some(_) => {}
         }
     }
 
     n
+}
+
+fn brent_u128(n: u128, mont: &Montgomery, c_val: u128, limit: u128) -> Option<u128> {
+    let one = mont.transform(1);
+    let c = mont.transform(c_val);
+
+    let f = |x: u128| -> u128 {
+        let x2 = mont.mul(x, x);
+        let (sum, carry) = x2.overflowing_add(c);
+        if carry || sum >= n {
+            sum.wrapping_sub(n)
+        } else {
+            sum
+        }
+    };
+
+    // Brent's variant: only update y at powers of 2
+    let mut y = mont.transform(2);
+    let mut x = y;
+    let mut q = one;
+    let mut r: u128 = 1;
+    let mut d: u128 = 1;
+    let mut ys = y;
+
+    while d == 1 {
+        x = y;
+        for _ in 0..r {
+            y = f(y);
+        }
+
+        let mut k: u128 = 0;
+        while k < r && d == 1 {
+            ys = y;
+            // Batch GCD: accumulate product of differences over ~100 iterations
+            let batch_end = (k + 100).min(r);
+            for _ in k..batch_end {
+                y = f(y);
+                q = mont.mul(q, x.abs_diff(y));
+            }
+            d = binary_gcd(q, n);
+            k = batch_end;
+        }
+        r *= 2;
+
+        if r > limit {
+            return None;
+        }
+    }
+
+    if d == n {
+        // Backtrack: retry without batching from ys
+        loop {
+            ys = f(ys);
+            d = binary_gcd(x.abs_diff(ys), n);
+            if d != 1 {
+                break;
+            }
+        }
+    }
+
+    Some(d)
 }
 
 fn pollard_rho_u64(n: u64) -> u64 {
@@ -426,6 +470,249 @@ fn pollard_rho_u64(n: u64) -> u64 {
     }
 
     n
+}
+
+fn ecm(n: u128) -> u128 {
+    let mont = Montgomery::new(n).expect("n is odd");
+    let primes = ecm_primes();
+    let mut sigma: u128 = 6;
+    let mut level = 0;
+    loop {
+        let (b1, curves) = ECM_LEVELS[level.min(ECM_LEVELS.len() - 1)];
+        let first = sigma;
+        let found = hc_par::find_map_any(curves, |i| {
+            ecm_curve(n, &mont, first + u128::from(i), b1, primes)
+        });
+        if let Some(divisor) = found {
+            return divisor;
+        }
+        sigma += u128::from(curves);
+        level += 1;
+    }
+}
+
+fn ecm_primes() -> &'static [u32] {
+    static PRIMES: OnceLock<Vec<u32>> = OnceLock::new();
+    PRIMES.get_or_init(|| {
+        let limit = (ECM_LEVELS[ECM_LEVELS.len() - 1].0 * ECM_B2_FACTOR) as usize;
+        let mut composite = vec![false; limit + 1];
+        let mut primes = vec![2];
+        for i in (3..=limit).step_by(2) {
+            if !composite[i] {
+                primes.push(i as u32);
+                for j in (i * i..=limit).step_by(2 * i) {
+                    composite[j] = true;
+                }
+            }
+        }
+        primes
+    })
+}
+
+#[derive(Clone, Copy)]
+struct Point {
+    x: u128,
+    z: u128,
+}
+
+#[derive(Clone, Copy)]
+struct Curve<'a> {
+    mont: &'a Montgomery,
+    n: u128,
+    a24: u128,
+}
+
+impl Curve<'_> {
+    fn add(self, a: u128, b: u128) -> u128 {
+        let (sum, carry) = a.overflowing_add(b);
+        if carry || sum >= self.n {
+            sum.wrapping_sub(self.n)
+        } else {
+            sum
+        }
+    }
+
+    fn sub(self, a: u128, b: u128) -> u128 {
+        if a >= b { a - b } else { a + (self.n - b) }
+    }
+
+    fn mul(self, a: u128, b: u128) -> u128 {
+        self.mont.mul(a, b)
+    }
+
+    fn double(self, p: Point) -> Point {
+        let sum = self.add(p.x, p.z);
+        let diff = self.sub(p.x, p.z);
+        let sum2 = self.mul(sum, sum);
+        let diff2 = self.mul(diff, diff);
+        let cross = self.sub(sum2, diff2);
+        Point {
+            x: self.mul(sum2, diff2),
+            z: self.mul(cross, self.add(diff2, self.mul(self.a24, cross))),
+        }
+    }
+
+    fn sum(self, p: Point, q: Point, diff: Point) -> Point {
+        let u = self.mul(self.sub(p.x, p.z), self.add(q.x, q.z));
+        let v = self.mul(self.add(p.x, p.z), self.sub(q.x, q.z));
+        let plus = self.add(u, v);
+        let minus = self.sub(u, v);
+        Point {
+            x: self.mul(diff.z, self.mul(plus, plus)),
+            z: self.mul(diff.x, self.mul(minus, minus)),
+        }
+    }
+
+    fn ladder(self, p: Point, k: u32) -> (Point, Point) {
+        let mut low = p;
+        let mut high = self.double(p);
+        for bit in (0..k.ilog2()).rev() {
+            if (k >> bit) & 1 == 1 {
+                low = self.sum(high, low, p);
+                high = self.double(high);
+            } else {
+                high = self.sum(low, high, p);
+                low = self.double(low);
+            }
+        }
+        (low, high)
+    }
+}
+
+fn split_of(g: u128, n: u128) -> Option<u128> {
+    (g > 1 && g < n).then_some(g)
+}
+
+fn ecm_curve(n: u128, mont: &Montgomery, sigma: u128, b1: u32, primes: &[u32]) -> Option<u128> {
+    let one = mont.transform(1);
+    let mut curve = Curve { mont, n, a24: 0 };
+    let s = mont.transform(sigma);
+    let u = curve.sub(curve.mul(s, s), mont.transform(5));
+    let v = curve.mul(mont.transform(4), s);
+    let u3 = curve.mul(curve.mul(u, u), u);
+    let v3 = curve.mul(curve.mul(v, v), v);
+    let w = curve.sub(v, u);
+    let w3 = curve.mul(curve.mul(w, w), w);
+    let numerator = curve.mul(w3, curve.add(curve.add(curve.add(u, u), u), v));
+    let denominator = curve.mul(curve.mul(u3, v), mont.transform(16));
+    let inverse = match inverse_mod(mont.reduce_from(denominator), n) {
+        Ok(inverse) => mont.transform(inverse),
+        Err(g) => return split_of(g, n),
+    };
+    curve.a24 = curve.mul(numerator, inverse);
+
+    let mut q = Point { x: u3, z: v3 };
+    for &p in primes.iter().take_while(|&&p| p <= b1) {
+        let mut power = p;
+        while power <= b1 / p {
+            power *= p;
+        }
+        if p == 2 {
+            for _ in 0..power.trailing_zeros() {
+                q = curve.double(q);
+            }
+        } else {
+            q = curve.ladder(q, power).0;
+        }
+    }
+    let g = binary_gcd(q.z, n);
+    if g != 1 {
+        return split_of(g, n);
+    }
+
+    let d: u32 = if b1 >= 2_000 { 2_310 } else { 210 };
+    let half = d / 2;
+    let twice = curve.double(q);
+    let mut slot = vec![usize::MAX; half as usize];
+    let mut baby = Vec::new();
+    let mut before = q;
+    let mut current = q;
+    for j in (1..half).step_by(2) {
+        if j > 1 {
+            let next = if j == 3 {
+                curve.sum(twice, q, q)
+            } else {
+                curve.sum(current, twice, before)
+            };
+            before = current;
+            current = next;
+        }
+        if binary_gcd(u128::from(j), u128::from(d)) == 1 {
+            slot[j as usize] = baby.len();
+            baby.push(current);
+        }
+    }
+
+    let mut prefix = Vec::with_capacity(baby.len());
+    let mut product = one;
+    for point in &baby {
+        product = curve.mul(product, point.z);
+        prefix.push(product);
+    }
+    let mut inverse = match inverse_mod(mont.reduce_from(product), n) {
+        Ok(inverse) => mont.transform(inverse),
+        Err(g) => return split_of(g, n),
+    };
+    let mut xs = vec![0; baby.len()];
+    for i in (0..baby.len()).rev() {
+        let z_inverse = curve.mul(inverse, if i == 0 { one } else { prefix[i - 1] });
+        inverse = curve.mul(inverse, baby[i].z);
+        xs[i] = curve.mul(baby[i].x, z_inverse);
+    }
+
+    let b2 = b1 * ECM_B2_FACTOR;
+    let start = primes.partition_point(|&p| p <= b1);
+    let end = primes.partition_point(|&p| p <= b2);
+    let giant = curve.ladder(q, d).0;
+    let mut m = (primes[start] + half) / d;
+    let (mut current, mut next) = curve.ladder(giant, m);
+    let mut product = one;
+    for &p in &primes[start..end] {
+        let target = (p + half) / d;
+        while m < target {
+            let after = curve.sum(next, giant, current);
+            current = next;
+            next = after;
+            m += 1;
+        }
+        let x = xs[slot[p.abs_diff(m * d) as usize]];
+        product = curve.mul(product, curve.sub(current.x, curve.mul(x, current.z)));
+    }
+    split_of(binary_gcd(product, n), n)
+}
+
+fn inverse_mod(a: u128, n: u128) -> std::result::Result<u128, u128> {
+    let g = binary_gcd(a, n);
+    if g != 1 {
+        return Err(g);
+    }
+    let half = |x: u128| {
+        if x & 1 == 0 {
+            x >> 1
+        } else {
+            (x >> 1) + (n >> 1) + 1
+        }
+    };
+    let sub = |a: u128, b: u128| if a >= b { a - b } else { a + (n - b) };
+    let (mut u, mut v, mut x1, mut x2) = (a, n, 1, 0);
+    while u != 1 && v != 1 {
+        while u & 1 == 0 {
+            u >>= 1;
+            x1 = half(x1);
+        }
+        while v & 1 == 0 {
+            v >>= 1;
+            x2 = half(x2);
+        }
+        if u >= v {
+            u -= v;
+            x1 = sub(x1, x2);
+        } else {
+            v -= u;
+            x2 = sub(x2, x1);
+        }
+    }
+    Ok(if u == 1 { x1 } else { x2 })
 }
 
 #[must_use]

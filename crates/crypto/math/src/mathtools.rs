@@ -302,13 +302,13 @@ impl Montgomery {
         let mut r2 = (u128::MAX % m + 1) % m; // R mod m
 
         for _ in 0..128 {
-            let (mut val, overflow) = r2.overflowing_shl(1);
-            if overflow {
-                val = val.wrapping_add(0u128.wrapping_sub(m));
-            } else if val >= m {
-                val -= m;
-            }
-            r2 = val;
+            let carry = r2 >> 127 == 1;
+            let val = r2 << 1;
+            r2 = if carry || val >= m {
+                val.wrapping_sub(m)
+            } else {
+                val
+            };
         }
 
         Ok(Self { m, m_prime, r2 })

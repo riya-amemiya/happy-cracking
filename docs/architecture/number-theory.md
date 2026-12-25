@@ -6,9 +6,10 @@
 `crates/app/happy-cracking/src/main.rs` wires `math`, `primes`, and
 `numconv` in `UtilitiesCommands`, `rsa` in `HashCryptoCommands`, and `ec`
 and `dh` in `AdvancedCryptoCommands`. The crate depends on `hc-encoding` of
-the workspace for hex output and on `hc-bigint` of the workspace for its big
+the workspace for hex output, on `hc-bigint` of the workspace for its big
 integers, the `BigUint` and `BigInt` that [Big integers](bigint.md)
-describes. `euclid::gcd` is Stein's binary
+describes, and on `hc-par` of the workspace for the curves that the
+elliptic curve method of `primes` tries on several threads. `euclid::gcd` is Stein's binary
 GCD on `BigUint`, and `euclid::extended_gcd` runs the extended Euclidean
 algorithm on `BigInt` and returns a non-negative GCD with its Bezout
 coefficients. The options and the output of `rsa`
@@ -18,7 +19,7 @@ are in [Hash and crypto](../readme/hash-and-crypto.md), and those of `ec` and
 | Module      | Command   | Integers                                          | Work                                         |
 | ----------- | --------- | ------------------------------------------------- | -------------------------------------------- |
 | `mathtools` | `math`    | `u128`, `BigInt` in `modinv`, `BigUint` for even moduli above `u64::MAX` | GCD, LCM, inverse, power, Montgomery types |
-| `primes`    | `primes`  | `u128`, `BigUint` in the `_biguint` functions     | Miller-Rabin, trial division, Pollard's Rho  |
+| `primes`    | `primes`  | `u128`, `BigUint` in the `_biguint` functions     | Miller-Rabin, trial division, Pollard's Rho, elliptic curve method |
 | `numbersys` | `numconv` | `u128`                                            | Conversion between bases 2 to 36             |
 | `rsa`       | `rsa`     | `BigUint`, `BigInt` for signed Bezout terms       | RSA operations and attacks                   |
 | `ec`        | `ec`      | `BigInt` coordinates, `BigUint` scalars and orders | Curve arithmetic, point order, Pohlig-Hellman |
@@ -33,6 +34,7 @@ flowchart LR
     adv["ec, dh"] --> ec["ec"]
     adv --> dh["dh"]
     pr -- "Montgomery, Montgomery64" --> mt
+    pr -- "find_map_any" --> par["hc-par"]
     rsa -- "pollard_rho_biguint" --> pr
     ec -- "factorize_biguint" --> pr
 ```
@@ -96,15 +98,14 @@ addition, and a shift instead of a division. That needs `m_prime`, which is
   overflows, the lost carry is worth `2^64` in the quotient, so a wrapping
   subtraction of `m` corrects it.
 - `Montgomery` works with `R = 2^128`. `new` uses seven Newton steps, and
-  finds `R^2 mod m` by doubling `R mod m` 128 times with
-  `overflowing_shl(1)`, subtracting `m` when the flag is set or the value
-  reaches `m`. The flag of `overflowing_shl` reports a shift of 128 bits or
-  more, not a lost bit, as the Rust documentation of `u128::overflowing_shl`
-  shows with `0x10u128.overflowing_shl(127) == (0, false)`. A doubled value
-  of `2^128` or more therefore loses its top bit, which can happen only for a
-  modulus above `2^127`. For `m = u128::MAX` the loop ends with `r2 = 0`,
-  while `R^2 mod m` is 1. `modpow`, `miller_rabin`, and `pollard_rho` build a
-  `Montgomery` for every odd modulus above `u64::MAX`.
+  finds `R^2 mod m` by doubling `R mod m` 128 times. Each doubling keeps the
+  top bit that the shift pushes out, and subtracts `m` with a wrapping
+  subtraction when that bit was set or the shifted value reaches `m`, so a
+  modulus above `2^127`, whose doubled value can reach `2^128`, gets the
+  right `R^2 mod m` as well. `test_modpow_modulus_above_2_127` and
+  `test_is_prime_composite_above_2_127` pin moduli above `2^127`.
+  `modpow`, `miller_rabin`, `pollard_rho`, and the elliptic curve method of
+  `primes` build a `Montgomery` for every odd modulus above `u64::MAX`.
 - `widening_mul_u128` multiplies two `u128` values from their 64-bit halves
   into a low and a high `u128`, and `Montgomery::reduce` takes that pair.
 - `transform` enters Montgomery form by multiplying with `r2`, `reduce_from`
@@ -139,26 +140,70 @@ flowchart TD
     lt -- yes --> td["Trial division"]
     lt -- no --> mr{"is_prime"}
     mr -- yes --> push["Keep n as a prime"]
-    mr -- no --> rho["pollard_rho"]
-    rho --> fail{"returned n"}
-    fail -- yes --> keep["Keep n as it is"]
-    fail -- no --> split["factor_recursive on d and n / d"]
+    mr -- no --> sq{"n is a square"}
+    sq -- yes --> root["d = isqrt(n)"]
+    sq -- no --> size{"n at most u64::MAX"}
+    size -- yes --> rho64["pollard_rho_u64"]
+    size -- no --> rho128["brent_u128, c = 1, r up to 1 << 12"]
+    rho64 --> found{"divisor found"}
+    rho128 --> found
+    found -- no --> ecm["ecm"]
+    found -- yes --> split["factor_recursive on d and n / d"]
+    root --> split
+    ecm --> split
 ```
+
+`factor_recursive` keeps a number only when `is_prime` accepts it, and
+otherwise splits it with `find_divisor`, which always returns a divisor
+`d` with `1 < d < n`. A square gives its root from `isqrt`, Newton's method
+on `u128` from an estimate in `f64` raised by 4096 so that it starts above
+the root. A number up to `u64::MAX` goes to `pollard_rho_u64`, and a larger
+one to a short run of Brent's walk with `c = 1` that stops once `r` passes
+`1 << 12`, which finds the factors below about `2^24`. When either gives no
+divisor, `ecm` finds one.
 
 `pollard_rho` is Pollard's Rho with Brent's cycle detection. A number up to
 `u64::MAX` goes to `pollard_rho_u64`, the same algorithm on `u64` and
-`Montgomery64`, and an even number gives 2. The walk is `f(x) = x^2 + c` in
-Montgomery form from `y = 2`, with `c` taken in turn from 1, 3, 5, 7, 2, 4,
-6, and 8. The products of `|x - y|` gather in `q` over batches of up to 100
-steps, and one binary GCD per batch tests them. When a batch gives `n`
-itself, the walk goes back to the start of the batch and takes one GCD per
-step. The cycle length `r` doubles each round, and once it passes `1 << 20`
-the function returns `n` at once, without trying the other constants, which
-keeps a hard composite from hanging the command. `factor_recursive` then
-keeps that `n` as one factor, so `primes factorize` can print a composite
-number. `primes_dos.rs` requires the factorization of
+`Montgomery64`, and an even number gives 2. A larger number runs
+`brent_u128` with `c` taken in turn from 1, 3, 5, 7, 2, 4, 6, and 8. The walk
+is `f(x) = x^2 + c` in Montgomery form from `y = 2`. The products of
+`|x - y|` gather in `q` over batches of up to 100 steps, and one binary GCD
+per batch tests them. When a batch gives `n` itself, the walk goes back to
+the start of the batch and takes one GCD per step, and a walk that still
+ends at `n` makes `pollard_rho` move to the next constant. The cycle length `r` doubles each round, and once it
+passes `1 << 20` `pollard_rho` returns `n` at once, without trying the other
+constants. `pollard_rho_biguint` reports that `n` as a failure for
+`rsa pollard-rho` and `rsa auto`.
+
+`ecm` is Lenstra's elliptic curve method on Montgomery curves
+`By^2 = x^3 + Ax^2 + x` with Suyama's parametrization, which makes the
+order of each curve a multiple of 12. Curve `sigma` starts from
+`u = sigma^2 - 5` and `v = 4 sigma` at the point `(u^3 : v^3)`, and
+`(A + 2) / 4 = (v - u)^3 (3u + v) / (16 u^3 v)` needs one inverse modulo
+`n`, which `inverse_mod` computes with the binary extended Euclidean
+algorithm. A denominator that shares a factor with `n` gives that factor at
+once. The points keep only `X` and `Z`, a doubling costs 5 multiplications
+and a differential addition 6, and the Montgomery ladder multiplies by a
+scalar from both. Stage 1 multiplies the point by each prime power up to
+`B1` and takes the GCD of `Z` with `n`. Stage 2 covers each prime `q` up to
+`100 B1` as `q = mD ± j` with `D` of 210 for `B1` below 2000 and 2310 from
+2000 on. The baby steps `jQ` for the odd `j` below `D / 2` that share no
+factor with `D` get `Z = 1` through one inverse of the product of their `Z`,
+the giant steps `mDQ` follow by differential additions, and each prime
+multiplies `X_m - x_j Z_m` into a product whose GCD with `n` ends the
+curve. A GCD of 1 or `n` gives no factor.
+
+`ECM_LEVELS` lists the bound `B1` and the number of curves of each round:
+8 curves with 150, 24 with 500, 64 with 2000, and 256 with 11000. The last
+round repeats with new curves until a factor appears, and `sigma` counts
+up from 6 across all rounds, so no curve runs twice. The curves of a round
+run through `hc_par::find_map_any`, and the first factor stops the others.
+`ecm_primes` sieves the primes up to 1100000, the largest `100 B1`, once per
+process. The search has no step limit, because the smallest prime factor of
+a composite `u128` is below `2^64` and each curve has the same chance to
+find it. `primes_dos.rs` requires the factorization of
 166153499473114561646947067345511247, the product of the primes after
-`2^58` and `2^59`, to end within 2 seconds.
+`2^58` and `2^59`, into those two primes within 2 seconds.
 
 `factorize_biguint` extends this to numbers above `u128::MAX`. A part that
 fits in `u128` goes to `factorize`. A larger part goes to
