@@ -46,6 +46,10 @@ impl Digest for Md4 {
         lanes::run(messages, INIT, length, words, rounds)
             .map_or_else(|| messages.map(Self::digest), |states| states.map(output))
     }
+
+    fn batched() -> bool {
+        true
+    }
 }
 
 fn output(state: [u32; 4]) -> [u8; 16] {

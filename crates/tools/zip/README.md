@@ -32,14 +32,15 @@ fn main() -> Result<(), hc_zip::Error> {
 | Item         | Contents                                                                                                        |
 | ------------ | --------------------------------------------------------------------------------------------------------------- |
 | `Archive`    | The entries of an archive, read from its central directory with `Archive::parse` and a largest entry count      |
-| `Entry`      | One entry, with its name, method, encryption, flags, CRC-32, sizes, and data, and `check` and `decrypt`         |
+| `Entry`      | One entry, with its name, method, encryption, flags, CRC-32, sizes, and data, and `check`, `check_lanes`, and `decrypt` |
+| `LANES`      | The number of passwords that `Entry::check_lanes` takes, 8                                                      |
 | `Method`     | Stored, Deflated, the AES marker method, or another method that the reader does not decompress                  |
 | `Encryption` | None, ZipCrypto, or WinZip AES with its `Strength` and its version, AE-1 or AE-2                                |
 | `Error`      | The reason for which an archive or the data of an entry cannot be read                                          |
 
 `Entry::name` decodes a name as UTF-8 and otherwise as code page 437, and takes the name of an Info-ZIP Unicode Path field when the CRC-32 in the field matches the stored name. `Entry::data` is the data of an entry as the archive stores it, with the ZipCrypto header or the WinZip salt, verifier, and authentication code, and holds an error when the local header cannot be read.
 
-`Entry::check` decrypts the 12-byte ZipCrypto header and compares its last byte with the high byte of the CRC-32, or of the modification time when the entry has a data descriptor. For WinZip AES it derives one PBKDF2-HMAC-SHA1 block and compares the 2-byte password verifier. A wrong password passes the ZipCrypto check once in 256 tries and the WinZip check once in 65,536 tries.
+`Entry::check` decrypts the 12-byte ZipCrypto header and compares its last byte with the high byte of the CRC-32, or of the modification time when the entry has a data descriptor. For WinZip AES it derives one PBKDF2-HMAC-SHA1 block and compares the 2-byte password verifier. A wrong password passes the ZipCrypto check once in 256 tries and the WinZip check once in 65,536 tries. `Entry::check_lanes` gives the result of `check` for each of eight passwords, and derives the eight WinZip blocks together on a CPU without SHA instructions.
 
 `Entry::decrypt` returns the data only when everything holds: the WinZip authentication code, the Deflate stream, the output limit, and the CRC-32, which AE-2 entries leave out. A ZipCrypto entry in Deflate is decrypted up to 256 bytes first, then up to 4 KiB and 64 KiB, and each of those starts is decoded with `hc_inflate::inflate_prefix`, so a wrong password that passes the header check is refused after a few hundred bytes instead of after the whole entry, and a stream that ends inside a start is not decrypted further.
 

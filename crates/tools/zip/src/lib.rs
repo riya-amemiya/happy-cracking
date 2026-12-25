@@ -5,6 +5,7 @@ mod zipcrypto;
 use std::borrow::Cow;
 use std::fmt;
 
+pub use hc_digest::LANES;
 use hc_inflate::Prefix;
 
 const END: u32 = 0x0605_4b50;
@@ -307,6 +308,16 @@ impl<'a> Entry<'a> {
             Encryption::None => true,
             Encryption::ZipCrypto => zipcrypto::check(data, password, self.check_byte()),
             Encryption::Aes { strength, .. } => winzip::check(data, password, strength),
+        }
+    }
+
+    #[must_use]
+    pub fn check_lanes(&self, passwords: [&[u8]; LANES]) -> [bool; LANES] {
+        match (self.data, self.encryption) {
+            (Ok(data), Encryption::Aes { strength, .. }) => {
+                winzip::check_lanes(data, passwords, strength)
+            }
+            _ => passwords.map(|password| self.check(password)),
         }
     }
 

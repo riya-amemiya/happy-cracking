@@ -15,7 +15,7 @@ flowchart TD
     crack["hc-crack zipcrack"] --> lib["lib: Archive, Entry, Method, Encryption, Strength, Error"]
     lib --> cp437["cp437: names that are not UTF-8"]
     lib --> zipcrypto["zipcrypto: Keys, check, Body"]
-    lib --> winzip["winzip: Prf, check, Session, decrypt, inflate, ctr"]
+    lib --> winzip["winzip: Prf, check, check_lanes, Session, decrypt, inflate, ctr"]
     lib -- "inflate_prefix" --> inflate["hc-inflate"]
     zipcrypto -- "crc32::fold_byte" --> hash["hc-hash"]
     lib -- "crc32::compute_bytes" --> hash
@@ -84,6 +84,19 @@ so an iteration costs two compressions. `check` computes only the 20-byte
 block that holds the verifier, which is block 2 for AES-128, block 3 for
 AES-192, and block 4 for AES-256. A wrong password passes once in 65,536
 tries.
+
+`Entry::check_lanes` checks `LANES`, 8, passwords and returns one result
+for each. It calls `check` for each password, except for a WinZip AES entry
+when `Sha1::batched` of `hc-digest` is `true`, which it is on a CPU without
+SHA instructions. There `winzip::block_lanes` derives the eight blocks
+together. It keeps the inner and outer states of the eight passwords as
+five arrays of eight words, and the message of an iteration as 16 such
+arrays, whose first five are the previous output and whose others are the
+padding of a 20-byte message after one block, so `mac_lanes` runs
+`sha1::compress_lanes` twice for an iteration and no byte is copied between
+them. The unit test of `winzip.rs` compares `block_lanes` with `Prf::block`
+for each salt length and for passwords up to and above the 64 bytes of a
+block, and `zip_test.rs` compares `check_lanes` with `check`.
 
 ## Decryption
 
