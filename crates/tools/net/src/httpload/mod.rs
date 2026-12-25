@@ -4,14 +4,14 @@ pub mod histogram;
 
 use hc_args::{Subcommand, ValueEnum};
 use hc_error::{Context, Result, bail};
-use hc_json::{Out, ToJson};
-use hc_url::Url;
 use histogram::Histogram;
+use ninjson::{Out, ToJson};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs::File;
 use std::io::Read;
 use std::time::Duration;
+use uriel::Url;
 
 const DEFAULT_REQUESTS: u64 = 200;
 const DEFAULT_CONNECTIONS: usize = 50;
@@ -295,7 +295,7 @@ pub fn format_json(report: &LoadReport) -> String {
         status_codes: &report.status_codes,
         error_kinds: &report.error_kinds,
     };
-    hc_json::to_string_pretty(&body)
+    ninjson::to_string_pretty(&body)
 }
 
 pub fn parse_duration(input: &str) -> Result<Duration> {
@@ -668,7 +668,7 @@ impl ToJson for JsonLatency {
 #[cfg(test)]
 mod tests {
     use super::redacted_url;
-    use hc_url::Url;
+    use uriel::Url;
 
     #[test]
     fn redacted_url_strips_userinfo() {

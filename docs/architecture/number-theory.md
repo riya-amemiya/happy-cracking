@@ -10,16 +10,16 @@ the search of [Baby steps on fixed limbs](#baby-steps-on-fixed-limbs), and
 `crates/app/happy-cracking/src/main.rs` wires `math`, `primes`, and
 `numconv` in `UtilitiesCommands`, `rsa` in `HashCryptoCommands`, and `ec`
 and `dh` in `AdvancedCryptoCommands`. The crate depends on `hc-encoding` of
-the workspace for hex output, on `hc-bigint` of the workspace for its big
-integers, the `BigUint` and `BigInt` that [Big integers](bigint.md)
-describes, and on `hc-par` of the workspace for the curves that the
-elliptic curve methods of `primes` try on several threads and for the
-threads of `ec pohlig-hellman`. `euclid::gcd` is Stein's binary
-GCD on `BigUint`, and `euclid::extended_gcd` runs the extended Euclidean
-algorithm on `BigInt` and returns a non-negative GCD with its Bezout
-coefficients. The options and the output of `rsa`
-are in [Hash and crypto](../readme/hash-and-crypto.md), and those of `ec` and
-`dh` in [Advanced crypto](../readme/advanced-crypto.md).
+the workspace for hex output, on
+[digitan](https://github.com/riya-amemiya/digitan) for its big integers,
+`BigUint` and `BigInt`, and on `hc-par` of the workspace for the curves that
+the elliptic curve methods of `primes` try on several threads and for the
+threads of `ec pohlig-hellman`. `euclid::gcd` is Stein's binary GCD on
+`BigUint`, and `euclid::extended_gcd` runs the extended Euclidean algorithm
+on `BigInt` and returns a non-negative GCD with its Bezout coefficients. The
+options and the output of `rsa` are in
+[Hash and crypto](../readme/hash-and-crypto.md), and those of `ec` and `dh`
+in [Advanced crypto](../readme/advanced-crypto.md).
 
 | Module      | Command   | Integers                                          | Work                                         |
 | ----------- | --------- | ------------------------------------------------- | -------------------------------------------- |

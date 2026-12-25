@@ -10,16 +10,16 @@ cargo add hc-pcre
 
 ## Modules
 
-| Module    | Contents                                                                              |
-| --------- | ------------------------------------------------------------------------------------- |
-| `charset` | Sets of code point ranges with union, negation, and case closure, from `hc-ucd`       |
-| `ucd`     | Unicode general categories, scripts, properties, and case folding, the `hc-ucd` crate |
+| Module    | Contents                                                                                |
+| --------- | --------------------------------------------------------------------------------------- |
+| `charset` | Sets of code point ranges with union, negation, and case closure, from `runicode`       |
+| `ucd`     | Unicode general categories, scripts, properties, and case folding, the `runicode` crate |
 
 The crate root exports `Regex`, `Config`, `MatchOptions`, `CaptureLocations`, `Error`, and `escape`.
 
 ## Related crates
 
-- [`hc-ucd`](https://crates.io/crates/hc-ucd): Unicode character data and sets of code points, which this crate re-exports as `ucd` and `charset`
+- [`runicode`](https://crates.io/crates/runicode): Unicode character data and sets of code points, which this crate re-exports as `ucd` and `charset`
 - [`hc-re`](https://crates.io/crates/hc-re): regex engine with the syntax of the `regex` crate, with which this crate searches for the literals that a match starts with
 - [`hc-internal`](https://crates.io/crates/hc-internal): re-exports this crate as `hc_internal::pcre`
 

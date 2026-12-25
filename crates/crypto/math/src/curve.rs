@@ -1,4 +1,4 @@
-use hc_bigint::{BigInt, BigUint};
+use digitan::{BigInt, BigUint};
 use hc_error::Result;
 
 use crate::ec::{ECPoint, modp, scalar_multiply};

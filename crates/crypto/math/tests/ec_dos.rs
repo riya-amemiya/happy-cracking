@@ -1,4 +1,4 @@
-use hc_bigint::{BigInt, BigUint};
+use digitan::{BigInt, BigUint};
 use hc_math::ec::{self, EcAction};
 use std::str::FromStr;
 

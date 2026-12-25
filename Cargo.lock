@@ -144,6 +144,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "digitan"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3fb1bbb400abb5f6c457d2a1c9dfdf9902153784d2a5380397ca65fad5724b13"
+
+[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -233,14 +239,6 @@ name = "hc-args-derive"
 version = "2.2.0"
 
 [[package]]
-name = "hc-base64"
-version = "2.2.0"
-
-[[package]]
-name = "hc-bigint"
-version = "2.2.0"
-
-[[package]]
 name = "hc-charset"
 version = "2.2.0"
 
@@ -285,10 +283,10 @@ dependencies = [
 name = "hc-encoding"
 version = "2.2.0"
 dependencies = [
+ "digitan",
  "hc-args",
- "hc-base64",
- "hc-bigint",
  "hc-error",
+ "radixty",
 ]
 
 [[package]]
@@ -313,7 +311,7 @@ version = "2.2.0"
 dependencies = [
  "hc-memchr",
  "hc-re",
- "hc-ucd",
+ "runicode",
 ]
 
 [[package]]
@@ -328,11 +326,11 @@ dependencies = [
 name = "hc-grep"
 version = "2.2.0"
 dependencies = [
- "hc-json",
  "hc-memchr",
  "hc-par",
  "hc-re",
  "memmap2",
+ "ninjson",
 ]
 
 [[package]]
@@ -344,8 +342,8 @@ dependencies = [
  "hc-digest",
  "hc-encoding",
  "hc-error",
- "hc-json",
  "hc-par",
+ "ninjson",
 ]
 
 [[package]]
@@ -357,7 +355,6 @@ name = "hc-internal"
 version = "2.2.0"
 dependencies = [
  "hc-args",
- "hc-base64",
  "hc-charset",
  "hc-crc32",
  "hc-find",
@@ -365,27 +362,24 @@ dependencies = [
  "hc-gnu",
  "hc-grep",
  "hc-inflate",
- "hc-json",
  "hc-memchr",
  "hc-noise",
  "hc-par",
  "hc-pcre",
  "hc-re",
- "hc-ucd",
- "hc-url",
  "hc-walker",
+ "ninjson",
+ "radixty",
+ "runicode",
+ "uriel",
 ]
-
-[[package]]
-name = "hc-json"
-version = "2.2.0"
 
 [[package]]
 name = "hc-math"
 version = "2.2.0"
 dependencies = [
+ "digitan",
  "hc-args",
- "hc-bigint",
  "hc-encoding",
  "hc-error",
  "hc-par",
@@ -402,11 +396,11 @@ dependencies = [
  "hc-args",
  "hc-encoding",
  "hc-error",
- "hc-json",
  "hc-roots",
  "hc-tls",
- "hc-url",
+ "ninjson",
  "rustix",
+ "uriel",
 ]
 
 [[package]]
@@ -426,7 +420,7 @@ version = "2.2.0"
 dependencies = [
  "hc-memchr",
  "hc-re",
- "hc-ucd",
+ "runicode",
 ]
 
 [[package]]
@@ -434,8 +428,8 @@ name = "hc-re"
 version = "2.2.0"
 dependencies = [
  "hc-memchr",
- "hc-ucd",
  "regex",
+ "runicode",
 ]
 
 [[package]]
@@ -476,21 +470,10 @@ dependencies = [
 name = "hc-tls-provider"
 version = "2.2.0"
 dependencies = [
+ "digitan",
  "hc-aes",
- "hc-bigint",
  "hc-noise",
  "sha2",
-]
-
-[[package]]
-name = "hc-ucd"
-version = "2.2.0"
-
-[[package]]
-name = "hc-url"
-version = "2.2.0"
-dependencies = [
- "hc-ucd",
 ]
 
 [[package]]
@@ -621,6 +604,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "ninjson"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "211c8554e6e6f560c63aca6cae6c63031f6f7cd9485d38684a2184a1067ad980"
+
+[[package]]
 name = "nix"
 version = "0.32.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -667,6 +656,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
+name = "radixty"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cce677a0ccacce06081aac343352712858374504e2859121cad5d07fa422e29d"
+
+[[package]]
 name = "regex"
 version = "1.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -694,6 +689,12 @@ name = "regex-syntax"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
+
+[[package]]
+name = "runicode"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6dfb57f495dbba6b11cd5800c49e5f4123d8e15eecce2984fbabd21f52836f6d"
 
 [[package]]
 name = "rustix"
@@ -781,6 +782,15 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "uriel"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a4b78829d5e2179ad141d1ac4543e02141e36fc345f38028e49d068c8d12653e"
+dependencies = [
+ "runicode",
+]
 
 [[package]]
 name = "wasm-bindgen"

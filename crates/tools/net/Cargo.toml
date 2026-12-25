@@ -10,10 +10,10 @@ repository.workspace = true
 hc-args = { workspace = true, features = ["derive"] }
 hc-encoding.workspace = true
 hc-error.workspace = true
-hc-json.workspace = true
 hc-roots.workspace = true
 hc-tls.workspace = true
-hc-url.workspace = true
+ninjson.workspace = true
+uriel.workspace = true
 
 [target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
 rustix = { workspace = true, features = ["net"] }

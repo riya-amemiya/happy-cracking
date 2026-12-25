@@ -6,9 +6,9 @@ with it when PCRE2 is enabled with `--pcre2`, and builds it in `build_pcre2`
 of `crates/app/hrg/src/matchers.rs`, which turns on `utf` and `ucp` unless
 Unicode is turned off. [hgrep.md](hgrep.md) describes that command line. The
 crate root exports `Regex`, `Config`, `MatchOptions`, `CaptureLocations`,
-`Error`, and `escape`, and re-exports `hc-ucd` as `ucd` and its `charset`
-module as `charset`. It depends on `hc-ucd`, on `hc-re`, and on `hc-memchr`,
-and `hc-internal` re-exports it as `hc_internal::pcre`.
+`Error`, and `escape`, and re-exports `runicode` as `ucd` and its `charset`
+module as `charset`. It depends on `runicode`, on `hc-re`, and on
+`hc-memchr`, and `hc-internal` re-exports it as `hc_internal::pcre`.
 
 ```mermaid
 flowchart TD
@@ -71,7 +71,7 @@ the closing one pops it and adds the finished group to the frame below.
 More than `PARENS_NEST_LIMIT`, 250, open groups fail with compile error 19.
 Character classes are evaluated to a `CharSet` while parsing, extended
 classes with their operators included, up to `ECLASS_NEST_LIMIT`, 15,
-levels. `Parser::get_ucp` reads `\p` and `\P` names, which `hc-ucd` looks
+levels. `Parser::get_ucp` reads `\p` and `\P` names, which `runicode` looks
 up, and gives a bare script name, such as `\p{Greek}`, the script
 extensions of that script, and `sc:` or `script=` the script alone.
 
@@ -191,6 +191,8 @@ literal byte, a failure steps back with `memrchr` to the last place where
 that byte follows, which skips the positions where the rest cannot start.
 A positive lookaround ends by cutting the stack back to the height at its
 start, which makes it atomic, and the non-atomic forms keep the stack.
+`Vm::ext_uni` runs `\X` over the grapheme breaks of `runicode` and ends a
+cluster where PCRE2 does, as [unicode-data.md](unicode-data.md) describes.
 
 `Call` copies all registers into `arena` and pushes a `CallFrame` with the
 return address and the position of the call. A call of a group that is

@@ -1,8 +1,8 @@
 #![allow(clippy::manual_is_multiple_of)]
 use std::sync::OnceLock;
 
+use digitan::BigUint;
 use hc_args::Subcommand;
-use hc_bigint::BigUint;
 use hc_error::Result;
 
 use crate::euclid::gcd;

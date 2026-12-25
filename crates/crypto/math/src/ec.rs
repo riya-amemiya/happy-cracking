@@ -1,5 +1,5 @@
+use digitan::{BigInt, BigUint};
 use hc_args::Subcommand;
-use hc_bigint::{BigInt, BigUint};
 use hc_error::{Context, Result};
 use std::collections::HashMap;
 

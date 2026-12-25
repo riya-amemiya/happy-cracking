@@ -38,7 +38,7 @@ fn main() {
 | `verify` | ECDSA P-256 and P-384 with SHA-256 or SHA-384, Ed25519, RSA PKCS#1 v1.5 and PSS with SHA-256, SHA-384, or SHA-512 on 2048 to 8192 bit keys, and the TLS signature schemes that map to them |
 | `random` | Random bytes from the ChaCha20 generator of `hc-noise`, whose key comes from `/dev/urandom`                                                  |
 
-AES-GCM, the P-256 and P-384 curves, DER parsing, and RSA and ECDSA verification are implemented in this crate. ChaCha20-Poly1305, X25519, and the Edwards25519 points come from `hc-noise`, the AES block cipher from `hc-aes`, the SHA-2 family from `sha2`, and big integer arithmetic for signature verification from `hc-bigint`.
+AES-GCM, the P-256 and P-384 curves, DER parsing, and RSA and ECDSA verification are implemented in this crate. ChaCha20-Poly1305, X25519, and the Edwards25519 points come from `hc-noise`, the AES block cipher from `hc-aes`, the SHA-2 family from `sha2`, and big integer arithmetic for signature verification from [`digitan`](https://crates.io/crates/digitan).
 
 The crate verifies signatures and does not make them, so it serves TLS clients that check servers and present no certificate of their own.
 

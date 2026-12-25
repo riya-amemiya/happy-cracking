@@ -10,7 +10,7 @@ mod imp {
             return None;
         }
         let s = std::str::from_utf8(raw).ok()?;
-        Some(hc_ucd::nfc(s).into_bytes())
+        Some(runicode::nfc(s).into_bytes())
     }
 }
 

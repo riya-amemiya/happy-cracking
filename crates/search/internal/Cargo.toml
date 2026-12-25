@@ -8,7 +8,6 @@ repository.workspace = true
 
 [dependencies]
 hc-args.workspace = true
-hc-base64.workspace = true
 hc-charset.workspace = true
 hc-crc32.workspace = true
 hc-find.workspace = true
@@ -16,15 +15,16 @@ hc-fs.workspace = true
 hc-gnu.workspace = true
 hc-grep.workspace = true
 hc-inflate.workspace = true
-hc-json.workspace = true
 hc-memchr.workspace = true
 hc-noise.workspace = true
 hc-par.workspace = true
 hc-pcre.workspace = true
 hc-re.workspace = true
-hc-ucd.workspace = true
-hc-url.workspace = true
 hc-walker.workspace = true
+ninjson.workspace = true
+radixty.workspace = true
+runicode.workspace = true
+uriel.workspace = true
 
 [lints]
 workspace = true

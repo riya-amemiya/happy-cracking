@@ -1,6 +1,6 @@
 use std::sync::OnceLock;
 
-use hc_bigint::BigUint;
+use digitan::BigUint;
 use hc_noise::edwards::Point;
 
 use crate::digest::HashAlg;

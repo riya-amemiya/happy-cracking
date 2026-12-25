@@ -119,8 +119,8 @@ impl<'a> AddAssign<&'a Stats> for Stats {
     }
 }
 
-impl hc_json::ToJson for Stats {
-    fn to_json(&self, out: &mut hc_json::Out<'_>) {
+impl ninjson::ToJson for Stats {
+    fn to_json(&self, out: &mut ninjson::Out<'_>) {
         out.object()
             .field("elapsed", &self.elapsed)
             .field("searches", &self.searches)

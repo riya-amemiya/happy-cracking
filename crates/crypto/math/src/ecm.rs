@@ -1,4 +1,4 @@
-use hc_bigint::{BigInt, BigUint};
+use digitan::{BigInt, BigUint};
 
 use crate::euclid::{extended_gcd, gcd};
 use crate::field::{Field, value};

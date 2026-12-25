@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use hc_bigint::{BigInt, BigUint};
+use digitan::{BigInt, BigUint};
 
 use crate::euclid::extended_gcd;
 

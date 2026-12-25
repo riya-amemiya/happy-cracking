@@ -11,7 +11,7 @@ hc-memchr.workspace = true
 hc-re.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-hc-ucd.workspace = true
+runicode.workspace = true
 
 [lints]
 workspace = true

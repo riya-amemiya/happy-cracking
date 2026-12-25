@@ -1,4 +1,4 @@
-use hc_bigint::{BigInt, BigUint};
+use digitan::{BigInt, BigUint};
 
 fn twos(n: &BigUint) -> u64 {
     n.trailing_zeros().unwrap_or(0)

@@ -14,7 +14,6 @@ flowchart LR
     hrg["hrg"] --> internal["hc-internal"]
     hfd["hfd"] --> internal
     internal --> args["hc-args as args"]
-    internal --> base64["hc-base64 as base64"]
     internal --> charset["hc-charset as encoding"]
     internal --> crc32["hc-crc32 as crc32"]
     internal --> find["hc-find as find"]
@@ -22,15 +21,16 @@ flowchart LR
     internal --> gnu["hc-gnu as gnu"]
     internal --> grep["hc-grep as grep"]
     internal --> inflate["hc-inflate as inflate"]
-    internal --> json["hc-json as json"]
     internal --> memchr["hc-memchr as memchr"]
     internal --> par["hc-par as par"]
     internal --> pcre["hc-pcre as pcre"]
     internal --> noise["hc-noise as noise"]
     internal --> re["hc-re as re"]
-    internal --> ucd["hc-ucd as ucd"]
-    internal --> url["hc-url as url"]
     internal --> walker["hc-walker as walker"]
+    internal --> ninjson["ninjson as json"]
+    internal --> radixty["radixty as base64"]
+    internal --> runicode["runicode as ucd"]
+    internal --> uriel["uriel as url"]
     find --> args
     find --> fs
     find --> gnu
@@ -38,27 +38,29 @@ flowchart LR
     find --> walker
     fs --> memchr
     fs --> re
-    fs --> ucd
+    fs --> runicode
     gnu --> memchr
     gnu --> re
     grep --> memchr
     grep --> re
-    grep --> json
+    grep --> ninjson
     grep --> par
     walker --> memchr
     walker --> re
     pcre --> memchr
     pcre --> re
-    pcre --> ucd
+    pcre --> runicode
     re --> memchr
-    re --> ucd
-    url --> ucd
+    re --> runicode
+    uriel --> runicode
 ```
 
-Each arrow is a dependency in a `Cargo.toml`. `hc-args`, `hc-base64`, `hc-charset`, `hc-crc32`,
-`hc-inflate`, `hc-json`, `hc-memchr`, `hc-noise`, `hc-par`, and `hc-ucd` depend on no other crate of the workspace. `hc-internal` re-exports
-`hc-ucd` as `hc_internal::ucd`, and `hc-pcre`
-also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
+Each arrow is a dependency in a `Cargo.toml`. `hc-args`, `hc-charset`,
+`hc-crc32`, `hc-inflate`, `hc-memchr`, `hc-noise`, and `hc-par` depend on no
+other crate of the workspace. `ninjson`, `radixty`, `runicode`, and `uriel` come from
+crates.io and have their own repositories and versions. `hc-internal`
+re-exports `runicode` as `hc_internal::ucd`, and `hc-pcre` also re-exports it
+as `hc_internal::pcre::ucd` and its `charset` module as
 `hc_internal::pcre::charset`.
 
 ## Modules
@@ -66,7 +68,7 @@ also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
 | Module | Crate and path | Main items | Topic |
 | --- | --- | --- | --- |
 | `args` | `hc-args`, `crates/search/args` | `Command`, `Spec`, `Group`, `Choice`, `Kind`, `Action`, `parse`, `Matches`, `Value`, `Stop`, and the `help` and `complete` modules, the table driven command line parser of `hc_internal::find` | [Command line parser](args.md) |
-| `base64` | `hc-base64`, `crates/search/base64` | `encode`, `decode`, `encode_url_safe`, `decode_url_safe`, and `Error` | [Encodings](encodings.md) |
+| `base64` | `radixty`, crates.io | `encode`, `decode`, `encode_url_safe`, `decode_url_safe`, and `Error` | [radixty](https://github.com/riya-amemiya/radixty/blob/main/docs/architecture.md) |
 | `crc32` | `hc-crc32`, `crates/search/crc32` | `checksum`, `fold_byte`, and `fold_chunk8` | [Hashes and JWT](hashes-and-jwt.md) |
 | `encoding` | `hc-charset`, `crates/search/charset` | `Encoding`, `Decoder`, `DecodeOptions`, `DecodeReader`, `decode_all`, and `CoderResult` | [Charset](charset.md) |
 | `find` | `hc-find`, `crates/search/find` | `run`, `main`, and `Positionals`, the find and fd command lines of `hfd` and `hfind` | [hfind](hfind.md) |
@@ -75,16 +77,16 @@ also re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
 | `grep` | `hc-grep`, `crates/search/grep` | The `bytes`, `matcher`, `regex`, `searcher`, and `printer` modules, and `Flags` | [Searcher and printer](searcher-and-printer.md) |
 | `ignore` | `hc-fs`, `crates/search/fs/src/ignore.rs` | `Ignore`, `load_ignore`, `glob_to_regex`, `read_ignore_file_with_limit`, and `MAX_IGNORE_FILE_BYTES` (16 MiB) | [Filesystem helpers](filesystem-helpers.md) |
 | `inflate` | `hc-inflate`, `crates/search/inflate` | `inflate`, `zlib`, `inflate_prefix`, `Prefix`, `inflate_pieces`, `deflate`, and `zlib_deflate` | [ZIP reader](zip.md) |
-| `json` | `hc-json`, `crates/search/json` | `ToJson`, `Key`, `Out`, `Object`, `Array`, `append`, `append_pretty`, `to_string`, `to_string_pretty`, `parse`, `to_value`, `Value`, `Number`, and `Error` | [JSON](json.md) |
+| `json` | `ninjson`, crates.io | `ToJson`, `Key`, `Out`, `Object`, `Array`, `append`, `append_pretty`, `to_string`, `to_string_pretty`, `parse`, `to_value`, `Value`, `Number`, and `Error` | [ninjson](https://github.com/riya-amemiya/ninjson/blob/main/docs/architecture.md) |
 | `memchr` | `hc-memchr`, `crates/search/memchr` | `memchr`, `memchr2`, `memchr3`, `memrchr`, `count`, `frequency`, and `memmem::Finder` | [Byte search](memchr.md) |
 | `nfc` | `hc-fs`, `crates/search/fs/src/nfc.rs` | `precomposed` | [Filesystem helpers](filesystem-helpers.md) |
 | `noise` | `hc-noise`, `crates/crypto/noise` | ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points, and the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake | [Noise](noise.md) |
 | `par` | `hc-par`, `crates/search/par` | `threads`, `on_helper`, `lease`, `Lease`, `scope`, `Scope`, `run`, `find_map_any`, `find_map_any_init`, `find_map_chunks`, `map`, `map_init`, and `Index` | [Parallel loops](parallel.md) |
 | `pcre` | `hc-pcre`, `crates/search/pcre` | `Regex`, `Config`, `MatchOptions`, `CaptureLocations`, `escape`, `Error`, `ucd`, and `charset` | [PCRE](pcre.md) |
 | `re` | `hc-re`, `crates/search/re` | `Regex`, `RegexBuilder`, `RegexSet`, `RegexSetBuilder`, `SetMatches`, `Match`, `Matches`, `CaptureLocations`, `escape`, and `Error` | [Regex engine](regex-engine.md) |
-| `ucd` | `hc-ucd`, `crates/search/ucd` | `general_category`, `grapheme_break`, the `GB_*` values, `decompose`, `Decomposition`, `compose`, `nfc`, `is_nfc`, `bidi_class`, `joining_type`, `idna`, and `Idna` | [Unicode data](unicode-data.md) |
+| `ucd` | `runicode`, crates.io | `general_category`, `grapheme_break`, the `GB_*` values, `decompose`, `Decomposition`, `compose`, `nfc`, `is_nfc`, `bidi_class`, `joining_type`, `idna`, and `Idna` | [Unicode data](unicode-data.md) |
 | `unixhome` | `hc-fs`, `crates/search/fs/src/unixhome.rs`, Unix only | `home_of`, `home_from_passwd_bytes`, `read_passwd_with_limit`, `read_passwd_file_with_limit`, and `MAX_PASSWD_FILE_BYTES` (16 MiB) | [Filesystem helpers](filesystem-helpers.md) |
-| `url` | `hc-url`, `crates/search/url` | `Url`, `Host`, and `ParseError` | [URL parser](url.md) |
+| `url` | `uriel`, crates.io | `Url`, `Host`, and `ParseError` | [uriel](https://github.com/riya-amemiya/uriel/blob/main/docs/architecture.md) |
 | `walker` | `hc-walker`, `crates/search/walker` | `WalkBuilder`, `DirEntry`, `WalkState`, `ParallelVisitor`, `ParallelVisitorBuilder`, `tree_threads`, `FileType`, `Error`, `Match`, and the `gitignore`, `glob`, `overrides`, and `types` modules | [Walker](walker.md) |
 
 `unixhome` sits behind `#[cfg(unix)]`, so `hc_internal::unixhome` does not
@@ -97,10 +99,10 @@ exist on other targets. `hc-fs` declares it the same way, and its
 `hc-internal`. `happy-cracking` and the crates under `crates/crypto/` and
 `crates/tools/` do not depend on it, and neither does the nested workspace
 in `fuzz/`, which depends on `crates/app/happy-cracking`. `hc-net` under
-`crates/tools/` takes `hc-url` and `hc-json` as direct dependencies for
+`crates/tools/` takes `uriel` and `ninjson` as direct dependencies for
 `httpload`, `hc-zip` under `crates/tools/` takes `hc-inflate` for the
 Deflate entries of `zipcrack`, and `hc-hash` under `crates/crypto/` takes
-`hc-json` for `jwt`. `hc-encoding` under `crates/crypto/` takes `hc-base64`
+`ninjson` for `jwt`. `hc-encoding` under `crates/crypto/` takes `radixty`
 for its `base64` module. `hc-hash` and `hc-zip` take `hc-crc32` for their
 CRC-32.
 `hc-hash` and `hc-cipher` under `crates/crypto/` and `hc-crack` under
@@ -124,9 +126,13 @@ Every package of the workspace takes its version from `[workspace.package]`
 in the root `Cargo.toml`, which is `2.2.0`. `[workspace.dependencies]` lists
 every `hc-*` crate with its path and an `=` requirement on that version, for
 example `hc-internal = { path = "crates/search/internal", version =
-"=2.2.0" }`. `hc-internal` names its seventeen crates with
+"=2.2.0" }`. `hc-internal` names its fourteen `hc-*` crates with
 `workspace = true`, so a release of `hc-internal` depends on the crates of
-the same release. A version change edits `[workspace.package]` and every `=`
+the same release. `digitan`, `ninjson`, `radixty`, `runicode`, and `uriel`
+carry a caret requirement in the same table and release on their own. The
+items that `hc-internal` re-exports from the last four are part of its
+public API, so a release of one of them that breaks its API is a breaking
+change of `hc-internal` too. A version change edits `[workspace.package]` and every `=`
 requirement together, and the README of `hc-internal` shows the version in
 its `[dependencies]` example.
 

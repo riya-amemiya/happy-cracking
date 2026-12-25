@@ -22,7 +22,7 @@ own `gitignore` module.
 | `unixhome` | `home_of`, the home directory of a named user | Unix only |
 
 The crate depends on `hc-re` for the regular expressions of the rules, on
-`hc-memchr`, and on macOS only on `hc-ucd`.
+`hc-memchr`, and on macOS only on `runicode`.
 
 ## A repository's ignore rules
 
@@ -225,10 +225,11 @@ The module comment of `nfc.rs` describes its input as the decomposed file
 names of macOS, UTF-8-MAC or NFD, and NFC as the form that stands for the
 UTF-8-MAC mapping of iconv that `core.precomposeunicode` of git uses.
 `nfc::precomposed` returns
-the NFC form of a name through `hc_ucd::nfc` on macOS, which
-[unicode-data.md](unicode-data.md) describes, and `None` for a name that is
-ASCII or not UTF-8, so the caller keeps its bytes. On every other system it
-returns `None` and the crate does not depend on `hc-ucd`. The callers ask
+the NFC form of a name through `runicode::nfc` on macOS, and `None` for a
+name that is ASCII or not UTF-8, so the caller keeps its bytes. On every
+other system it returns `None` and the crate does not depend on `runicode`.
+[unicode-data.md](unicode-data.md) names what the other crates read from
+`runicode`. The callers ask
 for it only when
 `RepoOpts::precompose` is set, in `child_rel` of
 `crates/app/hrg/src/gitfilter.rs` and in `crates/search/find/src/walk.rs`.
@@ -269,7 +270,7 @@ returns `None`.
 | `gitconfig::home_of` | `unixhome::home_of` | `None`, so `~user` does not expand |
 | `gitconfig::os_path` | The raw bytes of the value | The value read as lossy UTF-8 |
 | `nfc::precomposed` | NFC on macOS through `#[cfg(target_os = "macos")]`, `None` on other Unix systems | `None` |
-| `hc-ucd` | A dependency on macOS only | Not a dependency |
+| `runicode` | A dependency on macOS only | Not a dependency |
 
 ## Limits
 

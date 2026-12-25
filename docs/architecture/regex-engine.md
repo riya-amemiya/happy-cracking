@@ -5,7 +5,7 @@ search crates. It takes the syntax of the `regex` crate, searches byte
 slices, and returns the same leftmost-first matches. The crate root exports
 `Regex`, `RegexBuilder`, `RegexSet`, `RegexSetBuilder`, `SetMatches`,
 `SetMatchesIter`, `Match`, `CaptureLocations`, `Error`, and `escape`. It
-reads its Unicode data from `hc-ucd` and searches bytes and substrings with
+reads its Unicode data from `runicode` and searches bytes and substrings with
 `hc-memchr`. The `regex` crate is only a dev-dependency, which the tests and the
 benchmark compare with.
 
@@ -90,7 +90,7 @@ concatenations and joins adjacent literals into one, so `panicked` is one
 `Literal`. Classes are resolved while parsing. `Class::Unicode` holds sorted
 code point ranges and `Class::Bytes` holds byte ranges, which the parser
 writes when the `u` flag is off. Bracket operators `&&`, `--`, and `~~`, `\p`,
-and case folding run on `hc_ucd::charset::CharSet` through `unicode.rs`. A
+and case folding run on `runicode::charset::CharSet` through `unicode.rs`. A
 literal under the `i` flag becomes the class of its case forms. `.` leaves
 out the line terminator, or `\r` and `\n` under the `R` flag.
 
@@ -414,7 +414,7 @@ property, in that order. The keys `gc`, `sc`, `scx`, `age`, `gcb`, `sb`, and
 
 | Source                       | Properties                                                                                   |
 | ---------------------------- | -------------------------------------------------------------------------------------------- |
-| `hc_ucd::property_ranges`    | General categories, scripts, script extensions, and most binary properties                  |
+| `runicode::property_ranges`  | General categories, scripts, script extensions, and most binary properties                  |
 | `tables.rs` of `hc-re`       | `Age`, `Grapheme_Cluster_Break`, `Sentence_Break`, `Word_Break`, and ten binary properties  |
 | `unicode.rs`                 | `any`, `assigned`, `ascii`, and 42 long category names that `GENERAL_CATEGORY_ALIASES` maps to short ones |
 
@@ -424,9 +424,9 @@ points whose extension list is empty or names that script. `\d` is `Nd`,
 `Nd`, `Pc`, and `Join_Control`. Each of the three is built once in a
 `OnceLock`. Case folding calls `CharSet::case_closure` with Unicode folding
 on, no ASCII restriction, and no Turkish casing. `tables.rs` keeps its own
-`Bidi_Mirrored`, which `binary` reads before `hc-ucd`, because `hc-ucd`
-defines it as PCRE2 does. [unicode-data.md](unicode-data.md) describes the
-tables of `hc-ucd`.
+`Bidi_Mirrored`, which `binary` reads before `runicode`, because `runicode`
+defines it as PCRE2 does. [unicode-data.md](unicode-data.md) describes what
+the engines read from `runicode`.
 
 ## Leftmost-first semantics
 

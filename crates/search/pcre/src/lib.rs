@@ -17,8 +17,8 @@ use std::sync::Arc;
 pub use error::Error;
 #[cfg(test)]
 pub use error::ErrorKind;
-pub use hc_ucd as ucd;
-pub use hc_ucd::charset;
+pub use runicode as ucd;
+pub use runicode::charset;
 
 use compile::LookInfo;
 use prefilter::Prefilter;
