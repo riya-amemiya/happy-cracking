@@ -50,6 +50,7 @@ A WinZip AES entry is decrypted with `HybridAes` of `hc-aes`. When `hc-par` allo
 - [`hc-aes`](https://crates.io/crates/hc-aes): the AES of the WinZip AES entries of this crate
 
 - [`hc-crack`](https://crates.io/crates/hc-crack): password cracking whose `zipcrack` module reads archives with this crate
+- [`hc-crc32`](https://crates.io/crates/hc-crc32): the CRC-32 of the entries and of the ZipCrypto keys
 - [`hc-inflate`](https://crates.io/crates/hc-inflate): the Deflate decoder of this crate
 
 ## License

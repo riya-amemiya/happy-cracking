@@ -3,8 +3,6 @@ use std::sync::LazyLock;
 use hc_args::Subcommand;
 use hc_error::{Context, Result};
 
-use crate::crc32;
-
 #[derive(Subcommand)]
 pub enum Crc32ForgeAction {
     #[command(about = "Compute 4 bytes to append to data so the result has a target CRC32")]
@@ -63,11 +61,6 @@ const HEX_NIBBLE: [u8; 256] = {
     table
 };
 
-fn crc32_update(crc: u32, byte: u8, table: &[u32; 256]) -> u32 {
-    let index = ((crc ^ u32::from(byte)) & 0xFF) as usize;
-    (crc >> 8) ^ table[index]
-}
-
 fn crc32_internal_from_hex(hex_str: &str, max_bytes: usize) -> Result<u32> {
     let hex_str = bounded_crc32_hex(hex_str, max_bytes)?;
     let bytes = hex_str.as_bytes();
@@ -86,7 +79,7 @@ fn crc32_internal_from_hex(hex_str: &str, max_bytes: usize) -> Result<u32> {
             }
             *slot = (hi << 4) | lo;
         }
-        crc = crc32::fold_chunk8(crc, decoded);
+        crc = hc_crc32::fold_chunk8(crc, decoded);
     }
     for &[hi_ch, lo_ch] in rest.as_chunks::<2>().0 {
         let hi = HEX_NIBBLE[hi_ch as usize];
@@ -94,7 +87,7 @@ fn crc32_internal_from_hex(hex_str: &str, max_bytes: usize) -> Result<u32> {
         if hi == 0xFF || lo == 0xFF {
             return Err(crc32_hex_error(hex_str));
         }
-        crc = crc32::fold_byte(crc, (hi << 4) | lo);
+        crc = hc_crc32::fold_byte(crc, (hi << 4) | lo);
     }
     Ok(crc)
 }
@@ -127,9 +120,8 @@ pub fn run(action: Crc32ForgeAction) -> Result<()> {
             let mut crc = crc32_internal_from_hex(&input, MAX_CRC32_FORGE_BYTES)?;
             let suffix_bytes = decode_crc32_hex_with_limit(&suffix, MAX_CRC32_FORGE_BYTES)?;
             let target_crc = parse_crc32_target(&target)?;
-            let table = &*CRC32_TABLE;
             for &byte in &suffix_bytes {
-                crc = crc32_update(crc, byte, table);
+                crc = hc_crc32::fold_byte(crc, byte);
             }
             let actual = crc ^ 0xFFFF_FFFF;
             if actual == target_crc {
@@ -142,24 +134,8 @@ pub fn run(action: Crc32ForgeAction) -> Result<()> {
     Ok(())
 }
 
-// CRC32 polynomial (reversed, IEEE 802.3).
-const CRC32_POLY: u32 = 0xEDB8_8320;
-
-static CRC32_TABLE: LazyLock<[u32; 256]> = LazyLock::new(|| {
-    let mut table = [0u32; 256];
-    for i in 0..256u32 {
-        let mut crc = i;
-        for _ in 0..8 {
-            if crc & 1 != 0 {
-                crc = (crc >> 1) ^ CRC32_POLY;
-            } else {
-                crc >>= 1;
-            }
-        }
-        table[i as usize] = crc;
-    }
-    table
-});
+static CRC32_TABLE: LazyLock<[u32; 256]> =
+    LazyLock::new(|| std::array::from_fn(|byte| hc_crc32::fold_byte(0, byte as u8)));
 
 static INV_TABLE: LazyLock<[u8; 256]> = LazyLock::new(|| {
     let table = &*CRC32_TABLE;
@@ -172,7 +148,7 @@ static INV_TABLE: LazyLock<[u8; 256]> = LazyLock::new(|| {
 
 #[must_use]
 pub fn crc32_compute(data: &[u8]) -> u32 {
-    crc32::compute_bytes(data)
+    hc_crc32::checksum(data)
 }
 
 pub fn forge_crc32_hex(hex_str: &str, target_crc: u32) -> Result<[u8; 4]> {
@@ -226,7 +202,7 @@ fn forge_from_internal_state(crc_after_data: u32, target_crc: u32) -> [u8; 4] {
 
 #[must_use]
 pub fn forge_crc32(data: &[u8], target_crc: u32) -> [u8; 4] {
-    let crc_after_data = crc32::compute_bytes(data) ^ 0xFFFF_FFFF;
+    let crc_after_data = hc_crc32::checksum(data) ^ 0xFFFF_FFFF;
     forge_from_internal_state(crc_after_data, target_crc)
 }
 

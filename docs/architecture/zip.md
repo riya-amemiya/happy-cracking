@@ -4,10 +4,10 @@
 password against an encrypted entry, and decrypts and decompresses an entry
 with an output limit. `zipcrack` of `hc-crack` runs every attack on it, as
 [cracking.md](cracking.md) describes. It takes the AES block cipher from
-`hc-aes`, SHA-1 from `hc-digest`, CRC-32 and HMAC from `hc-hash`, the
-DEFLATE decoder from `hc-inflate`, in `crates/search/inflate`, which depends
-on no crate and which `hc-internal` re-exports as `hc_internal::inflate`, and
-the number of threads from `hc-par`. Neither `hc-zip` nor `hc-inflate` has
+`hc-aes`, SHA-1 from `hc-digest`, HMAC from `hc-hash`, CRC-32 from
+`hc-crc32`, the DEFLATE decoder from `hc-inflate`, in
+`crates/search/inflate`, which depends on no crate and which `hc-internal`
+re-exports as `hc_internal::inflate`, and the number of threads from `hc-par`. Neither `hc-zip` nor `hc-inflate` has
 `unsafe`.
 
 ```mermaid
@@ -17,9 +17,9 @@ flowchart TD
     lib --> zipcrypto["zipcrypto: Keys, check, Body"]
     lib --> winzip["winzip: Prf, check, Session, decrypt, inflate, ctr"]
     lib -- "inflate_prefix" --> inflate["hc-inflate"]
-    zipcrypto -- "crc32::fold_byte" --> hash["hc-hash"]
-    lib -- "crc32::compute_bytes" --> hash
-    winzip -- "hmac::hmac" --> hash
+    zipcrypto -- "fold_byte" --> crc32["hc-crc32"]
+    lib -- "checksum" --> crc32
+    winzip -- "hmac::hmac" --> hash["hc-hash"]
     winzip -- "sha1::compress" --> digest["hc-digest"]
     winzip --> aes["hc-aes HybridAes"]
     winzip -- "inflate_pieces" --> inflate
@@ -67,7 +67,7 @@ as ASCII.
 
 `Entry::check` reads only the start of the data. For ZipCrypto, `Keys`
 holds the three keys of PKWARE's APPNOTE, which `update` folds a byte into
-with `crc32::fold_byte` of `hc-hash` and the multiplier `0x0808_8405`. The
+with `fold_byte` of `hc-crc32` and the multiplier `0x0808_8405`. The
 keys start from the password, decrypt the 12-byte header, and the last
 plain byte is compared with the high byte of the CRC-32, or of the
 modification time when flag bit 3 announces a data descriptor, as the
@@ -149,9 +149,9 @@ flowchart TD
 
 A Stored entry is copied when it fits the limit, and a Deflate entry is
 decoded with the size of the entry as the expected size, so the output is
-allocated once. The CRC-32 of the output comes from `crc32::compute_bytes`
-of `hc-hash`, which runs four slice-by-8 states over four 4 KiB lanes of
-each 16 KiB block and joins them, as [hashes-and-jwt.md](hashes-and-jwt.md)
+allocated once. The CRC-32 of the output comes from `checksum` of `hc-crc32`,
+which runs four slice-by-8 states over four 4 KiB lanes of each 16 KiB block
+and joins them, as [hashes-and-jwt.md](hashes-and-jwt.md)
 describes.
 
 ## DEFLATE
