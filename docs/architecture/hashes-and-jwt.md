@@ -246,7 +246,7 @@ flowchart TD
     alg --> vul["find_vulnerabilities"]
     alg --> crack["crack: HS256, HS384, or HS512 only"]
     crack --> words["Wordlist through read_jwt_bytes_with_limit, chunks of 64 KiB cut at newlines"]
-    words --> mac["HmacCheck and hmac::ct_eq for each line"]
+    words --> mac["HmacCheck and hmac::ct_eq for each line, or crack_lanes for eight lines"]
     decode --> none["forge_none: payload kept, alg none, empty signature"]
     decode --> confuse["forge_alg_confusion: alg replaced, HMAC with the key file"]
 ```
@@ -301,7 +301,18 @@ padded key followed by the signing input, and the outer padded key followed
 by room for the inner digest, in two buffers that it reuses for every
 secret. `HmacCheck::matches` writes the two padded keys, with a key longer
 than the block replaced by its digest, hashes each buffer once with
-`Digest::digest`, and compares the MAC with `hmac::ct_eq`.
+`Digest::digest`, and compares the MAC with `hmac::ct_eq`. When
+`Digest::batched` of the digest is `true`, which it is on a CPU where the
+SHA compression has no fast path, as [digests.md](digests.md) describes,
+`crack_lanes` takes the secrets eight at a time instead. It keeps one
+`HmacCheck` for each lane, writes the padded keys of the eight secrets with
+`HmacCheck::key`, hashes the eight inner buffers with one call of
+`Digest::digest_lanes` and the eight outer buffers with another, and
+returns the first secret of the group whose MAC matches. A last group of
+fewer secrets fills its other lanes with its first secret and never reports
+them. The unit tests of `jwt.rs` call `crack_lanes` for HS256, HS384, and
+HS512, with a secret longer than a block and with a secret in the last
+group.
 `find_map_any` returns the secret of any matching line. `HmacCheck` and
 `hs_mac` use a block of 64 bytes for HS256 and 128 bytes for HS384 and
 HS512. `jwt.rs` carries its own `hmac_digest`, which follows the same

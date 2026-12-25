@@ -5,8 +5,8 @@ use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 
 use hc_aes::HybridAes;
-use hc_digest::sha1::{INIT, compress};
-use hc_digest::{Digest, Sha1};
+use hc_digest::sha1::{INIT, compress, compress_lanes};
+use hc_digest::{Digest, LANES, Sha1};
 
 use crate::Strength;
 
@@ -110,6 +110,84 @@ pub(crate) fn check(data: &[u8], password: &[u8], strength: Strength) -> bool {
     };
     let (index, at) = verifier_at(strength);
     Prf::new(password).block(salt, index)[at..at + VERIFIER] == *verifier
+}
+
+type Words = [[u32; LANES]; 5];
+
+fn keyed(keys: &[[u8; 64]; LANES], pad: u8) -> Words {
+    let mut state = INIT.map(|word| [word; LANES]);
+    let block: [[u32; LANES]; 16] = from_fn(|n| {
+        from_fn(|lane| {
+            let bytes: [u8; 4] = from_fn(|at| keys[lane][4 * n + at] ^ pad);
+            u32::from_be_bytes(bytes)
+        })
+    });
+    compress_lanes(&mut state, &block);
+    state
+}
+
+fn mac_lanes(inner: &Words, outer: &Words, block: &mut [[u32; LANES]; 16]) -> Words {
+    let mut state = *inner;
+    compress_lanes(&mut state, block);
+    block[..5].copy_from_slice(&state);
+    block[5] = [0x8000_0000; LANES];
+    block[6..15].fill([0; LANES]);
+    block[15] = [(64 + 20) * 8; LANES];
+    let mut state = *outer;
+    compress_lanes(&mut state, block);
+    block[..5].copy_from_slice(&state);
+    state
+}
+
+fn block_lanes(passwords: [&[u8]; LANES], salt: &[u8], index: u32) -> [[u8; BLOCK]; LANES] {
+    let keys = passwords.map(|password| {
+        let mut key = [0; 64];
+        if let Some(slot) = key.get_mut(..password.len()) {
+            slot.copy_from_slice(password);
+        } else {
+            key[..BLOCK].copy_from_slice(&Sha1::digest(password));
+        }
+        key
+    });
+    let inner = keyed(&keys, 0x36);
+    let outer = keyed(&keys, 0x5c);
+    let mut first = [0; 64];
+    let length = salt.len() + 4;
+    first[..salt.len()].copy_from_slice(salt);
+    first[salt.len()..length].copy_from_slice(&index.to_be_bytes());
+    first[length] = 0x80;
+    first[56..].copy_from_slice(&((64 + length as u64) * 8).to_be_bytes());
+    let bytes = first.as_chunks::<4>().0;
+    let mut block: [[u32; LANES]; 16] = from_fn(|n| [u32::from_be_bytes(bytes[n]); LANES]);
+    let mut sum = mac_lanes(&inner, &outer, &mut block);
+    for _ in 1..ITERATIONS {
+        let next = mac_lanes(&inner, &outer, &mut block);
+        for (sum, next) in sum.iter_mut().zip(next) {
+            *sum = from_fn(|lane| sum[lane] ^ next[lane]);
+        }
+    }
+    from_fn(|lane| {
+        let mut out = [0; BLOCK];
+        for (out, word) in out.as_chunks_mut::<4>().0.iter_mut().zip(sum) {
+            *out = word[lane].to_be_bytes();
+        }
+        out
+    })
+}
+
+pub(crate) fn check_lanes(
+    data: &[u8],
+    passwords: [&[u8]; LANES],
+    strength: Strength,
+) -> [bool; LANES] {
+    if !Sha1::batched() {
+        return passwords.map(|password| check(data, password, strength));
+    }
+    let Some(Parts { salt, verifier, .. }) = Parts::split(data, strength) else {
+        return [false; LANES];
+    };
+    let (index, at) = verifier_at(strength);
+    block_lanes(passwords, salt, index).map(|block| block[at..at + VERIFIER] == *verifier)
 }
 
 struct Derivation<'a> {
@@ -326,4 +404,32 @@ pub(crate) fn inflate(
             out
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn block_lanes_matches_block_for_every_salt_length() {
+        let long = [0x61; 80];
+        let passwords: [&[u8]; LANES] = [
+            b"",
+            b"a",
+            b"s3cret",
+            b"flag{winzip}",
+            &long[..63],
+            &long[..64],
+            &long[..65],
+            &long,
+        ];
+        let salt: [u8; 16] = from_fn(|at| (at * 17 + 3) as u8);
+        for (length, index) in [(8, 2), (12, 3), (16, 4), (16, 1)] {
+            assert_eq!(
+                block_lanes(passwords, &salt[..length], index),
+                passwords.map(|password| Prf::new(password).block(&salt[..length], index)),
+                "salt of {length} bytes, block {index}"
+            );
+        }
+    }
 }

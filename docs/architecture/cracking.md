@@ -9,7 +9,8 @@ is a command of `UtilitiesCommands`. `wordgen` is also the candidate source of
 random sampling from it, and `hashcrack brute` reads its character set
 through `wordgen::normalize_charset`. Every search runs on `hc-par`. The crate
 depends on `hc-digest` for the digests, of which `hashcrack` computes MD4
-and MD5 eight candidates at a time with `Digest::digest_lanes`, `hc-zip` for
+and MD5, and SHA-1, SHA-256, and SHA-512 on a CPU without a fast path for
+them, eight candidates at a time with `Digest::digest_lanes`, `hc-zip` for
 the archives, `hc-noise` for the random indices,
 `hc-par` for the parallel searches, and `hc-encoding` for hex. The options and messages of the commands are in the user
 guides [Cracking](../readme/cracking.md) and
@@ -129,9 +130,12 @@ than `MAX_SALT_LEN` bytes.
 ### Batches
 
 `Batch` holds `LANES`, 8, input buffers. `Batch::push` writes the next
-candidate with its salt into the next buffer. For `sha1`, `sha256`, and
-`sha512`, it hashes that buffer at once with `Digest::digest` and compares
-the digest with the target. For `md5`, `md4`, and `ntlm`, whose
+candidate with its salt into the next buffer. `Batch::new` reads
+`Digest::batched` of the algorithm, which is `true` for `md5`, `md4`, and
+`ntlm`, and for `sha1`, `sha256`, and `sha512` on a CPU where the SHA
+compression has no fast path, as [digests.md](digests.md) describes. When
+it is `false`, `push` hashes that buffer at once with `Digest::digest` and
+compares the digest with the target. When it is `true`, so that
 `digest_lanes` computes eight messages together, it records where the
 candidate starts and ends and hashes the eight buffers with one call of
 `Digest::digest_lanes` once all are filled. `Batch::flush` hashes a batch
@@ -143,8 +147,11 @@ little-endian order before MD4. Each mode splits its work into chunks, gives
 every chunk its own `Batch`, and flushes the batch at the end of the chunk.
 `dict`, `rule`, `brute`, and `mask` hand a finished candidate to
 `Batch::check`, which hashes an unsalted `sha1`, `sha256`, or `sha512`
-candidate where it lies, without copying it into a buffer, and passes every
-other candidate to `Batch::push`.
+candidate where it lies, without copying it into a buffer, when `batched`
+is `false`, and passes every other candidate to `Batch::push`. The unit
+tests of `hashcrack.rs` run a `Batch` with `batched` set for the three SHA
+algorithms, with and without a salt, so the path is tested on a CPU that
+does not take it.
 
 ### Wordlists
 
@@ -320,13 +327,24 @@ up to `MAX_ZIP_BYTES`, 64 MiB, and reads it with `hc-zip`, whose reader and
 decryption [zip.md](zip.md) describes. `dict`, `brute`, `mask`, and
 `random` parse the archive once with `open`, which keeps it only when it
 holds 10,000 entries or fewer and the data of every entry can be read, and
-check each candidate against that `Archive` with `verify`.
+check the candidates against that `Archive` in groups of `LANES`, 8, with
+`verify_group`. It passes the group to `Entry::check_lanes` of the first
+encrypted entry, which for WinZip AES derives the eight password verifiers
+together on a CPU without SHA instructions, as [zip.md](zip.md) describes,
+and calls `verify` in order for each candidate that passes. `dict` cuts the
+wordlist into groups with `find_map_chunks`, `brute` and `mask` build the
+candidates of a group from eight consecutive indices, and `random` draws
+eight candidates for each group and fewer for the last, so the number of
+attempts stays `--count`.
 `verify_password_with_limit` parses the bytes itself on each call. The
 tests build their archives with `AesMode::Aes256` of the `zip` crate, a
 dev-dependency.
 
 ```mermaid
 flowchart TD
+    group["group of up to 8 candidates"] --> screen{"Entry::check_lanes of the first encrypted entry"}
+    screen -- "no encrypted entry, or the candidate fails" --> reject
+    screen -- "the candidate passes" --> candidate
     candidate["candidate password"] --> enc{"an encrypted entry"}
     enc -- no --> reject["false"]
     enc -- yes --> check{"Entry::check passes on every encrypted entry"}

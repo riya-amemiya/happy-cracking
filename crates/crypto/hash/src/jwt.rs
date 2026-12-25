@@ -1,5 +1,5 @@
 use hc_args::Subcommand;
-use hc_digest::{Digest, Sha256, Sha384, Sha512};
+use hc_digest::{Digest, LANES, Sha256, Sha384, Sha512};
 use hc_encoding::base64::{decode_url_safe, encode_url_safe};
 use hc_error::{Context, Result};
 use std::fmt::Write as _;
@@ -331,7 +331,7 @@ impl<'a, D: Digest> HmacCheck<'a, D> {
         }
     }
 
-    fn matches(&mut self, secret: &[u8]) -> bool {
+    fn key(&mut self, secret: &[u8]) {
         let pads = (
             &mut self.inner[..D::BLOCK_SIZE],
             &mut self.outer[..D::BLOCK_SIZE],
@@ -341,6 +341,10 @@ impl<'a, D: Digest> HmacCheck<'a, D> {
         } else {
             fill_pads(pads, secret);
         }
+    }
+
+    fn matches(&mut self, secret: &[u8]) -> bool {
+        self.key(secret);
         let inner = D::digest(&self.inner);
         self.outer[D::BLOCK_SIZE..].copy_from_slice(inner.as_ref());
         ct_eq(self.expected, D::digest(&self.outer).as_ref())
@@ -374,11 +378,44 @@ fn crack_with<'a, D: Digest>(
     expected: &[u8],
     secrets: impl Iterator<Item = &'a [u8]>,
 ) -> Option<String> {
-    let mut check = HmacCheck::<D>::new(msg, expected);
-    secrets
+    let secrets = secrets
         .map(|line| line.strip_suffix(b"\r").unwrap_or(line))
-        .find(|secret| !secret.is_empty() && check.matches(secret))
-        .map(|secret| String::from_utf8_lossy(secret).into_owned())
+        .filter(|secret| !secret.is_empty());
+    if D::batched() {
+        crack_lanes::<D>(msg, expected, secrets)
+    } else {
+        let mut check = HmacCheck::<D>::new(msg, expected);
+        secrets.into_iter().find(|secret| check.matches(secret))
+    }
+    .map(|secret| String::from_utf8_lossy(secret).into_owned())
+}
+
+fn crack_lanes<'a, D: Digest>(
+    msg: &[u8],
+    expected: &[u8],
+    mut secrets: impl Iterator<Item = &'a [u8]>,
+) -> Option<&'a [u8]> {
+    let mut checks: [HmacCheck<'_, D>; LANES] =
+        std::array::from_fn(|_| HmacCheck::new(msg, expected));
+    loop {
+        let group: [Option<&[u8]>; LANES] = std::array::from_fn(|_| secrets.next());
+        let first = group[0]?;
+        for (check, secret) in checks.iter_mut().zip(group) {
+            check.key(secret.unwrap_or(first));
+        }
+        let inner = D::digest_lanes(std::array::from_fn(|lane| checks[lane].inner.as_slice()));
+        for (check, inner) in checks.iter_mut().zip(inner) {
+            check.outer[D::BLOCK_SIZE..].copy_from_slice(inner.as_ref());
+        }
+        let outer = D::digest_lanes(std::array::from_fn(|lane| checks[lane].outer.as_slice()));
+        let hit = outer
+            .iter()
+            .zip(group)
+            .find_map(|(mac, secret)| secret.filter(|_| ct_eq(expected, mac.as_ref())));
+        if hit.is_some() {
+            return hit;
+        }
+    }
 }
 
 fn line_start(bytes: &[u8], at: usize) -> usize {
@@ -459,4 +496,72 @@ pub fn crack_hmac_secret_list(token: &str, secrets: &[&str]) -> Result<Option<St
             chunk.iter().map(|secret| secret.as_bytes()),
         )
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn secrets(long: &[u8]) -> Vec<&[u8]> {
+        let mut list: Vec<&[u8]> = vec![
+            b"password",
+            b"123456",
+            b"admin",
+            b"letmein",
+            b"qwerty",
+            b"jwt",
+            b"hunter2",
+            b"key",
+            b"secret",
+            b"changeme",
+            b"root",
+            b"toor",
+            b"flag{hs}",
+        ];
+        list.push(long);
+        list.extend_from_slice(&[b"tail".as_slice(), b"last"]);
+        list
+    }
+
+    fn found<D: Digest>(secret: &[u8], long: &[u8]) -> Option<Vec<u8>> {
+        let message = b"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJjdGYifQ";
+        let expected = hmac_digest::<D>(secret, message, D::BLOCK_SIZE);
+        crack_lanes::<D>(message, &expected, secrets(long).into_iter()).map(<[u8]>::to_vec)
+    }
+
+    #[test]
+    fn crack_lanes_finds_a_secret_in_the_first_group() {
+        let long = [0x6b; 200];
+        assert_eq!(
+            found::<Sha256>(b"hunter2", &long),
+            Some(b"hunter2".to_vec())
+        );
+        assert_eq!(
+            found::<Sha384>(b"hunter2", &long),
+            Some(b"hunter2".to_vec())
+        );
+        assert_eq!(
+            found::<Sha512>(b"hunter2", &long),
+            Some(b"hunter2".to_vec())
+        );
+    }
+
+    #[test]
+    fn crack_lanes_finds_a_secret_longer_than_a_block() {
+        let long = [0x6b; 200];
+        assert_eq!(found::<Sha256>(&long, &long), Some(long.to_vec()));
+        assert_eq!(found::<Sha512>(&long, &long), Some(long.to_vec()));
+    }
+
+    #[test]
+    fn crack_lanes_finds_a_secret_in_the_last_partial_group() {
+        let long = [0x6b; 200];
+        assert_eq!(found::<Sha256>(b"last", &long), Some(b"last".to_vec()));
+    }
+
+    #[test]
+    fn crack_lanes_finds_nothing_for_another_secret() {
+        let long = [0x6b; 200];
+        assert_eq!(found::<Sha256>(b"absent", &long), None);
+    }
 }

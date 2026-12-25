@@ -2,7 +2,7 @@ use crate::wordgen;
 use hc_args::Subcommand;
 use hc_error::{Context, Result};
 use hc_noise::random::{Below, Rng};
-use hc_zip::Archive;
+use hc_zip::{Archive, LANES};
 use std::fmt::Write as _;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -254,11 +254,30 @@ fn verify(archive: &Archive<'_>, password: &str, max_uncompressed: u64) -> bool 
     true
 }
 
+fn verify_group<S: AsRef<str>>(archive: &Archive<'_>, candidates: &[S]) -> Option<usize> {
+    let first = candidates.first()?.as_ref().as_bytes();
+    let screen = archive
+        .entries()
+        .iter()
+        .find(|entry| entry.encrypted())?
+        .check_lanes(std::array::from_fn(|lane| {
+            candidates
+                .get(lane)
+                .map_or(first, |candidate| candidate.as_ref().as_bytes())
+        }));
+    candidates
+        .iter()
+        .zip(screen)
+        .position(|(candidate, passed)| {
+            passed && verify(archive, candidate.as_ref(), MAX_VERIFY_UNCOMPRESSED)
+        })
+}
+
 #[must_use]
 pub fn dict_attack(zip_bytes: &[u8], words: &[&str]) -> Option<String> {
     let archive = open(zip_bytes, MAX_ZIP_ENTRIES)?;
-    hc_par::find_map_any(words.len(), |index| {
-        verify(&archive, words[index], MAX_VERIFY_UNCOMPRESSED).then(|| words[index].to_string())
+    hc_par::find_map_chunks(words, LANES, |group| {
+        verify_group(&archive, group).map(|lane| group[lane].to_string())
     })
 }
 
@@ -344,18 +363,22 @@ pub fn random_attack(
     let Some(archive) = open(zip_bytes, MAX_ZIP_ENTRIES) else {
         return Ok(None);
     };
+    let width = LANES as u64;
     let found = hc_par::find_map_any_init(
-        count,
+        count.div_ceil(width),
         || {
             (
                 source.lock().unwrap_or_else(PoisonError::into_inner).fork(),
-                String::with_capacity(length),
+                std::array::from_fn::<_, LANES, _>(|_| String::with_capacity(length)),
                 vec![0; length],
             )
         },
-        |(rng, candidate, indices), _| {
-            wordgen::append_random(candidate, &chars, indices, &pick, rng);
-            verify(&archive, candidate, MAX_VERIFY_UNCOMPRESSED).then(|| candidate.clone())
+        |(rng, candidates, indices), group| {
+            let filled = usize::try_from((count - group * width).min(width)).unwrap_or(LANES);
+            for candidate in &mut candidates[..filled] {
+                wordgen::append_random(candidate, &chars, indices, &pick, rng);
+            }
+            verify_group(&archive, &candidates[..filled]).map(|lane| candidates[lane].clone())
         },
     );
     Ok(found)
@@ -366,13 +389,13 @@ fn search_indexed(
     total: u128,
     candidate_at: impl Fn(u128) -> String + Sync,
 ) -> Option<String> {
-    hc_par::find_map_any(total, |index| {
-        let candidate = candidate_at(index);
-        if verify(archive, &candidate, MAX_VERIFY_UNCOMPRESSED) {
-            Some(candidate)
-        } else {
-            None
-        }
+    let width = LANES as u128;
+    hc_par::find_map_any(total.div_ceil(width), |group| {
+        let start = group * width;
+        let mut candidates: Vec<String> = (start..(start + width).min(total))
+            .map(&candidate_at)
+            .collect();
+        verify_group(archive, &candidates).map(|lane| candidates.swap_remove(lane))
     })
 }
 
