@@ -57,3 +57,19 @@ fn auto_pollard_rho_small_semiprime() {
     let result = rsa::auto_attack(&n, &e, Some(&c), 10_000, 100_000).unwrap();
     assert_eq!(result.m.unwrap(), m);
 }
+
+#[test]
+fn auto_ecm_two_48_bit_primes() {
+    let prime_from = |start: u128| (start..).find(|&n| hc_math::primes::is_prime(n)).unwrap();
+    let p = BigUint::from(prime_from(1 << 47));
+    let q = BigUint::from(prime_from((1 << 48) - (1 << 40)));
+    let n = &p * &q;
+    let e = BigUint::from(65537u32);
+    let m = BigUint::from_bytes_be(b"flag{ecm}");
+    let c = rsa::big_modpow(&m, &e, &n).unwrap();
+
+    let result = rsa::auto_attack(&n, &e, Some(&c), 100, 1000).unwrap();
+
+    assert_eq!(result.method, "ecm");
+    assert_eq!(result.m.unwrap(), m);
+}

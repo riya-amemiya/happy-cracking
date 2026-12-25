@@ -4,14 +4,16 @@
 `hc_args::Subcommand` enum and a `run` function, and the private module
 `euclid` holds the GCD and the extended GCD of big integers that they share.
 The private modules `field`, `curve`, and `table` hold the arithmetic and
-the search of [Baby steps on fixed limbs](#baby-steps-on-fixed-limbs).
+the search of [Baby steps on fixed limbs](#baby-steps-on-fixed-limbs), and
+`ecm` the elliptic curve method of
+[Primality and factorization](#primality-and-factorization).
 `crates/app/happy-cracking/src/main.rs` wires `math`, `primes`, and
 `numconv` in `UtilitiesCommands`, `rsa` in `HashCryptoCommands`, and `ec`
 and `dh` in `AdvancedCryptoCommands`. The crate depends on `hc-encoding` of
 the workspace for hex output, on `hc-bigint` of the workspace for its big
 integers, the `BigUint` and `BigInt` that [Big integers](bigint.md)
 describes, and on `hc-par` of the workspace for the curves that the
-elliptic curve method of `primes` tries on several threads and for the
+elliptic curve methods of `primes` try on several threads and for the
 threads of `ec pohlig-hellman`. `euclid::gcd` is Stein's binary
 GCD on `BigUint`, and `euclid::extended_gcd` runs the extended Euclidean
 algorithm on `BigInt` and returns a non-negative GCD with its Bezout
@@ -38,7 +40,7 @@ flowchart LR
     adv --> dh["dh"]
     pr -- "Montgomery, Montgomery64" --> mt
     pr -- "find_map_any" --> par["hc-par"]
-    rsa -- "pollard_rho_biguint" --> pr
+    rsa -- "pollard_rho_biguint, ecm_biguint" --> pr
     ec -- "factorize_biguint" --> pr
 ```
 
@@ -210,13 +212,62 @@ find it. `primes_dos.rs` requires the factorization of
 
 `factorize_biguint` extends this to numbers above `u128::MAX`. A part that
 fits in `u128` goes to `factorize`. A larger part goes to
-`pollard_rho_biguint`, which tries `c` from 1 to 19 with
-`pollard_rho_brent` on `BigUint`, in batches of up to 128 steps, and gives
-up a constant once `r` passes 1000000. A part that no constant splits is kept
-as one factor. `test_factor_large_composite_dos_protection` in `ec_dos.rs`
-pins the split of `(2^40 + 15) * (2^89 - 1)`, a number above `u128::MAX`.
-`pollard_rho_biguint` refuses `n <= 1` and is also what
-`rsa pollard-rho` and `rsa auto` call.
+`pollard_rho_biguint` and, when that fails, to `ecm_biguint`. A part that
+neither splits is kept as one factor.
+`test_factor_large_composite_dos_protection` in `ec_dos.rs` pins the split
+of `(2^40 + 15) * (2^89 - 1)`, a number above `u128::MAX`, and
+`test_factorize_biguint_48_bit_factor_above_u128` in `primes_test.rs` the
+split of a 48-bit prime times `2^89 - 1`.
+
+`pollard_rho_biguint` refuses `n <= 1`, gives 2 for an even `n`, and walks
+`f(x) = x^2 + c` with `pollard_rho_brent` on the `Field` of
+[Baby steps on fixed limbs](#baby-steps-on-fixed-limbs), so a step is one
+Montgomery multiplication and one addition on limbs with no allocation. The
+products of `x - y` gather in `q` over batches of up to 128 steps, and one
+GCD per batch tests them. `c` starts at 1. A walk whose GCD is `n` even
+step by step moves to the next `c`, up to 19, and a walk whose `r` passes
+1000000 without a factor ends the search, because a walk with another
+constant costs the same and finds a factor of that size no sooner.
+
+`ecm_biguint` is the elliptic curve method, which finds a prime factor `p`
+when the order of a curve modulo `p` is smooth, so its cost follows the
+size of the smallest factor and not of `n`. It refuses `n <= 1`, gives 2
+for an even `n`, and reports `The elliptic curve method failed to factor n`
+after 64 curves. `ecm::factor` takes the curves from Suyama's
+parametrization with `sigma` from 6 to 69, whose group order is a multiple
+of 12, and keeps a point as the Montgomery pair `(X, Z)` on `Field`.
+
+```mermaid
+flowchart TD
+    n["ecm::factor(n)"] --> batch["hc_par::map over the next threads() values of sigma"]
+    batch --> curve["attempt: a24 and the start point from sigma"]
+    curve --> inv{"gcd of the denominator of a24 and n"}
+    inv -- "between 1 and n" --> out["Factor"]
+    inv -- "1" --> s1["Stage 1: ladder by every prime power up to 10000"]
+    s1 --> g1{"gcd(Z, n)"}
+    g1 -- "between 1 and n" --> out
+    g1 -- "n" --> slow["Stage 1 again with a GCD after every prime power"]
+    slow --> g1
+    g1 -- "1" --> s2["Stage 2: primes up to about 1050000"]
+    s2 --> g2{"gcd of the product and n"}
+    g2 -- "between 1 and n" --> out
+    g2 -- "1 or n" --> next["Next curve"]
+```
+
+Stage 1 multiplies the point by the largest power up to 10000 of each prime
+up to 10000 with the Montgomery ladder. Stage 2 finds a factor when the
+order of the point left by stage 1 is one prime `q` up to about 1050000. It
+writes `q` as `210 m + j` or `210 m - j` with `j` one of the 24 numbers
+below 105 that are coprime to 210, keeps `jQ` for those `j`, steps `mQ'`
+for `Q' = 210 Q` and `m` from 47 to 5000 with one differential addition
+each, and multiplies `X(mQ') Z(jQ) - X(jQ) Z(mQ')` into one product, which
+`q` divides exactly when `mQ' = jQ` or `mQ' = -jQ`. The curves run in
+batches of `hc_par::threads()`, and a batch gives the factor of its lowest
+`sigma`, so the answer is that of the lowest `sigma` that finds a factor,
+on any number of threads.
+`primes_test.rs` factors the product of two 48-bit primes with it.
+
+`rsa pollard-rho` and `rsa auto` call both functions.
 
 `format_factors` writes `p^e` for an exponent above 1, joins the factors
 with ` × `, and writes `1` for an empty list.
@@ -248,7 +299,7 @@ subtracts 1 from them, because the subtraction would go below zero on
 | `hastad`         | `hastad_broadcast`      | CRT of `e` ciphertexts, then the `e`-th root              |
 | `common-modulus` | `common_modulus_attack` | `c1^s * c2^t mod n` with `e1 s + e2 t = 1`                |
 | `pollard-p1`     | `pollard_p1`            | `a = a^k mod n` for `k` from 2 to `B`                     |
-| `pollard-rho`    | `pollard_rho_biguint`   | Pollard's Rho, Brent's variant                            |
+| `pollard-rho`    | `pollard_rho_biguint`, `ecm_biguint` | Pollard's Rho, Brent's variant, then the elliptic curve method |
 | `auto`           | `auto_attack`           | The attacks in a fixed order                              |
 
 - `fermat_factor` refuses more than `MAX_FERMAT_ITERS` steps and `n <= 1`,
@@ -286,7 +337,9 @@ flowchart TD
     p1 -- yes --> r4["Method pollard-p1"]
     p1 -- no --> rho{"pollard_rho_biguint"}
     rho -- yes --> r5["Method pollard-rho"]
-    rho -- no --> fail["Error: All automatic RSA attacks failed"]
+    rho -- no --> ecm{"ecm_biguint"}
+    ecm -- yes --> r6["Method ecm"]
+    ecm -- no --> fail["Error: All automatic RSA attacks failed"]
 ```
 
 `auto_attack` returns the first attack that succeeds as an `RsaAutoResult`
@@ -297,7 +350,8 @@ factoring attack, `finish_with_factors` computes `d` with `compute_d` and
 decrypts `c` when both are there, and leaves `d` out when `e` has no inverse.
 
 `rsa_dos.rs` calls the common modulus attack, Hastad, Pollard's p - 1,
-Pollard's Rho, Fermat, and Wiener with a zero modulus and requires an error
+Pollard's Rho, the elliptic curve method, Fermat, and Wiener with a zero
+modulus and requires an error
 rather than a panic, and calls `fermat_factor` with `n = 1`. It also pins
 every limit of `rsa` at one past its value, and the acceptance of a
 16384-bit modulus and of a 4933-digit argument.
@@ -450,5 +504,5 @@ The tests under `crates/crypto/math/tests/` whose names end in `_dos.rs` or
 | `mathtools_security_test.rs` | `modpow` with `m = 0`, `LCM overflow`, even moduli for both Montgomery types |
 | `primes_dos.rs`              | `factorize` of a 118-bit semiprime ends within 2 seconds |
 | `rsa_compute_d_dos.rs`       | `compute_d` refuses `p = 0` and `q = 0`, and gives 2753 for 61, 53, 17 |
-| `rsa_dos.rs`                 | Six attacks refuse `n = 0`; the limits of `rsa` one past their value |
+| `rsa_dos.rs`                 | Seven attacks refuse `n = 0`; the limits of `rsa` one past their value |
 | `rsa_zero_mod_fix.rs`        | `big_modpow` refuses a zero modulus with `Modulus must be non-zero` |

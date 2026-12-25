@@ -190,6 +190,7 @@ happy-cracking/
 │   │   │   │   ├── curve.rs          # Baby-step giant-step on a curve over an odd modulus, in Jacobian coordinates on field.rs, split over the threads of hc-par
 │   │   │   │   ├── dh.rs             # Diffie-Hellman key exchange
 │   │   │   │   ├── ec.rs             # Elliptic curve operations
+│   │   │   │   ├── ecm.rs            # Elliptic curve method of factorization on Montgomery curves over field.rs, its curves split over the threads of hc-par
 │   │   │   │   ├── euclid.rs         # GCD and extended GCD of big integers
 │   │   │   │   ├── field.rs          # Montgomery arithmetic modulo an odd number on limb slices of one fixed length
 │   │   │   │   ├── mathtools.rs      # Number theory (GCD, modinv, modpow, Montgomery)
@@ -271,7 +272,7 @@ happy-cracking/
 │   │   ├── internal/         # hc-internal: re-exports the search crates as hc_internal::{args, base64, crc32, encoding, find, gitconfig, gnu, grep, ignore, inflate, json, memchr, nfc, par, pcre, re, ucd, unixhome, url, walker}
 │   │   ├── json/             # hc-json: JSON writer with compact and indented output and JSON reader into a tree of values, with no dependencies, behind the JSON printer of hc-grep, the summary of hrg, jwt of hc-hash, and httpload of hc-net, unit tests in src/tests.rs
 │   │   ├── memchr/           # hc-memchr: first and last place of one, two, or three bytes, count of a byte, and substring finder with no dependencies, behind hc-re, hc-pcre, hc-gnu, hc-grep, hc-fs, hc-walker, and hrg, unit tests in src/tests.rs
-│   │   ├── par/              # hc-par: parallel searches and maps over index ranges and slices on scoped threads with a process-wide limit of helper threads, with no dependencies, behind hc-grep, the GNU search of hrg, hashcrack, zipcrack, jwt crack, enigma crack, and ec pohlig-hellman, unit tests in src/tests.rs
+│   │   ├── par/              # hc-par: parallel searches and maps over index ranges and slices on scoped threads with a process-wide limit of helper threads, with no dependencies, behind hc-grep, the GNU search of hrg, hashcrack, zipcrack, jwt crack, enigma crack, ec pohlig-hellman, and the elliptic curve method of hc-math, unit tests in src/tests.rs
 │   │   ├── pcre/             # hc-pcre: PCRE2 compatible regular expression engine, unit tests in src/tests.rs
 │   │   ├── re/               # hc-re: regular expression engine with the syntax of the regex crate, unit tests in src/tests.rs, benchmark in benches/re.rs
 │   │   ├── ucd/              # hc-ucd: Unicode 17 general categories, scripts, properties, case folding, and code point sets that hc-re and hc-pcre read, canonical decomposition and composition, the NFC form that hc-fs builds on macOS, and the bidi classes, joining types, and IDNA mapping that hc-url reads, unit tests in src/tests.rs
