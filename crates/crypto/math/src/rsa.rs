@@ -81,13 +81,15 @@ pub enum RsaAction {
         #[arg(long, help = "Smoothness bound B", default_value = "100000")]
         b: String,
     },
-    #[command(about = "Pollard's Rho factorization (Brent's variant)")]
+    #[command(
+        about = "Pollard's Rho factorization (Brent's variant), then the elliptic curve method"
+    )]
     PollardRho {
         #[arg(long, help = "Modulus n")]
         n: String,
     },
     #[command(
-        about = "Automatically try common RSA CTF attacks (small-e, Fermat, Wiener, Pollard p-1/rho)"
+        about = "Automatically try common RSA CTF attacks (small-e, Fermat, Wiener, Pollard p-1/rho, ECM)"
     )]
     Auto {
         #[arg(long, help = "Modulus n")]
@@ -208,7 +210,8 @@ pub fn run(action: RsaAction) -> Result<()> {
         RsaAction::PollardRho { n } => {
             let n = parse_rsa_int(&n, "n")?;
             check_max_bits(&n, "Modulus n")?;
-            let (p, q) = crate::primes::pollard_rho_biguint(&n)?;
+            let (p, q) = crate::primes::pollard_rho_biguint(&n)
+                .or_else(|_| crate::primes::ecm_biguint(&n))?;
             println!("p = {p}");
             println!("q = {q}");
         }
@@ -323,6 +326,10 @@ pub fn auto_attack(
 
     if let Ok((p, q)) = crate::primes::pollard_rho_biguint(n) {
         return finish_with_factors("pollard-rho", n, e, c, p, q);
+    }
+
+    if let Ok((p, q)) = crate::primes::ecm_biguint(n) {
+        return finish_with_factors("ecm", n, e, c, p, q);
     }
 
     hc_error::bail!("All automatic RSA attacks failed")

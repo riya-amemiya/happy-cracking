@@ -13,7 +13,7 @@ cargo add hc-math
 | Module      | Contents                                                                             |
 | ----------- | ------------------------------------------------------------------------------------ |
 | `mathtools` | GCD, LCM, modular inverse, modular exponentiation, and Montgomery arithmetic          |
-| `primes`    | Primality tests and factorization with Pollard's Rho                                 |
+| `primes`    | Primality tests and factorization with Pollard's Rho and the elliptic curve method   |
 | `numbersys` | Conversion between number bases 2 to 36                                              |
 | `rsa`       | RSA key computation, encryption, decryption, and attacks such as Wiener and Hastad   |
 | `dh`        | Diffie-Hellman public keys, shared secrets, and discrete logarithms                   |

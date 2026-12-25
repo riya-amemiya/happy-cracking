@@ -194,3 +194,90 @@ fn test_is_prime_primes_above_2_127() {
     assert!(primes::is_prime(255211775190703847597530955573826158773));
     assert!(primes::is_prime(340282366920938463463374607431768211297));
 }
+
+fn prime_from(start: u128) -> u128 {
+    (start..).find(|&n| primes::is_prime(n)).unwrap()
+}
+
+#[test]
+fn test_ecm_factors_two_48_bit_primes() {
+    let p = prime_from(1 << 47);
+    let q = prime_from((1 << 48) - (1 << 40));
+    let n = hc_bigint::BigUint::from(p * q);
+
+    let (d, rest) = primes::ecm_biguint(&n).unwrap();
+
+    assert_eq!(&d * &rest, n);
+    assert!(d == hc_bigint::BigUint::from(p) || d == hc_bigint::BigUint::from(q));
+}
+
+#[test]
+fn test_ecm_factors_two_small_primes() {
+    let n = hc_bigint::BigUint::from(1009u32 * 1013);
+
+    let (d, rest) = primes::ecm_biguint(&n).unwrap();
+
+    assert_eq!(&d * &rest, n);
+    assert!(d == hc_bigint::BigUint::from(1009u32) || d == hc_bigint::BigUint::from(1013u32));
+}
+
+#[test]
+fn test_ecm_even_number() {
+    let n = hc_bigint::BigUint::from(100u32);
+
+    let (d, rest) = primes::ecm_biguint(&n).unwrap();
+
+    assert_eq!(d, hc_bigint::BigUint::from(2u32));
+    assert_eq!(rest, hc_bigint::BigUint::from(50u32));
+}
+
+#[test]
+fn test_ecm_refuses_zero() {
+    let err = primes::ecm_biguint(&hc_bigint::BigUint::ZERO).unwrap_err();
+    assert_eq!(err.to_string(), "Cannot factorize n <= 1");
+}
+
+#[test]
+fn test_ecm_refuses_one() {
+    let err = primes::ecm_biguint(&hc_bigint::BigUint::ONE).unwrap_err();
+    assert_eq!(err.to_string(), "Cannot factorize n <= 1");
+}
+
+#[test]
+fn test_ecm_fails_on_prime() {
+    let n = hc_bigint::BigUint::from(prime_from(1 << 40));
+    let err = primes::ecm_biguint(&n).unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "The elliptic curve method failed to factor n"
+    );
+}
+
+#[test]
+fn test_pollard_rho_biguint_above_u128() {
+    let p = hc_bigint::BigUint::from(prime_from(1 << 30));
+    let q = (hc_bigint::BigUint::ONE << 127u64) - hc_bigint::BigUint::ONE;
+    let n = &p * &q;
+
+    let (d, rest) = primes::pollard_rho_biguint(&n).unwrap();
+
+    assert_eq!(d, p);
+    assert_eq!(rest, q);
+}
+
+#[test]
+fn test_pollard_rho_biguint_gives_up_on_prime_above_u128() {
+    let n = (hc_bigint::BigUint::ONE << 521u64) - hc_bigint::BigUint::ONE;
+    let err = primes::pollard_rho_biguint(&n).unwrap_err();
+    assert_eq!(err.to_string(), "Pollard's Rho failed to factor n");
+}
+
+#[test]
+fn test_factorize_biguint_48_bit_factor_above_u128() {
+    let p = hc_bigint::BigUint::from(prime_from(1 << 47));
+    let q = (hc_bigint::BigUint::ONE << 89u64) - hc_bigint::BigUint::ONE;
+
+    let factors = primes::factorize_biguint(&p * &q);
+
+    assert_eq!(factors, vec![(p, 1), (q, 1)]);
+}
