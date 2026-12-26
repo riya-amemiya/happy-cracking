@@ -61,7 +61,9 @@ sent or received ciphertext is mixed into the hash. HKDF is HMAC-BLAKE2s
 with a block of 64 bytes, the inner pad `0x36`, and the outer pad `0x5c`.
 `hmac` overwrites those pads with zeros through `fill(0)` plus `black_box`
 after it has hashed them. `hkdf` overwrites its temporary HMAC-BLAKE2s
-output the same way after it has derived the two keys. `into_transport`
+output the same way after it has derived the two keys. `compose` and
+`parse` overwrite the X25519 output of each `ee`, `es`, and `se` mix the
+same way after `mix_key`. `into_transport`
 splits the chaining key into two keys, of which the initiator sends with
 the first and the responder with the second.
 
@@ -258,7 +260,9 @@ derived Ed25519 scalars come from the `cryptography` package and `hashlib`
 of Python, and `noise_test.rs` pins the three handshake messages, the
 handshake hash, and two transport messages that snow 0.10.3 wrote with the
 same keys and payloads. `noise.rs` checks that `wipe_secret` leaves a buffer
-of zeros and a BLAKE2s block of 64 bytes, and pins the two keys of `hkdf`.
+of zeros and a BLAKE2s block of 64 bytes, pins the two keys of `hkdf`, and
+checks that `mix_key` keeps its chaining and cipher key after the material
+is overwritten.
 `random_test.rs` compares the bytes and the words of
 `Rng` with the keystream of `ChaCha20` under the same key, checks which bytes
 `fork` takes, counts how often `Below` draws each index and each pair of
