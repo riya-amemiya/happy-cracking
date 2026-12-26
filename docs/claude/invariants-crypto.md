@@ -95,7 +95,11 @@
   `std::hint::black_box`, never through a branch or an index.
 - `aead::open` and `aead::open_in_place` compare the tag before they
   decrypt, so a refused buffer keeps its ciphertext. `x25519::shared_secret`
-  returns `None` for an all-zero result.
+  returns `None` for an all-zero result. `x25519` and `public_key` overwrite
+  the clamped copy of the scalar with zeros through `fill(0)` plus
+  `black_box` after the ladder and after `comb`, which
+  `wipe_secret_overwrites_bytes` of `x25519.rs` pins, and
+  `x25519_keeps_its_public_key` pins the public key.
 - `Handshake` refuses a step out of order with `Error::Order`, and after a
   failed step it refuses every later one. `Transport` refuses the counter
   `u64::MAX` with `Error::Nonce` and a message above `MESSAGE`, 65535 bytes,

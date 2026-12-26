@@ -162,10 +162,12 @@ a mask. `mul` computes a table of 8 multiples of any point in the cached form
 (y + x, y − x, z, 2dt) and runs 65 signed digits.
 
 `x25519::x25519` clamps the scalar and runs the Montgomery ladder of 255
-steps, in which `Fe::swap` swaps through a mask. `public_key` multiplies the
+steps, in which `Fe::swap` swaps through a mask, then overwrites that
+clamped copy through `fill(0)` plus `black_box`. `public_key` multiplies the
 clamped scalar with `mul_base` and maps the point to u = (Z + Y)/(Z − Y),
-which takes about a third of the time of the ladder. `shared_secret` returns
-`None` for an all-zero result.
+which takes about a third of the time of the ladder, and overwrites the
+clamped copy the same way. `shared_secret` returns `None` for an all-zero
+result.
 
 ## Random numbers
 

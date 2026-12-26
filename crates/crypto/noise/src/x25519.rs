@@ -9,6 +9,11 @@ pub const BASE_POINT: [u8; 32] = {
     base
 };
 
+fn wipe_secret(bytes: &mut [u8]) {
+    bytes.fill(0);
+    black_box(bytes);
+}
+
 fn clamp(scalar: &[u8; 32]) -> [u8; 32] {
     let mut k = *scalar;
     k[0] &= 0xf8;
@@ -19,7 +24,7 @@ fn clamp(scalar: &[u8; 32]) -> [u8; 32] {
 
 #[must_use]
 pub fn x25519(scalar: &[u8; 32], u: &[u8; 32]) -> [u8; 32] {
-    let k = clamp(scalar);
+    let mut k = clamp(scalar);
     let mut point = *u;
     point[31] &= 0x7f;
     let x1 = Fe::from_bytes(&point);
@@ -50,12 +55,17 @@ pub fn x25519(scalar: &[u8; 32], u: &[u8; 32]) -> [u8; 32] {
     }
     Fe::swap(&mut x2, &mut x3, swap);
     Fe::swap(&mut z2, &mut z3, swap);
-    x2.mul(z2.invert()).to_bytes()
+    let out = x2.mul(z2.invert()).to_bytes();
+    wipe_secret(&mut k);
+    out
 }
 
 #[must_use]
 pub fn public_key(scalar: &[u8; 32]) -> [u8; 32] {
-    edwards::comb(&clamp(scalar)).to_montgomery()
+    let mut k = clamp(scalar);
+    let point = edwards::comb(&k).to_montgomery();
+    wipe_secret(&mut k);
+    point
 }
 
 #[must_use]
@@ -63,4 +73,31 @@ pub fn shared_secret(scalar: &[u8; 32], peer: &[u8; 32]) -> Option<[u8; 32]> {
     let secret = x25519(scalar, peer);
     let zero = black_box(secret.iter().fold(0, |acc, byte| acc | byte)) == 0;
     (!zero).then_some(secret)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wipe_secret;
+
+    #[test]
+    fn wipe_secret_overwrites_bytes() {
+        let mut bytes = [0xA5u8; 32];
+        wipe_secret(&mut bytes);
+        assert_eq!(bytes, [0; 32]);
+    }
+
+    #[test]
+    fn wipe_secret_overwrites_a_filled_key() {
+        let mut bytes = [0x5Au8; 32];
+        wipe_secret(&mut bytes);
+        assert!(bytes.iter().all(|&byte| byte == 0));
+    }
+
+    #[test]
+    fn x25519_keeps_its_public_key() {
+        let scalar = [0xA5u8; 32];
+        let expected = super::x25519(&scalar, &super::BASE_POINT);
+        assert_eq!(super::public_key(&scalar), expected);
+        assert_eq!(scalar, [0xA5u8; 32]);
+    }
 }
