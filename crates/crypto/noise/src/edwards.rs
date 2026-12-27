@@ -30,6 +30,11 @@ fn mask(hit: bool) -> u64 {
     black_box(u64::from(hit)).wrapping_neg()
 }
 
+fn wipe_secret(digits: &mut [i8]) {
+    digits.fill(0);
+    black_box(digits);
+}
+
 fn recode(scalar: &[u8; 32]) -> [i8; 64] {
     let mut digits = [0i8; 64];
     for (pair, byte) in digits.as_chunks_mut::<2>().0.iter_mut().zip(scalar) {
@@ -226,7 +231,7 @@ impl Point {
 
     #[must_use]
     pub fn mul(&self, scalar: &[u8; 32]) -> Point {
-        let digits = recode(scalar);
+        let mut digits = recode(scalar);
         let top = (digits[63] + 8) >> 4;
         let mut entries = [[0u64; 20]; 8];
         let mut multiple = *self;
@@ -241,6 +246,7 @@ impl Point {
             h = h.double().double().double().double();
             h = h.add_cached(&signed_cached(pick(&entries, &identity, digit), digit));
         }
+        wipe_secret(&mut digits);
         h
     }
 
@@ -344,7 +350,7 @@ const fn row(base: Point) -> [[u64; 15]; 8] {
 }
 
 pub(crate) fn comb(scalar: &[u8; 32]) -> Point {
-    let digits = recode(scalar);
+    let mut digits = recode(scalar);
     let identity = join(&[Fe::ONE, Fe::ONE, Fe::ZERO]);
     let pairs = digits.as_chunks::<2>().0;
     let mut h = Point::IDENTITY;
@@ -355,5 +361,38 @@ pub(crate) fn comb(scalar: &[u8; 32]) -> Point {
     for (row, pair) in TABLE.iter().zip(pairs) {
         h = h.add_affine(&signed_affine(pick(row, &identity, pair[0]), pair[0]));
     }
+    wipe_secret(&mut digits);
     h
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wipe_secret;
+
+    #[test]
+    fn wipe_secret_overwrites_bytes() {
+        let mut digits = [0xA5u8 as i8; 32];
+        wipe_secret(&mut digits);
+        assert_eq!(digits, [0; 32]);
+    }
+
+    #[test]
+    fn wipe_secret_overwrites_a_recode() {
+        let mut digits = [0x5Ai8; 64];
+        wipe_secret(&mut digits);
+        assert!(digits.iter().all(|&digit| digit == 0));
+    }
+
+    #[test]
+    fn comb_keeps_its_montgomery_u() {
+        let mut scalar = [0xA5u8; 32];
+        scalar[0] &= 0xf8;
+        scalar[31] &= 0x7f;
+        scalar[31] |= 0x40;
+        assert_eq!(
+            super::comb(&scalar).to_montgomery(),
+            crate::x25519::x25519(&scalar, &crate::x25519::BASE_POINT)
+        );
+        assert_eq!(scalar[0], 0xA5 & 0xf8);
+    }
 }
