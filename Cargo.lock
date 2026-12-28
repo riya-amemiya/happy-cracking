@@ -180,7 +180,7 @@ dependencies = [
 
 [[package]]
 name = "happy-cracking"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "hc-analysis",
  "hc-args",
@@ -210,14 +210,14 @@ checksum = "ce69814a36aa47886430ba5cd40fcec4d3ee2eeffbc693c853aa4ee446b228e6"
 
 [[package]]
 name = "hc-aes"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "hc-encoding",
 ]
 
 [[package]]
 name = "hc-analysis"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "hc-args",
  "hc-encoding",
@@ -226,22 +226,22 @@ dependencies = [
 
 [[package]]
 name = "hc-args"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "hc-args-derive",
 ]
 
 [[package]]
 name = "hc-args-derive"
-version = "2.2.0"
+version = "3.0.0"
 
 [[package]]
 name = "hc-charset"
-version = "2.2.0"
+version = "3.0.0"
 
 [[package]]
 name = "hc-cipher"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "hc-args",
  "hc-error",
@@ -251,7 +251,7 @@ dependencies = [
 
 [[package]]
 name = "hc-crack"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "hc-args",
  "hc-digest",
@@ -265,11 +265,11 @@ dependencies = [
 
 [[package]]
 name = "hc-crc32"
-version = "2.2.0"
+version = "3.0.0"
 
 [[package]]
 name = "hc-digest"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "hc-encoding",
  "sha1",
@@ -278,7 +278,7 @@ dependencies = [
 
 [[package]]
 name = "hc-encoding"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "digitan",
  "hc-args",
@@ -288,11 +288,11 @@ dependencies = [
 
 [[package]]
 name = "hc-error"
-version = "2.2.0"
+version = "3.0.0"
 
 [[package]]
 name = "hc-find"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "hc-args",
  "hc-fs",
@@ -304,7 +304,7 @@ dependencies = [
 
 [[package]]
 name = "hc-fs"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "haymdall",
  "matchador",
@@ -313,7 +313,7 @@ dependencies = [
 
 [[package]]
 name = "hc-gnu"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "haymdall",
  "matchador",
@@ -321,7 +321,7 @@ dependencies = [
 
 [[package]]
 name = "hc-grep"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "haymdall",
  "hc-par",
@@ -332,7 +332,7 @@ dependencies = [
 
 [[package]]
 name = "hc-hash"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "hc-args",
  "hc-crc32",
@@ -345,11 +345,11 @@ dependencies = [
 
 [[package]]
 name = "hc-inflate"
-version = "2.2.0"
+version = "3.0.0"
 
 [[package]]
 name = "hc-internal"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "haymdall",
  "hc-args",
@@ -373,7 +373,7 @@ dependencies = [
 
 [[package]]
 name = "hc-math"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "digitan",
  "hc-args",
@@ -384,7 +384,7 @@ dependencies = [
 
 [[package]]
 name = "hc-net"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "hc-args",
  "hc-encoding",
@@ -398,18 +398,18 @@ dependencies = [
 
 [[package]]
 name = "hc-noise"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "hc-encoding",
 ]
 
 [[package]]
 name = "hc-par"
-version = "2.2.0"
+version = "3.0.0"
 
 [[package]]
 name = "hc-pcre"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "haymdall",
  "matchador",
@@ -418,11 +418,11 @@ dependencies = [
 
 [[package]]
 name = "hc-roots"
-version = "2.2.0"
+version = "3.0.0"
 
 [[package]]
 name = "hc-solve"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "hc-analysis",
  "hc-args",
@@ -433,7 +433,7 @@ dependencies = [
 
 [[package]]
 name = "hc-symmetric"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "hc-aes",
  "hc-args",
@@ -443,7 +443,7 @@ dependencies = [
 
 [[package]]
 name = "hc-tls"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "hc-roots",
  "hc-tls-provider",
@@ -452,7 +452,7 @@ dependencies = [
 
 [[package]]
 name = "hc-tls-provider"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "digitan",
  "hc-aes",
@@ -462,7 +462,7 @@ dependencies = [
 
 [[package]]
 name = "hc-walker"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "haymdall",
  "matchador",
@@ -470,7 +470,7 @@ dependencies = [
 
 [[package]]
 name = "hc-x509"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "hc-roots",
  "hc-tls-provider",
@@ -478,7 +478,7 @@ dependencies = [
 
 [[package]]
 name = "hc-zip"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "hc-aes",
  "hc-crc32",
@@ -492,7 +492,7 @@ dependencies = [
 
 [[package]]
 name = "hfd"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "hc-internal",
 ]
@@ -508,7 +508,7 @@ dependencies = [
 
 [[package]]
 name = "hrg"
-version = "2.2.0"
+version = "3.0.0"
 dependencies = [
  "haymdall",
  "hc-internal",
