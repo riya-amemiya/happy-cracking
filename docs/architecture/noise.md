@@ -161,6 +161,8 @@ entry is chosen by reading all 8 entries of the row and keeping one through
 a mask. `mul` computes a table of 8 multiples of any point in the cached form
 (y + x, y − x, z, 2dt) and runs 65 signed digits. `comb` and `mul` overwrite
 those digits through `fill(0)` plus `black_box` after they have used them.
+`mul_base` overwrites its copy of the scalar, with bit 255 cleared, the same
+way after `comb`.
 
 `x25519::x25519` clamps the scalar and runs the Montgomery ladder of 255
 steps, in which `Fe::swap` swaps through a mask, then overwrites that
@@ -266,7 +268,8 @@ same keys and payloads. `noise.rs` checks that `wipe_secret` leaves a buffer
 of zeros and a BLAKE2s block of 64 bytes, pins the two keys of `hkdf`, and
 checks that `mix_key` keeps its chaining and cipher key after the material
 is overwritten. `edwards.rs` checks that `wipe_secret` leaves a buffer of
-zeros and a recode of 64 digits, and that `comb` keeps its Montgomery u.
+zeros, a recode of 64 digits, and a 32-byte key, and that `comb` keeps its
+Montgomery u and `mul_base` keeps its point.
 `random_test.rs` compares the bytes and the words of
 `Rng` with the keystream of `ChaCha20` under the same key, checks which bytes
 `fork` takes, counts how often `Below` draws each index and each pair of

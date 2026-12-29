@@ -30,9 +30,9 @@ fn mask(hit: bool) -> u64 {
     black_box(u64::from(hit)).wrapping_neg()
 }
 
-fn wipe_secret(digits: &mut [i8]) {
-    digits.fill(0);
-    black_box(digits);
+fn wipe_secret<T: Copy + Default>(secret: &mut [T]) {
+    secret.fill(T::default());
+    black_box(secret);
 }
 
 fn recode(scalar: &[u8; 32]) -> [i8; 64] {
@@ -258,7 +258,9 @@ impl Point {
         for (limb, value) in correction.iter_mut().zip(TOP) {
             *limb ^= mask(scalar[31] >> 7 == 1) & (*limb ^ value);
         }
-        comb(&low).add_affine(&correction)
+        let point = comb(&low).add_affine(&correction);
+        wipe_secret(&mut low);
+        point
     }
 }
 
@@ -384,6 +386,13 @@ mod tests {
     }
 
     #[test]
+    fn wipe_secret_overwrites_a_filled_key() {
+        let mut bytes = [0x5Au8; 32];
+        wipe_secret(&mut bytes);
+        assert!(bytes.iter().all(|&byte| byte == 0));
+    }
+
+    #[test]
     fn comb_keeps_its_montgomery_u() {
         let mut scalar = [0xA5u8; 32];
         scalar[0] &= 0xf8;
@@ -394,5 +403,16 @@ mod tests {
             crate::x25519::x25519(&scalar, &crate::x25519::BASE_POINT)
         );
         assert_eq!(scalar[0], 0xA5 & 0xf8);
+    }
+
+    #[test]
+    fn mul_base_keeps_its_point() {
+        let mut scalar = [0xA5u8; 32];
+        scalar[31] |= 0x80;
+        assert_eq!(
+            super::Point::mul_base(&scalar).compress(),
+            super::Point::BASE.mul(&scalar).compress()
+        );
+        assert_eq!(scalar[31], 0xA5 | 0x80);
     }
 }
