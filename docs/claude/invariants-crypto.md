@@ -101,9 +101,11 @@
   `wipe_secret_overwrites_bytes` of `x25519.rs` pins, and
   `x25519_keeps_its_public_key` pins the public key. `comb` and `mul`
   overwrite the recoded digits of the scalar with zeros through `fill(0)`
-  plus `black_box` after they have used them, which
+  plus `black_box` after they have used them, and `mul_base` overwrites the
+  copy with bit 255 cleared the same way after `comb`, which
   `wipe_secret_overwrites_bytes` of `edwards.rs` pins, and
-  `comb_keeps_its_montgomery_u` pins the Montgomery u.
+  `comb_keeps_its_montgomery_u` pins the Montgomery u and
+  `mul_base_keeps_its_point` pins the point.
 - `Handshake` refuses a step out of order with `Error::Order`, and after a
   failed step it refuses every later one. `Transport` refuses the counter
   `u64::MAX` with `Error::Nonce` and a message above `MESSAGE`, 65535 bytes,
