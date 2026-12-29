@@ -81,3 +81,11 @@ fn test_ctf_flag() {
     let decrypted = bifid::decrypt(&encrypted, key).unwrap();
     assert_eq!(decrypted, original);
 }
+
+#[test]
+fn test_eszett_expands_like_ss() {
+    let enc_eszett = bifid::encrypt("ßETA", "KEY").unwrap();
+    let enc_ss = bifid::encrypt("SSETA", "KEY").unwrap();
+    assert_eq!(enc_eszett, enc_ss);
+    assert_eq!(bifid::decrypt(&enc_eszett, "KEY").unwrap(), "SSETA");
+}
