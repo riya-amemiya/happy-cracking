@@ -114,7 +114,9 @@ letters of the input, read J as I, and write uppercase letters.
 - `bifid` writes the row and the column of every letter, reads all the rows
   and then all the columns as pairs, and turns each pair back into a letter.
   The whole message is one period. `decrypt` splits the coordinates of the
-  ciphertext into a first half of rows and a second half of columns.
+  ciphertext into a first half of rows and a second half of columns. ASCII
+  input is read byte by byte, and other input goes through `to_uppercase`,
+  so a sharp s is still read as SS.
 
 `polybius` has its own fixed `GRID`, the alphabet without J, and no key. It
 writes each letter as its row and column, both from 1 to 5, and separates
