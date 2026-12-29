@@ -106,9 +106,11 @@ macros, so that the loop body holds the whole block function without
 of each lane into the blocks of the batch.
 
 `aead` takes the Poly1305 key from the first 32 bytes of block 0 and
-encrypts from block 1. The tag covers the padded additional data, the padded
-ciphertext, and both lengths as little-endian `u64`. `open` and
-`open_in_place` compare the tag through a masked OR before they decrypt.
+encrypts from block 1. `start` overwrites that block with zeros through
+`fill(0)` plus `black_box` after `Poly1305::new`. The tag covers the padded
+additional data, the padded ciphertext, and both lengths as little-endian
+`u64`. `open` and `open_in_place` compare the tag through a masked OR before
+they decrypt.
 
 ## Poly1305
 

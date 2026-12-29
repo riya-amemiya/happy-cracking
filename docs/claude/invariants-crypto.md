@@ -94,7 +94,12 @@
   and the tag comparison of `aead`, goes through a mask whose input passes
   `std::hint::black_box`, never through a branch or an index.
 - `aead::open` and `aead::open_in_place` compare the tag before they
-  decrypt, so a refused buffer keeps its ciphertext. `x25519::shared_secret`
+  decrypt, so a refused buffer keeps its ciphertext. `start` overwrites the
+  64-byte ChaCha20 block 0, whose first 32 bytes are the Poly1305 one-time
+  key, with zeros through `fill(0)` plus `black_box` after `Poly1305::new`,
+  which `wipe_secret_overwrites_bytes` of `aead.rs` pins, and
+  `start_keeps_its_cipher_and_poly` pins the cipher and the tag.
+  `x25519::shared_secret`
   returns `None` for an all-zero result. `x25519` and `public_key` overwrite
   the clamped copy of the scalar with zeros through `fill(0)` plus
   `black_box` after the ladder and after `comb`, which
