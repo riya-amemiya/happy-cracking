@@ -44,6 +44,7 @@ license = "MIT"
 repository = "https://github.com/riya-amemiya/happy-cracking"
 
 [workspace.dependencies]
+decodin = "0.1.0"
 digitan = "0.1.0"
 haymdall = "0.1.0"
 hc-aes = { path = "crates/crypto/aes", version = "=3.0.0" }

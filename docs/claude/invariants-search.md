@@ -26,9 +26,9 @@
 - `radixty::decode` accepts a last group with or without its padding, and
   `hc_encoding::base64::decode` refuses a length that is not a multiple of 4
   before it calls it, so the `base64` command keeps requiring the padding.
-- `digitan`, `ninjson`, `radixty`, `runicode`, and `uriel` have their own
-  repositories. A change to one of them is a pull request there, and this
-  workspace takes it with the next version from crates.io.
+- `decodin`, `digitan`, `ninjson`, `radixty`, `runicode`, and `uriel` have
+  their own repositories. A change to one of them is a pull request there, and
+  this workspace takes it with the next version from crates.io.
 - `hc-par` depends on no crate and has no `unsafe`. Its closures borrow the
   data of the caller only because every helper thread starts and is joined
   inside `std::thread::scope`, so no helper outlives the loop that started

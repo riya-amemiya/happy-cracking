@@ -7,6 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+decodin.workspace = true
 haymdall.workspace = true
 hc-par.workspace = true
 matchador.workspace = true

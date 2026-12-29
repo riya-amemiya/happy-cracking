@@ -12,7 +12,7 @@ cargo add hc-grep
 
 | Module     | Contents                                                                        |
 | ---------- | ------------------------------------------------------------------------------- |
-| `bytes`    | UTF-8 decoding and escaped debug output of byte strings                         |
+| `bytes`    | UTF-8 decoding with `decodin` and escaped debug output of byte strings          |
 | `matcher`  | The `Matcher` trait and the match and capture types it reports                 |
 | `regex`    | A `Matcher` built on `matchador`, with literal extraction                       |
 | `searcher` | Line-oriented search over slices, readers, and memory maps, with context lines |
