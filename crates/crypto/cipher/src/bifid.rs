@@ -33,6 +33,13 @@ pub fn run(action: BifidAction) -> Result<()> {
     Ok(())
 }
 
+fn validate_key(key: &str) -> Result<()> {
+    if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphabetic()) {
+        hc_error::bail!("Key must be non-empty and contain only alphabetic characters");
+    }
+    Ok(())
+}
+
 fn normalize_input(input: &str) -> Vec<char> {
     input
         .to_uppercase()
@@ -42,11 +49,32 @@ fn normalize_input(input: &str) -> Vec<char> {
         .collect()
 }
 
-pub fn encrypt(input: &str, key: &str) -> Result<String> {
-    if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphabetic()) {
-        hc_error::bail!("Key must be non-empty and contain only alphabetic characters");
+fn square_bytes(key: &str) -> ([u8; 25], [u8; 256]) {
+    let square = build_polybius_square(key);
+    let mut cells = [0u8; 25];
+    let mut reverse = [0xFFu8; 256];
+    for (i, &ch) in square.iter().enumerate() {
+        let b = ch as u8;
+        cells[i] = b;
+        reverse[b as usize] = i as u8;
+        reverse[(b + 32) as usize] = i as u8;
     }
+    reverse[b'J' as usize] = reverse[b'I' as usize];
+    reverse[b'j' as usize] = reverse[b'I' as usize];
+    (cells, reverse)
+}
 
+fn collect_ascii_letters(input: &[u8], reverse: &[u8; 256]) -> Vec<u8> {
+    let mut letters = Vec::with_capacity(input.len());
+    for &b in input {
+        if reverse[b as usize] != 0xFF {
+            letters.push(b);
+        }
+    }
+    letters
+}
+
+fn encrypt_chars(input: &str, key: &str) -> Result<String> {
     let letters = normalize_input(input);
     if letters.is_empty() {
         return Ok(String::new());
@@ -77,11 +105,31 @@ pub fn encrypt(input: &str, key: &str) -> Result<String> {
     Ok(result)
 }
 
-pub fn decrypt(input: &str, key: &str) -> Result<String> {
-    if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphabetic()) {
-        hc_error::bail!("Key must be non-empty and contain only alphabetic characters");
+fn encrypt_ascii(input: &[u8], key: &str) -> String {
+    let (square, reverse) = square_bytes(key);
+    let letters = collect_ascii_letters(input, &reverse);
+    let n = letters.len();
+    if n == 0 {
+        return String::new();
     }
 
+    let mut coords = vec![0u8; n * 2];
+    for (i, &b) in letters.iter().enumerate() {
+        let idx = reverse[b as usize];
+        coords[i] = idx / 5;
+        coords[n + i] = idx % 5;
+    }
+
+    let mut out = vec![0u8; n];
+    for (i, slot) in out.iter_mut().enumerate() {
+        let r = coords[i * 2] as usize;
+        let c = coords[i * 2 + 1] as usize;
+        *slot = square[r * 5 + c];
+    }
+    String::from_utf8(out).expect("bifid encrypt of ASCII letters stays ASCII")
+}
+
+fn decrypt_chars(input: &str, key: &str) -> Result<String> {
     let letters = normalize_input(input);
     if letters.is_empty() {
         return Ok(String::new());
@@ -110,4 +158,46 @@ pub fn decrypt(input: &str, key: &str) -> Result<String> {
         .collect();
 
     Ok(result)
+}
+
+fn decrypt_ascii(input: &[u8], key: &str) -> String {
+    let (square, reverse) = square_bytes(key);
+    let letters = collect_ascii_letters(input, &reverse);
+    let n = letters.len();
+    if n == 0 {
+        return String::new();
+    }
+
+    let mut coords = vec![0u8; n * 2];
+    for (i, &b) in letters.iter().enumerate() {
+        let idx = reverse[b as usize];
+        coords[i * 2] = idx / 5;
+        coords[i * 2 + 1] = idx % 5;
+    }
+
+    let mut out = vec![0u8; n];
+    for i in 0..n {
+        let r = coords[i] as usize;
+        let c = coords[n + i] as usize;
+        out[i] = square[r * 5 + c];
+    }
+    String::from_utf8(out).expect("bifid decrypt of ASCII letters stays ASCII")
+}
+
+pub fn encrypt(input: &str, key: &str) -> Result<String> {
+    validate_key(key)?;
+    if input.is_ascii() {
+        Ok(encrypt_ascii(input.as_bytes(), key))
+    } else {
+        encrypt_chars(input, key)
+    }
+}
+
+pub fn decrypt(input: &str, key: &str) -> Result<String> {
+    validate_key(key)?;
+    if input.is_ascii() {
+        Ok(decrypt_ascii(input.as_bytes(), key))
+    } else {
+        decrypt_chars(input, key)
+    }
 }
