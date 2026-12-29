@@ -41,6 +41,7 @@ flowchart LR
     fs --> runicode
     gnu --> haymdall
     gnu --> matchador
+    grep --> decodin["decodin"]
     grep --> haymdall
     grep --> matchador
     grep --> ninjson
@@ -57,10 +58,12 @@ flowchart LR
 
 Each arrow is a dependency in a `Cargo.toml`. Of the `hc-*` crates that
 `hc-internal` re-exports, only `hc-find` and `hc-grep` depend on another one
-of them. `haymdall`, `matchador`, `ninjson`, `radixty`, `runicode`, and
-`uriel` come from crates.io and have their own repositories and versions.
-`hc-internal` re-exports `runicode` as `hc_internal::ucd`, and `hc-pcre` also
-re-exports it as `hc_internal::pcre::ucd` and its `charset` module as
+of them. `decodin`, `haymdall`, `matchador`, `ninjson`, `radixty`,
+`runicode`, and `uriel` come from crates.io and have their own repositories
+and versions. The `bytes` module of `hc-grep` re-exports the `Decoded`,
+`decode`, and `decode_utf8` of `decodin`. `hc-internal` re-exports `runicode`
+as `hc_internal::ucd`, and `hc-pcre` also re-exports it as
+`hc_internal::pcre::ucd` and its `charset` module as
 `hc_internal::pcre::charset`.
 
 ## Modules
@@ -127,14 +130,14 @@ the root `Cargo.toml`, which is `3.0.0`. `[workspace.dependencies]` lists
 every `hc-*` crate with its path and an `=` requirement on that version, for
 example `hc-internal = { path = "crates/search/internal", version = "=3.0.0"
 }`. `hc-internal` names its twelve `hc-*` crates with `workspace = true`, so a
-release of `hc-internal` depends on the crates of the same release. `digitan`,
-`haymdall`, `matchador`, `ninjson`, `radixty`, `runicode`, and `uriel` carry a
-caret requirement in the same table and release on their own. The items that
-`hc-internal` re-exports from the last six are part of its public API, so a
-release of one of them that breaks its API is a breaking change of
-`hc-internal` too. A version change edits `[workspace.package]` and every `=`
-requirement together, and the README of `hc-internal` shows the version in its
-`[dependencies]` example.
+release of `hc-internal` depends on the crates of the same release. `decodin`,
+`digitan`, `haymdall`, `matchador`, `ninjson`, `radixty`, `runicode`, and
+`uriel` carry a caret requirement in the same table and release on their own.
+The items that `hc-internal` re-exports from all of them but `digitan` are
+part of its public API, so a release of one of them that breaks its API is a
+breaking change of `hc-internal` too. A version change edits
+`[workspace.package]` and every `=` requirement together, and the README of
+`hc-internal` shows the version in its `[dependencies]` example.
 
 `.github/workflows/release.yml` runs when a tag that matches `*.*.*` is
 pushed, and from a manual dispatch that defaults to a dry run. It checks

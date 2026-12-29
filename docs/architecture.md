@@ -30,7 +30,7 @@ so `hc-cipher` is `crates/crypto/cipher` and `hc-tls-provider` is
 `crates/tools/tls-provider`. The fuzz targets under `fuzz/` form a nested
 workspace that depends on `happy-cracking`.
 
-Seven crates that began in this workspace have their own repositories and
+Eight crates that began in this workspace have their own repositories and
 versions, and the workspace takes them from crates.io:
 [runicode](https://github.com/riya-amemiya/runicode) holds the Unicode data,
 [uriel](https://github.com/riya-amemiya/uriel) parses URLs,
@@ -38,14 +38,15 @@ versions, and the workspace takes them from crates.io:
 integers, [ninjson](https://github.com/riya-amemiya/ninjson) writes and
 reads JSON, [radixty](https://github.com/riya-amemiya/radixty) encodes and
 decodes Base64, [matchador](https://github.com/riya-amemiya/matchador)
-searches with regular expressions, and
+searches with regular expressions,
 [haymdall](https://github.com/riya-amemiya/haymdall) finds bytes and
-substrings.
+substrings, and [decodin](https://github.com/riya-amemiya/decodin) decodes
+UTF-8.
 
 ## Crates and modules
 
 An arrow points from a crate to a crate it depends on, which is a workspace
-crate or one of those seven.
+crate or one of those eight.
 
 ```mermaid
 flowchart TD
@@ -90,6 +91,7 @@ flowchart TD
         inflate["hc-inflate"]
     end
     subgraph registry["crates.io"]
+        decodin["decodin"]
         digitan["digitan"]
         haymdall["haymdall"]
         matchador["matchador"]
@@ -205,6 +207,7 @@ flowchart TD
     grep --> ninjson
     grep --> par
     grep --> haymdall
+    grep --> decodin
     gnu --> matchador
     gnu --> haymdall
     pcre --> matchador

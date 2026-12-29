@@ -2,15 +2,15 @@
 
 `hc-grep` in `crates/search/grep` is the line search library behind the
 ripgrep-style search of `hrg`, and `hc-internal` re-exports it as
-`hc_internal::grep`. It depends on `haymdall`, `hc-par`, `matchador`, `memmap2`,
-and `ninjson`. Outside the tests, each of its five public modules
-uses only the modules above it in the table. `Flags` in
+`hc_internal::grep`. It depends on `decodin`, `haymdall`, `hc-par`,
+`matchador`, `memmap2`, and `ninjson`. Outside the tests, each of its five
+public modules uses only the modules above it in the table. `Flags` in
 `crates/search/grep/src/lib.rs` is the `u32` bit set in which the builders of
 every module keep their boolean options.
 
 | Module | Path | Contents |
 | --- | --- | --- |
-| `bytes` | `crates/search/grep/src/bytes.rs` | `decode` and `decode_utf8` for UTF-8, and `debug_bytes` for escaped byte strings in messages |
+| `bytes` | `crates/search/grep/src/bytes.rs` | `Decoded`, `decode`, and `decode_utf8` of `decodin` for UTF-8, and `debug_bytes` for escaped byte strings in messages |
 | `matcher` | `crates/search/grep/src/matcher.rs` | The `Matcher` and `ParallelMatcher` traits, `Match`, `LineTerminator`, `ByteSet`, `Captures`, and `interpolate` |
 | `regex` | `crates/search/grep/src/regex/` | `RegexMatcherBuilder` and `RegexMatcher`, a `Matcher` built on `matchador` |
 | `searcher` | `crates/search/grep/src/searcher/` | `SearcherBuilder`, `Searcher`, the `Sink` trait, `BinaryDetection`, `MmapChoice`, `LineIter`, `LineStep`, and `split_chunks` |
@@ -83,21 +83,14 @@ buffer, so this file does not repeat either.
 ## Bytes
 
 `decode` reads one UTF-8 sequence from the start of a slice and returns
-`Decoded::Char(char, len)`, `Decoded::Invalid(len)`, or `Decoded::Incomplete`.
-One `match` on the slice handles ASCII, the three-byte leads `0xE1..=0xEC` and
-`0xEE..=0xEF`, and the two-byte leads `0xC2..=0xDF` together with their
-continuation bytes. Every other lead goes to `decode_general`, which checks
-the narrower second-byte ranges of `0xE0`, `0xED`, `0xF0`, and `0xF4`, so an
-overlong form, a surrogate, and a value above U+10FFFF come back as
-`Invalid(1)`. An invalid sequence reports the length of its maximal subpart,
-and a sequence cut by the end of the slice reports `Incomplete`. The tests in
-the same file decode every scalar value and pin the invalid and incomplete
-cases.
-
-`decode_utf8` folds the result into `(Option<char>, usize)`. `debug_bytes`
-writes a byte string as a quoted literal with `\0`, the ASCII escapes, and
-`\xNN` for bytes that are not UTF-8. The error messages of the regex matcher
-and the binary file messages of the standard printer use it.
+`Decoded::Char(char, len)`, `Decoded::Invalid(len)`, or `Decoded::Incomplete`,
+and `decode_utf8` folds the result into `(Option<char>, usize)`. All three
+come from `decodin`, whose
+[architecture document](https://github.com/riya-amemiya/decodin/blob/main/docs/architecture.md)
+explains them. `debug_bytes` writes a byte string as a quoted literal with
+`\0`, the ASCII escapes, and `\xNN` for bytes that are not UTF-8. The error
+messages of the regex matcher and the binary file messages of the standard
+printer use it.
 
 ## Matcher
 
