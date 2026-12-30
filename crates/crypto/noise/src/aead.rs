@@ -5,11 +5,19 @@ use crate::poly1305::Poly1305;
 
 pub const TAG: usize = 16;
 
+fn wipe_secret(bytes: &mut [u8]) {
+    bytes.fill(0);
+    black_box(bytes);
+}
+
 fn start(key: &[u8; 32], nonce: &[u8; 12], ad: &[u8]) -> (ChaCha20, Poly1305) {
     let chacha = ChaCha20::new(key, nonce);
-    let block = chacha.block(0);
-    let (halves, _) = block.as_chunks::<32>();
-    let mut poly = Poly1305::new(&halves[0]);
+    let mut block = chacha.block(0);
+    let mut poly = {
+        let (halves, _) = block.as_chunks::<32>();
+        Poly1305::new(&halves[0])
+    };
+    wipe_secret(&mut block);
     poly.update_padded(ad);
     (chacha, poly)
 }
@@ -82,4 +90,41 @@ pub fn open_in_place(
     }
     chacha.apply(1, data);
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wipe_secret;
+
+    #[test]
+    fn wipe_secret_overwrites_bytes() {
+        let mut bytes = [0xA5u8; 64];
+        wipe_secret(&mut bytes);
+        assert_eq!(bytes, [0; 64]);
+    }
+
+    #[test]
+    fn wipe_secret_overwrites_a_filled_key() {
+        let mut bytes = [0x5Au8; 32];
+        wipe_secret(&mut bytes);
+        assert!(bytes.iter().all(|&byte| byte == 0));
+    }
+
+    #[test]
+    fn start_keeps_its_cipher_and_poly() {
+        let key = [0xA5u8; 32];
+        let nonce: [u8; 12] = hc_encoding::hex::decode_hex("070000004041424344454647")
+            .unwrap()
+            .try_into()
+            .unwrap();
+        let (chacha, poly) = super::start(&key, &nonce, b"");
+        let mut data = [0u8; 64];
+        chacha.apply(1, &mut data);
+        assert_eq!(data, crate::chacha20::ChaCha20::new(&key, &nonce).block(1));
+        let block = crate::chacha20::ChaCha20::new(&key, &nonce).block(0);
+        let (halves, _) = block.as_chunks::<32>();
+        let mut expected = crate::poly1305::Poly1305::new(&halves[0]);
+        expected.update_padded(b"");
+        assert_eq!(poly.finalize(), expected.finalize());
+    }
 }
