@@ -113,7 +113,10 @@ mod tests {
     #[test]
     fn start_keeps_its_cipher_and_poly() {
         let key = [0xA5u8; 32];
-        let nonce = [0u8; 12];
+        let nonce: [u8; 12] = hc_encoding::hex::decode_hex("070000004041424344454647")
+            .unwrap()
+            .try_into()
+            .unwrap();
         let (chacha, poly) = super::start(&key, &nonce, b"");
         let mut data = [0u8; 64];
         chacha.apply(1, &mut data);
