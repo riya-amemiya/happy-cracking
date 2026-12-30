@@ -140,3 +140,30 @@ fn hkdf_expand_returns_exactly_the_requested_length() {
         );
     }
 }
+
+#[test]
+fn hkdf_expand_refuses_more_than_255_blocks() {
+    let prk = hkdf_extract(HashAlg::Sha256, &[], b"ikm");
+    assert_eq!(
+        hkdf_expand(HashAlg::Sha256, &prk, &[], 32 * 255).len(),
+        32 * 255
+    );
+    assert!(hkdf_expand(HashAlg::Sha256, &prk, &[], 32 * 255 + 1).is_empty());
+    assert!(hkdf_expand(HashAlg::Sha384, &prk, &[], 48 * 255 + 1).is_empty());
+    assert!(hkdf_expand(HashAlg::Sha512, &prk, &[], 64 * 255 + 1).is_empty());
+}
+
+#[test]
+fn hkdf_expand_keeps_its_rfc5869_prefix_at_255_blocks() {
+    let prk = hkdf_extract(HashAlg::Sha256, &[], &[0x0b; 22]);
+    let short = hkdf_expand(HashAlg::Sha256, &prk, &[], 42);
+    let long = hkdf_expand(HashAlg::Sha256, &prk, &[], 32 * 255);
+    assert_eq!(
+        short,
+        unhex(
+            "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8"
+        )
+    );
+    assert_eq!(long.len(), 32 * 255);
+    assert_eq!(&long[..42], short.as_slice());
+}

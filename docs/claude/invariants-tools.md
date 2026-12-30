@@ -97,7 +97,12 @@
   through `fill(0)` plus `black_box`, the same shape as `Keypair`. `hmac::sign`
   overwrites its padded key block with zeros through `fill(0)` plus
   `black_box` before the outer hash finishes, which
-  `wipe_secret_overwrites_bytes` of `hmac.rs` pins. A
+  `wipe_secret_overwrites_bytes` of `hmac.rs` pins. `hkdf_expand` refuses a
+  length above 255 times the hash length, as RFC 5869 requires, and overwrites
+  the leftover last HMAC block and the truncated tail with zeros through
+  `fill(0)` plus `black_box` before it returns, which
+  `hkdf_expand_refuses_more_than_255_blocks` and `hkdf_expand_keeps_its_okm`
+  of `hmac.rs` pin. A
   TLS 1.3 ticket overwrites its PSK and a TLS 1.2 session overwrites its
   master secret with zeros in `Drop`, which `wipe_secret_overwrites_bytes` and
   `clone_of_tls12_session_keeps_its_master_after_original_drops` of `cache.rs`
