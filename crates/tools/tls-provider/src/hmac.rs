@@ -45,7 +45,11 @@ pub fn hkdf_extract(alg: HashAlg, salt: &[u8], ikm: &[u8]) -> Vec<u8> {
 
 #[must_use]
 pub fn hkdf_expand(alg: HashAlg, prk: &[u8], info: &[&[u8]], len: usize) -> Vec<u8> {
-    let mut out = Vec::with_capacity(len + alg.output_len());
+    let hash_len = alg.output_len();
+    if len > hash_len.saturating_mul(255) {
+        return Vec::new();
+    }
+    let mut out = Vec::with_capacity(len + hash_len);
     let mut previous = Vec::new();
     let mut counter = 1u8;
     while out.len() < len {
@@ -57,15 +61,20 @@ pub fn hkdf_expand(alg: HashAlg, prk: &[u8], info: &[&[u8]], len: usize) -> Vec<
         let block = sign(alg, prk, &parts);
         out.extend_from_slice(&block);
         previous = block;
-        counter = counter.wrapping_add(1);
+        counter = counter.saturating_add(1);
+    }
+    if let Some(tail) = out.get_mut(len..) {
+        wipe_secret(tail);
     }
     out.truncate(len);
+    wipe_secret(&mut previous);
     out
 }
 
 #[cfg(test)]
 mod tests {
-    use super::wipe_secret;
+    use super::{hkdf_expand, hkdf_extract, wipe_secret};
+    use crate::digest::HashAlg;
 
     #[test]
     fn wipe_secret_overwrites_bytes() {
@@ -79,5 +88,21 @@ mod tests {
         let mut bytes = [0x5Au8; 128];
         wipe_secret(&mut bytes);
         assert!(bytes.iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn hkdf_expand_refuses_more_than_255_blocks() {
+        let prk = hkdf_extract(HashAlg::Sha256, &[], b"ikm");
+        assert!(hkdf_expand(HashAlg::Sha256, &prk, &[], 32 * 255 + 1).is_empty());
+    }
+
+    #[test]
+    fn hkdf_expand_keeps_its_okm() {
+        let prk = hkdf_extract(HashAlg::Sha256, &[], &[0x0b; 22]);
+        let short = hkdf_expand(HashAlg::Sha256, &prk, &[], 42);
+        let long = hkdf_expand(HashAlg::Sha256, &prk, &[], 32 * 255);
+        assert_eq!(short.len(), 42);
+        assert_eq!(long.len(), 32 * 255);
+        assert_eq!(&long[..42], short.as_slice());
     }
 }

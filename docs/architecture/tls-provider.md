@@ -128,7 +128,10 @@ of zeros as the salt of hash length zeros that RFC 5869 puts in its place.
 `hkdf_expand` takes the pseudorandom key, the info as a list
 of parts, and a length, computes T(1), T(2), and so on as `sign` over the
 previous block, the info parts, and the counter byte, and truncates the joined
-blocks to the length. `hc-tls` derives the secrets of TLS 1.3 and the
+blocks to the length. A length above 255 times the hash length returns an empty
+buffer, as RFC 5869 forbids more than 255 blocks. After the last block it
+overwrites that leftover HMAC output and the truncated tail with zeros through
+`fill(0)` plus `black_box`. `hc-tls` derives the secrets of TLS 1.3 and the
 pseudorandom function of TLS 1.2 from these two functions and `sign`.
 
 `digest::HashAlg` is the hash of the signature checks, with the variants
@@ -316,7 +319,7 @@ do not. The tests of ChaCha20, Poly1305, X25519, and the field live in
 | `ed25519_test.rs` | tests 1 and 2 of RFC 8032, a CTF message, wrong messages and lengths, a non-canonical `s`, `s` plus the order, an undecodable key, and a modified R |
 | `gcm_test.rs` | key lengths, AES-128 and AES-256 known answers, round trips, refused tags and additional data that leave the ciphertext as it was, also on a 5000-byte text, and `seal` and `open` against a bitwise GHASH over `TableAes` counter blocks for lengths from 0 to 70,001 bytes, which reach the short records, the Horner and the four-power GHASH, the 128-counter pieces, and the tables after 32 KiB |
 | `hash_test.rs` | SHA-256 and SHA-384 of `abc` and of empty input, the refusal of SHA-512, `alg`, updates in parts, `current` before later updates, and the independence of a clone |
-| `hmac_test.rs` | RFC 4231 for the three hashes, parts against their concatenation, tag lengths, the first and the third case of RFC 5869, info parts, and the requested length of `hkdf_expand`. `hmac.rs` checks that `wipe_secret` leaves a buffer of zeros |
+| `hmac_test.rs` | RFC 4231 for the three hashes, parts against their concatenation, tag lengths, the first and the third case of RFC 5869, info parts, the requested length of `hkdf_expand`, a length above 255 hash blocks, and the RFC 5869 prefix of a 255-block expand. `hmac.rs` checks that `wipe_secret` leaves a buffer of zeros, that a length above 255 blocks is empty, and that a 255-block expand keeps its shorter OKM |
 | `kx_test.rs` | group ids, `from_id`, the group of a share, an agreement in each group, and refused shares of the wrong length, of low order, off the curve, in the wrong encoding, and from the other curve. `kx.rs` checks that `wipe_secret` leaves a buffer of zeros |
 | `nist_test.rs` | ECDH vectors on both curves, the generator times the order, invalid scalars, the identity without an encoding, addition against doubling, and invalid points |
 | `random_test.rs` | two fills that differ and an empty buffer |
