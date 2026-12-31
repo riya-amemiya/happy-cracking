@@ -282,7 +282,7 @@ pub(crate) fn print_stats<W: Write>(
             (
                 "data",
                 Value::from([
-                    ("stats", json::to_value(stats)),
+                    ("stats", json::to_value(stats).map_err(io::Error::other)?),
                     (
                         "elapsed_total",
                         Value::from([

@@ -86,10 +86,10 @@ input after trimming it, so whitespace around a valid text does not count, as
 
 The `base64` module encodes and decodes through `radixty`, which works on
 bytes and returns its own `Error`. `radixty::decode` accepts a last group of
-2 or 3 characters with or without its padding, and refuses a character
-outside the alphabet as `Byte`, an `=` before the end as `Padding`, 1
-character after the groups of 4 as `Length`, and bits after the last byte
-that are not zero as `TrailingBits`.
+2 or 3 characters with its whole padding or with none, and refuses a
+character outside the alphabet as `Byte`, an `=` that is not part of that
+padding as `Padding`, 1 other character after the groups of 4 as `Length`,
+and bits after the last byte that are not zero as `TrailingBits`.
 
 `hc_encoding::base64::decode` trims its input, refuses a length that is not a
 multiple of 4 before it calls `radixty::decode`, so its padding stays

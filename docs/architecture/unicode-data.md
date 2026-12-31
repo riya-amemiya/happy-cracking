@@ -1,6 +1,6 @@
 # Unicode data
 
-The Unicode 17.0.0 data of the two regex engines and of `hc-fs` comes from
+The Unicode 18.0.0 data of the two regex engines and of `hc-fs` comes from
 the [runicode](https://github.com/riya-amemiya/runicode) crate: general
 categories, scripts and script extensions, binary properties, grapheme
 breaks, bidi classes, case folding, the property names that PCRE2 takes, and
@@ -29,14 +29,15 @@ of `matchador` describe the engines.
 
 ## Property names
 
-`lookup_property_name` takes a lowercase name without spaces, hyphens, and
-underscores, so each engine strips them first: `matchador` in
-`unicode::normalize`, and `hc-pcre` in `Parser::get_ucp`. The name gives a
-`PropKind` and a value, and `property_ranges` turns the two into sorted code
-point ranges. Two groups of kinds have no name in the table, and the engines
-pick them: `Scx` for the script extensions of a script, and `PxGraph`,
-`PxPrint`, `PxPunct`, and `PxXdigit`, which `hc-pcre` picks for POSIX
-classes.
+The lookups take a lowercase name without spaces, hyphens, and underscores,
+so each engine strips them first: `matchador` in `unicode::normalize`, and
+`hc-pcre` in `Parser::get_ucp`. `lookup_property_name` knows the names of
+PCRE2, and `lookup_property_value` and `lookup_binary_property` know the names
+and the aliases of Unicode. Each gives a `Property`, and `property_ranges`
+turns it into sorted code point ranges. `lookup_property_name` gives a script
+as `Property::Script`, which `get_ucp` turns into `ScriptExtensions` unless the
+pattern asks for `sc`. `PosixGraph`, `PosixPrint`, `PosixPunct`, and
+`PosixXdigit` have no name, and `hc-pcre` picks them for POSIX classes.
 
 `property_ranges` filters a whole table for each call and allocates a new
 `Vec`. `hc-pcre` calls it only while it parses a pattern. `matchador` calls it
@@ -58,52 +59,52 @@ and `0xFF` without it. `matchador` runs the bracket operators `&&`, `--`, and
 
 ## Grapheme breaks
 
-`GB_TABLE` of runicode follows the rules GB3 to GB13 of UAX #29. Bit `r` of
-the row of a left value is set when no break falls between that left value
-and the right value `r`. `Vm::ext_uni` of `hc-pcre` reads the table for
-`\X`, and handles a ZWJ before an Extended_Pictographic and pairs of
-regional indicators apart from it.
+`grapheme_joins` of runicode follows the rules GB3 to GB13 of UAX #29. It
+takes the `GraphemeBreak` values of two neighbors and returns whether no break
+falls between them. `Vm::ext_uni` of `hc-pcre` calls it for `\X`, and handles
+a ZWJ before an Extended_Pictographic and pairs of regional indicators apart
+from it.
 
 PCRE2 10.42 ends a cluster at four pairs that UAX #29 joins, so `ext_uni`
-breaks at them before it reads the table: a Prepend before an
+also breaks at them: a Prepend before an
 Extended_Pictographic, and a regional indicator before an Extend, a
 SpacingMark, or a ZWJ. `grapheme_clusters_end_where_pcre2_ends_them` in
 `crates/search/pcre/src/tests.rs` pins the four pairs.
 
-`matchador` does not read this table: its `\p{gcb=...}` comes from the
-`Grapheme_Cluster_Break` table in its own `src/tables.rs`.
+`matchador` does not call `grapheme_joins`: its `\p{gcb=...}` takes the code
+points of one `GraphemeBreak` value from `property_ranges`.
 
 ## Calls from the engines
 
 | Item                                         | `matchador`                                   | `hc-pcre`                                                |
 | -------------------------------------------- | --------------------------------------------- | -------------------------------------------------------- |
-| `lookup_property_name`                       | `unicode::property` and its helpers           | `Parser::get_ucp`                                        |
-| `property_ranges`                            | General categories, scripts, binary properties, `\d`, `\s`, `\w` | `\p`, `\d`, `\s`, `\w`, POSIX classes under `ucp` |
+| `lookup_property_name`                       |                                               | `Parser::get_ucp`                                        |
+| `lookup_property_value`, `lookup_binary_property` | `unicode::property` and its helpers      |                                                          |
+| `property_ranges`                            | `\p`, `\d`, `\s`, `\w`                        | `\p`, `\d`, `\s`, `\w`, POSIX classes under `ucp`        |
 | `script_extensions`                          | `scx` of `Common` and `Inherited`             | `Vm::script_run`                                         |
 | `charset::CharSet`                           | Every class operation and case folding        | Classes in the parser, compiler, and literal analysis    |
 | `charset::CaseMode`                          | The `FOLD` mode of `unicode.rs`               | `compile::case_mode`                                     |
 | `caseless_equivalents`                       |                                               | `compile::lit_equivalents`                               |
 | `case_set`                                   |                                               | `start.rs`, for the case forms of literals               |
-| `general_category`, `gentype`                |                                               | Group names in `Parser::read_name`                       |
+| `general_category`, `GeneralCategory::group` |                                               | Group names in `Parser::read_name`                       |
 | `hspace`, `vspace`                           |                                               | `\h` and `\v`                                            |
 | `is_word_ucp`                                |                                               | Word boundaries under `ucp` in the VM                    |
-| `grapheme_break`, `GB_TABLE`, `GB_*`         |                                               | `\X` in `Vm::ext_uni`                                    |
-| `script`, `SCRIPT_*`, `digit_set_zero`       |                                               | Script runs in `Vm::script_run`                          |
+| `grapheme_break`, `grapheme_joins`           |                                               | `\X` in `Vm::ext_uni`                                    |
+| `script`, `Script`, `digit_set_zero`         |                                               | Script runs in `Vm::script_run`                          |
 
 The two engines read the same tables through different definitions. `\w`
 of `matchador` is `Alphabetic`, the marks, `Nd`, `Pc`, and `Join_Control`, while
-`PropKind::Word` of `hc-pcre` is the letters, the numbers, `Mn`, and `Pc`.
+`Property::Word` of `hc-pcre` is the letters, the numbers, `Mn`, and `Pc`.
 A bare script name in `hc-pcre` takes the script extensions, while one in
-`matchador` takes the script. runicode defines `Bidi_Mirrored` by the code points
-that have a mirrored glyph, as PCRE2 does, so `matchador` reads its own
-`Bidi_Mirrored` from its `tables.rs`, together with nine binary properties
-that runicode lacks.
+`matchador` takes the script. `lookup_property_name` gives `Bidi_Mirrored` as
+the code points that have a mirrored glyph, as PCRE2 does, and
+`lookup_binary_property` gives it as Unicode defines it.
 
 ## Unicode version
 
-runicode 0.1 and the `src/tables.rs` of matchador 0.1 both hold Unicode
-17.0.0. `\p{...}` of `matchador` takes some properties from each, so the change
-that moves the workspace to a runicode with a new Unicode version moves it to
-a matchador with the same Unicode version too. `unicode_17_scripts` in the
-tests of `hc-pcre` checks that the names `Sidetic` and `Tolong_Siki`
+runicode holds all of the data, of Unicode 18.0.0, so a runicode with a new
+Unicode version moves the whole workspace to it. `matchador` and `uriel` depend
+on runicode too, and a build holds one copy of the tables while the versions
+that they and the workspace take are compatible. `unicode_18_scripts` in the
+tests of `hc-pcre` checks that the names `Jurchen` and `Proto_Cuneiform`
 resolve.

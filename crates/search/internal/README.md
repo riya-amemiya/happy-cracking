@@ -25,7 +25,7 @@ The crate is imported as `hc_internal`. It is released together with `hrg`, `hfd
 | `noise`     | ChaCha20-Poly1305, BLAKE2s, X25519, Edwards25519 points, and the `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake with stateless transport messages |
 | `pcre`      | Built-in PCRE2 compatible regex engine                                                     |
 | `re`        | Built-in regex engine with the syntax and leftmost-first matches of the `regex` crate (lazy DFA, PikeVM, literal prefilters), and pattern sets that report every pattern matching a haystack in one scan |
-| `ucd`       | Unicode 17.0.0 character data: general categories, scripts, grapheme breaks, case folding, the canonical decomposition and composition of code points (`decompose`, `compose`), Normalization Form C of a string (`nfc`), bidi classes, joining types, and the IDNA mapping table (`idna`) |
+| `ucd`       | Unicode 18.0.0 character data: general categories, scripts, grapheme breaks, case folding, the canonical decomposition and composition of code points (`decompose`, `compose`), Normalization Form C of a string (`nfc`), bidi classes, joining types, and the IDNA mapping table (`idna`) |
 | `url`       | URL parser of the WHATWG URL Standard with relative resolution, IDNA hosts, Punycode, and percent-encoding (`Url`, `Host`, `ParseError`) |
 | `json`      | JSON writer with compact and indented output and JSON reader into a tree of values (`ToJson`, `Out`, `to_string`, `parse`, `Value`) |
 | `inflate`   | Raw DEFLATE and zlib decoder with an output limit, the decoding of the start of a stream, and the compressor to both formats (`inflate`, `zlib`, `inflate_prefix`, `Prefix`, `deflate`, `zlib_deflate`) |
