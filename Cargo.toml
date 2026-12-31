@@ -39,7 +39,7 @@ resolver = "3"
 
 [workspace.package]
 edition = "2024"
-version = "3.0.0"
+version = "4.0.0"
 license = "MIT"
 repository = "https://github.com/riya-amemiya/happy-cracking"
 
@@ -47,37 +47,37 @@ repository = "https://github.com/riya-amemiya/happy-cracking"
 decodin = "1.0.0"
 digitan = "1.0.0"
 haymdall = "1.0.0"
-hc-aes = { path = "crates/crypto/aes", version = "=3.0.0" }
-hc-analysis = { path = "crates/tools/analysis", version = "=3.0.0" }
-hc-args = { path = "crates/search/args", version = "=3.0.0" }
-hc-args-derive = { path = "crates/search/args-derive", version = "=3.0.0" }
-hc-charset = { path = "crates/search/charset", version = "=3.0.0" }
-hc-cipher = { path = "crates/crypto/cipher", version = "=3.0.0" }
-hc-crack = { path = "crates/tools/crack", version = "=3.0.0" }
-hc-crc32 = { path = "crates/search/crc32", version = "=3.0.0" }
-hc-digest = { path = "crates/crypto/digest", version = "=3.0.0" }
-hc-encoding = { path = "crates/crypto/encoding", version = "=3.0.0" }
-hc-error = { path = "crates/search/error", version = "=3.0.0" }
-hc-find = { path = "crates/search/find", version = "=3.0.0" }
-hc-fs = { path = "crates/search/fs", version = "=3.0.0" }
-hc-gnu = { path = "crates/search/gnu", version = "=3.0.0" }
-hc-grep = { path = "crates/search/grep", version = "=3.0.0" }
-hc-hash = { path = "crates/crypto/hash", version = "=3.0.0" }
-hc-inflate = { path = "crates/search/inflate", version = "=3.0.0" }
-hc-internal = { path = "crates/search/internal", version = "=3.0.0" }
-hc-math = { path = "crates/crypto/math", version = "=3.0.0" }
-hc-net = { path = "crates/tools/net", version = "=3.0.0" }
-hc-noise = { path = "crates/crypto/noise", version = "=3.0.0" }
-hc-par = { path = "crates/search/par", version = "=3.0.0" }
-hc-pcre = { path = "crates/search/pcre", version = "=3.0.0" }
-hc-roots = { path = "crates/tools/roots", version = "=3.0.0" }
-hc-solve = { path = "crates/tools/solve", version = "=3.0.0" }
-hc-symmetric = { path = "crates/crypto/symmetric", version = "=3.0.0" }
-hc-tls = { path = "crates/tools/tls", version = "=3.0.0" }
-hc-tls-provider = { path = "crates/tools/tls-provider", version = "=3.0.0" }
-hc-walker = { path = "crates/search/walker", version = "=3.0.0" }
-hc-x509 = { path = "crates/tools/x509", version = "=3.0.0" }
-hc-zip = { path = "crates/tools/zip", version = "=3.0.0" }
+hc-aes = { path = "crates/crypto/aes", version = "=4.0.0" }
+hc-analysis = { path = "crates/tools/analysis", version = "=4.0.0" }
+hc-args = { path = "crates/search/args", version = "=4.0.0" }
+hc-args-derive = { path = "crates/search/args-derive", version = "=4.0.0" }
+hc-charset = { path = "crates/search/charset", version = "=4.0.0" }
+hc-cipher = { path = "crates/crypto/cipher", version = "=4.0.0" }
+hc-crack = { path = "crates/tools/crack", version = "=4.0.0" }
+hc-crc32 = { path = "crates/search/crc32", version = "=4.0.0" }
+hc-digest = { path = "crates/crypto/digest", version = "=4.0.0" }
+hc-encoding = { path = "crates/crypto/encoding", version = "=4.0.0" }
+hc-error = { path = "crates/search/error", version = "=4.0.0" }
+hc-find = { path = "crates/search/find", version = "=4.0.0" }
+hc-fs = { path = "crates/search/fs", version = "=4.0.0" }
+hc-gnu = { path = "crates/search/gnu", version = "=4.0.0" }
+hc-grep = { path = "crates/search/grep", version = "=4.0.0" }
+hc-hash = { path = "crates/crypto/hash", version = "=4.0.0" }
+hc-inflate = { path = "crates/search/inflate", version = "=4.0.0" }
+hc-internal = { path = "crates/search/internal", version = "=4.0.0" }
+hc-math = { path = "crates/crypto/math", version = "=4.0.0" }
+hc-net = { path = "crates/tools/net", version = "=4.0.0" }
+hc-noise = { path = "crates/crypto/noise", version = "=4.0.0" }
+hc-par = { path = "crates/search/par", version = "=4.0.0" }
+hc-pcre = { path = "crates/search/pcre", version = "=4.0.0" }
+hc-roots = { path = "crates/tools/roots", version = "=4.0.0" }
+hc-solve = { path = "crates/tools/solve", version = "=4.0.0" }
+hc-symmetric = { path = "crates/crypto/symmetric", version = "=4.0.0" }
+hc-tls = { path = "crates/tools/tls", version = "=4.0.0" }
+hc-tls-provider = { path = "crates/tools/tls-provider", version = "=4.0.0" }
+hc-walker = { path = "crates/search/walker", version = "=4.0.0" }
+hc-x509 = { path = "crates/tools/x509", version = "=4.0.0" }
+hc-zip = { path = "crates/tools/zip", version = "=4.0.0" }
 matchador = "1.0.0"
 memmap2 = "0.9.12"
 ninjson = "1.0.0"

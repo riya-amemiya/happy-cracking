@@ -14,7 +14,7 @@ body:
     attributes:
       label: Version
       description: Version of happy-cracking, hrg, or hfd. All crates in this repository share one version number.
-      placeholder: "3.0.0"
+      placeholder: "4.0.0"
     validations:
       required: true
   - type: input
