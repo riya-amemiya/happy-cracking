@@ -78,14 +78,14 @@ hc-tls-provider = { path = "crates/tools/tls-provider", version = "=3.0.0" }
 hc-walker = { path = "crates/search/walker", version = "=3.0.0" }
 hc-x509 = { path = "crates/tools/x509", version = "=3.0.0" }
 hc-zip = { path = "crates/tools/zip", version = "=3.0.0" }
-matchador = "0.1.0"
+matchador = "1.0.0"
 memmap2 = "0.9.12"
 ninjson = "0.1.0"
 radixty = "0.1.0"
-runicode = "0.1.0"
+runicode = "1.0.0"
 rustix = { version = "1.1.6", features = ["fs"] }
 sha2 = "0.11.3"
-uriel = "0.1.0"
+uriel = "1.0.0"
 
 [workspace.lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }

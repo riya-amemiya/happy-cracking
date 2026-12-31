@@ -5,9 +5,9 @@
 - A change to a search engine gets the `benchmark` label, so that
   `.github/workflows/bench.yml` compares the `hrg` and `hfd` commands with
   the base of the pull request.
-- `matchador` and `runicode` both hold Unicode 17.0.0 data, so a move to a
-  `runicode` with a new Unicode version comes with a `matchador` of the same
-  Unicode version.
+- `runicode` holds the Unicode 18.0.0 data of the whole workspace, so a move to
+  a new Unicode version is a move to a new `runicode`. `matchador` and `uriel`
+  depend on it too, so all three stay on versions that share one `runicode`.
 - `hc-crc32` depends on no crate and has no `unsafe`. `fold_byte` and
   `fold_chunk8` in `crates/search/crc32/src/lib.rs` take and return the
   register without the inversion that `checksum` applies at the start and at
@@ -16,8 +16,8 @@
   bytes that follow each lane, which the tests on lengths around the lane
   blocks check.
 - `Vm::ext_uni` of `hc-pcre` ends a cluster of `\X` where PCRE2 10.42 does.
-  The `GB_TABLE` of `runicode` follows UAX #29, so `ext_uni` breaks before it
-  at the four pairs that `grapheme_clusters_end_where_pcre2_ends_them` pins.
+  `grapheme_joins` of `runicode` follows UAX #29, so `ext_uni` also breaks at
+  the four pairs that `grapheme_clusters_end_where_pcre2_ends_them` pins.
 - The lines of `hrg --json` and the summary of
   `httpload --output-format json` are read by other programs, so a move to a
   new `ninjson` keeps their layout: a whole float ends in `.0`, a float below
