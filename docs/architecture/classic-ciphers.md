@@ -266,9 +266,9 @@ fixed, so a run gives the same result every time, and
 
 `enigma` builds a `Machine` from three moving `Rotor` values, an optional
 greek rotor for the M4, a reflector, and a plugboard. A `Rotor` keeps its
-wiring forwards and backwards, its turnover positions, its ring setting, and
-its window position, and maps a letter through its wiring shifted by the
-window position minus the ring setting.
+turnover positions, its ring setting, its window position, and the forward
+and reverse maps of its wiring for every shift of the window minus the ring,
+so a letter is one lookup in the map of the current shift.
 
 | Rotor | Names accepted | Turnover |
 | --- | --- | --- |
@@ -331,7 +331,9 @@ flowchart TD
     start["crack"] --> letters["ASCII letters of the ciphertext and the crib"]
     letters --> checks{"Empty crib, shorter ciphertext, more than 4096 letters, or more than 256 hits"}
     checks -- yes --> refuse["Error"]
-    checks -- no --> pos{"--position given"}
+    checks -- no --> collide{"Crib shares a letter with the ciphertext at every offset"}
+    collide -- yes --> none["No hits"]
+    collide -- no --> pos{"--position given"}
     pos -- yes --> seq["One thread: every greek rotor, rotor order, reflector, and ring setting"]
     seq --> first["First setting whose output holds the crib"]
     pos -- no --> jobs["Jobs: greek rotor, rotor order, reflector, rings"]
@@ -341,9 +343,11 @@ flowchart TD
     par --> sort["Sort by offset, rotors, and position, keep --max-hits"]
 ```
 
-`crack` has no score. It decodes all the letters of the ciphertext for a
-setting and accepts the setting when the crib appears in the result, at
-`--offset` when that option is given. The rotor orders are the fixed
+`crack` has no score. A letter never leaves the machine as itself, so a crib
+that shares a letter with the ciphertext at every offset cannot match, and
+`crack` returns no hits before it builds the jobs. Otherwise it decodes all
+the letters of the ciphertext for a setting and accepts the setting when the
+crib appears in the result, at `--offset` when that option is given. The rotor orders are the fixed
 `--rotors`, or every order of three distinct rotors from `ARMY`, I to V, or
 from `NAVY`, I to VIII, with `--navy`, which gives 60 or 336 orders. The
 reflectors are the fixed `--reflector`, or B and C, or the thin B and C for
