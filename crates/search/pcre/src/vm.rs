@@ -2,7 +2,7 @@ use super::ast::Newline;
 use super::compile::LookInfo;
 use super::error;
 use super::prog::{AssertOp, CondTest, Inst, Item, LookKind, NONE, Prog, RepMode, VerbOp};
-use super::ucd;
+use super::ucd::{self, GraphemeBreak, Script};
 
 pub const UNSET: usize = usize::MAX;
 
@@ -811,24 +811,30 @@ impl<'a> Vm<'a> {
                 break;
             };
             let rgb = ucd::grapheme_break(c2);
-            if ucd::GB_TABLE[lgb as usize] & (1u32 << rgb) == 0 {
+            if !ucd::grapheme_joins(lgb, rgb) {
                 break;
             }
-            if lgb == ucd::GB_ZWJ && rgb == ucd::GB_EXT_PICT && !was_ep_zwj {
-                break;
-            }
-            if lgb == ucd::GB_RI && rgb != ucd::GB_RI
-                || lgb == ucd::GB_PREPEND && rgb == ucd::GB_EXT_PICT
+            if lgb == GraphemeBreak::Zwj
+                && rgb == GraphemeBreak::ExtendedPictographic
+                && !was_ep_zwj
             {
                 break;
             }
-            if lgb == ucd::GB_RI && rgb == ucd::GB_RI && (!self.prog.invalid_ok || !self.prog.jit) {
+            if lgb == GraphemeBreak::RegionalIndicator && rgb != GraphemeBreak::RegionalIndicator
+                || lgb == GraphemeBreak::Prepend && rgb == GraphemeBreak::ExtendedPictographic
+            {
+                break;
+            }
+            if lgb == GraphemeBreak::RegionalIndicator
+                && rgb == GraphemeBreak::RegionalIndicator
+                && (!self.prog.invalid_ok || !self.prog.jit)
+            {
                 let mut count = 0u32;
                 let mut q = left;
                 while q > self.floor
                     && let Some((pc, s)) = self.prev_at(q)
                 {
-                    if ucd::grapheme_break(pc) != ucd::GB_RI {
+                    if ucd::grapheme_break(pc) != GraphemeBreak::RegionalIndicator {
                         break;
                     }
                     count += 1;
@@ -838,8 +844,8 @@ impl<'a> Vm<'a> {
                     break;
                 }
             }
-            was_ep_zwj = lgb == ucd::GB_EXT_PICT && rgb == ucd::GB_ZWJ;
-            if rgb != ucd::GB_EXTEND || lgb != ucd::GB_EXT_PICT {
+            was_ep_zwj = lgb == GraphemeBreak::ExtendedPictographic && rgb == GraphemeBreak::Zwj;
+            if rgb != GraphemeBreak::Extend || lgb != GraphemeBreak::ExtendedPictographic {
                 lgb = rgb;
             }
             left = p;
@@ -974,16 +980,16 @@ impl<'a> Vm<'a> {
         }
         let mut c = c0;
         p += l0;
-        let full = ucd::SCRIPT_COUNT;
+        let full = Script::COUNT;
         let mut require_state = 0u8;
         let mut require_map: Vec<bool> = vec![false; full];
         let mut require_digit: Option<u32> = None;
-        let han = ucd::SCRIPT_HAN;
-        let hira = ucd::SCRIPT_HIRAGANA;
-        let kata = ucd::SCRIPT_KATAKANA;
-        let bopo = ucd::SCRIPT_BOPOMOFO;
-        let hang = ucd::SCRIPT_HANGUL;
-        let special = |s: u8| -> Option<u8> {
+        let han = Script::Han;
+        let hira = Script::Hiragana;
+        let kata = Script::Katakana;
+        let bopo = Script::Bopomofo;
+        let hang = Script::Hangul;
+        let special = |s: Script| -> Option<u8> {
             if s == han {
                 Some(1)
             } else if s == hira || s == kata {
@@ -998,12 +1004,12 @@ impl<'a> Vm<'a> {
         };
         loop {
             let script = ucd::script(c);
-            if script == ucd::SCRIPT_UNKNOWN {
+            if script == Script::Unknown {
                 return false;
             }
             let scx = ucd::script_extensions(c);
-            let common = ucd::SCRIPT_COMMON;
-            let inherited = ucd::SCRIPT_INHERITED;
+            let common = Script::Common;
+            let inherited = Script::Inherited;
             if !scx.is_empty() || (script != inherited && script != common) {
                 let mut map = vec![false; full];
                 for &s in scx {

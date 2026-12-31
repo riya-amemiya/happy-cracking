@@ -123,9 +123,9 @@ fn unicode_properties() {
 }
 
 #[test]
-fn unicode_17_scripts() {
-    assert!(Regex::new("\\p{Sidetic}", ucfg()).is_ok());
-    assert!(Regex::new("\\p{Tolong_Siki}", ucfg()).is_ok());
+fn unicode_18_scripts() {
+    assert!(Regex::new("\\p{Jurchen}", ucfg()).is_ok());
+    assert!(Regex::new("\\p{Proto_Cuneiform}", ucfg()).is_ok());
 }
 
 #[test]

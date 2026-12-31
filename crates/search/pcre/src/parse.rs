@@ -4,7 +4,7 @@ use super::ast::{
 };
 use super::charset::{CaseMode, CharSet, is_turkish_i};
 use super::error::Error;
-use super::ucd::{self, PropKind};
+use super::ucd::{self, CategoryGroup, GeneralCategory, Property, Script};
 
 const MAX_GROUP_NUMBER: u32 = 65535;
 const MAX_REPEAT_COUNT: u32 = 65535;
@@ -1030,7 +1030,7 @@ impl Parser<'_> {
         Ok(Escape::Char(v))
     }
 
-    fn get_ucp(&mut self) -> Result<(bool, PropKind, u16), Error> {
+    fn get_ucp(&mut self) -> Result<(bool, Property), Error> {
         let end = self.end();
         let mut name: Vec<u8> = Vec::new();
         let mut vpos: Option<usize> = None;
@@ -1089,7 +1089,7 @@ impl Parser<'_> {
         } else {
             return self.fail(46);
         }
-        let mut ptscript: Option<PropKind> = None;
+        let mut ptscript: Option<fn(Script) -> Property> = None;
         let lookup_name: Vec<u8> = if let Some(v) = vpos {
             let prefix = &name[..v];
             let value = &name[v + 1..];
@@ -1098,10 +1098,10 @@ impl Parser<'_> {
                 n.extend_from_slice(value);
                 n
             } else if prefix == b"script" || prefix == b"sc" {
-                ptscript = Some(PropKind::Sc);
+                ptscript = Some(Property::Script);
                 value.to_vec()
             } else if prefix == b"scriptextensions" || prefix == b"scx" {
-                ptscript = Some(PropKind::Scx);
+                ptscript = Some(Property::ScriptExtensions);
                 value.to_vec()
             } else {
                 return self.fail(47);
@@ -1109,22 +1109,12 @@ impl Parser<'_> {
         } else {
             name.clone()
         };
-        match ucd::lookup_property_name(&lookup_name) {
-            Some((kind, value)) => {
-                if vpos.is_none() || ptscript.is_none() {
-                    let kind = if kind == PropKind::Sc {
-                        PropKind::Scx
-                    } else {
-                        kind
-                    };
-                    return Ok((neg, kind, value));
-                }
-                if kind == PropKind::Sc {
-                    return Ok((neg, ptscript.unwrap_or(PropKind::Scx), value));
-                }
-                self.fail(47)
+        match (ucd::lookup_property_name(&lookup_name), ptscript) {
+            (Some(Property::Script(script)), of) => {
+                Ok((neg, of.unwrap_or(Property::ScriptExtensions)(script)))
             }
-            None => self.fail(47),
+            (Some(property), None) => Ok((neg, property)),
+            _ => self.fail(47),
         }
     }
 
@@ -1163,14 +1153,17 @@ impl Parser<'_> {
         if self.utf && is_group {
             let (c, _) = self.get_char_at(self.ptr);
             let cat = ucd::general_category(c);
-            if cat == ucd::ND {
+            if cat == GeneralCategory::DecimalNumber {
                 self.ptr += self.get_char_at(self.ptr).1;
                 return self.fail(44);
             }
             let mut c = c;
             loop {
                 let cat = ucd::general_category(c);
-                if cat != ucd::ND && ucd::gentype(cat) != ucd::GT_L && c != u32::from(b'_') {
+                if cat != GeneralCategory::DecimalNumber
+                    && cat.group() != CategoryGroup::Letter
+                    && c != u32::from(b'_')
+                {
                     break;
                 }
                 let (_, n) = self.get_char_at(self.ptr);
@@ -1218,7 +1211,9 @@ impl Parser<'_> {
         let (base, neg) = match e {
             Esc::LowerD | Esc::UpperD => {
                 let s = if ucp && !opts.ascii_bsd {
-                    CharSet::from_ranges(ucd::property_ranges(PropKind::Pc, u16::from(ucd::ND)))
+                    CharSet::from_ranges(ucd::property_ranges(Property::GeneralCategory(
+                        GeneralCategory::DecimalNumber,
+                    )))
                 } else {
                     CharSet::from_ranges(vec![(0x30, 0x39)])
                 };
@@ -1226,7 +1221,7 @@ impl Parser<'_> {
             }
             Esc::LowerS | Esc::UpperS => {
                 let s = if ucp && !opts.ascii_bss {
-                    CharSet::from_ranges(ucd::property_ranges(PropKind::Space, 0))
+                    CharSet::from_ranges(ucd::property_ranges(Property::Space))
                 } else {
                     CharSet::from_ranges(vec![(0x09, 0x0d), (0x20, 0x20)])
                 };
@@ -1234,7 +1229,7 @@ impl Parser<'_> {
             }
             Esc::LowerW | Esc::UpperW => {
                 let s = if ucp && !opts.ascii_bsw {
-                    CharSet::from_ranges(ucd::property_ranges(PropKind::Word, 0))
+                    CharSet::from_ranges(ucd::property_ranges(Property::Word))
                 } else {
                     CharSet::from_ranges(vec![
                         (0x30, 0x39),
@@ -1252,19 +1247,17 @@ impl Parser<'_> {
         if neg { base.negate(max) } else { base }
     }
 
-    fn prop_set(&self, neg: bool, kind: PropKind, value: u16, caseless: bool) -> CharSet {
+    fn prop_set(&self, neg: bool, property: Property, caseless: bool) -> CharSet {
         let max = self.max_char();
-        let (kind, value) = if caseless
-            && kind == PropKind::Pc
-            && (value == u16::from(ucd::LU)
-                || value == u16::from(ucd::LL)
-                || value == u16::from(ucd::LT))
-        {
-            (PropKind::Lamp, 0)
-        } else {
-            (kind, value)
+        let property = match property {
+            Property::GeneralCategory(
+                GeneralCategory::UppercaseLetter
+                | GeneralCategory::LowercaseLetter
+                | GeneralCategory::TitlecaseLetter,
+            ) if caseless => Property::CasedLetter,
+            _ => property,
         };
-        let s = CharSet::from_ranges(ucd::property_ranges(kind, value)).clamp(max);
+        let s = CharSet::from_ranges(ucd::property_ranges(property)).clamp(max);
         if neg { s.negate(max) } else { s }
     }
 
@@ -1274,23 +1267,23 @@ impl Parser<'_> {
             && !opts.ascii_posix
             && !(opts.ascii_digit && (idx == PC_DIGIT || idx == PC_XDIGIT));
         if ucp_ok {
-            let sub: Option<(PropKind, u16)> = match idx {
-                0 => Some((PropKind::Gc, u16::from(ucd::GT_L))),
-                1 => Some((PropKind::Pc, u16::from(ucd::LL))),
-                2 => Some((PropKind::Pc, u16::from(ucd::LU))),
-                3 => Some((PropKind::Alnum, 0)),
-                6 => Some((PropKind::Pc, u16::from(ucd::CC))),
-                7 => Some((PropKind::Pc, u16::from(ucd::ND))),
-                8 => Some((PropKind::PxGraph, 0)),
-                9 => Some((PropKind::PxPrint, 0)),
-                10 => Some((PropKind::PxPunct, 0)),
-                11 => Some((PropKind::PxSpace, 0)),
-                12 => Some((PropKind::Word, 0)),
-                13 => Some((PropKind::PxXdigit, 0)),
+            let sub = match idx {
+                0 => Some(Property::CategoryGroup(CategoryGroup::Letter)),
+                1 => Some(Property::GeneralCategory(GeneralCategory::LowercaseLetter)),
+                2 => Some(Property::GeneralCategory(GeneralCategory::UppercaseLetter)),
+                3 => Some(Property::Alphanumeric),
+                6 => Some(Property::GeneralCategory(GeneralCategory::Control)),
+                7 => Some(Property::GeneralCategory(GeneralCategory::DecimalNumber)),
+                8 => Some(Property::PosixGraph),
+                9 => Some(Property::PosixPrint),
+                10 => Some(Property::PosixPunct),
+                11 => Some(Property::Space),
+                12 => Some(Property::Word),
+                13 => Some(Property::PosixXdigit),
                 _ => None,
             };
-            if let Some((k, v)) = sub {
-                let s = CharSet::from_ranges(ucd::property_ranges(k, v)).clamp(max);
+            if let Some(property) = sub {
+                let s = CharSet::from_ranges(ucd::property_ranges(property)).clamp(max);
                 return if neg { s.negate(max) } else { s };
             }
             if idx == 5 {
@@ -1651,21 +1644,16 @@ impl Parser<'_> {
                 Esc::UpperN => self.push_node(Node::Dot, true),
                 Esc::UpperR => self.push_node(Node::Newline, true),
                 Esc::LowerP | Esc::UpperP => {
-                    let (neg, kind, value) = self.get_ucp()?;
+                    let (neg, property) = self.get_ucp()?;
                     let neg = neg != (e == Esc::UpperP);
-                    let n = if kind == PropKind::Any {
+                    let n = if property == Property::Any {
                         if neg {
                             Node::Set(Box::new(CharSet::new()))
                         } else {
                             Node::AllAny
                         }
                     } else {
-                        Node::Set(Box::new(self.prop_set(
-                            neg,
-                            kind,
-                            value,
-                            self.opts.caseless,
-                        )))
+                        Node::Set(Box::new(self.prop_set(neg, property, self.opts.caseless)))
                     };
                     self.push_node(n, true);
                 }
@@ -1759,7 +1747,7 @@ impl Parser<'_> {
                 let start = self.at(p + 2) == b'<';
                 let ucp = self.ucp;
                 let w = if ucp {
-                    CharSet::from_ranges(ucd::property_ranges(PropKind::Word, 0))
+                    CharSet::from_ranges(ucd::property_ranges(Property::Word))
                         .clamp(self.max_char())
                 } else {
                     CharSet::from_ranges(vec![
@@ -2098,16 +2086,16 @@ impl Parser<'_> {
                                 set = Some(self.escape_set(e, opts));
                             }
                             Esc::LowerP | Esc::UpperP => {
-                                let (neg, kind, value) = self.get_ucp()?;
+                                let (neg, property) = self.get_ucp()?;
                                 let neg = neg != (e == Esc::UpperP);
-                                let s = if kind == PropKind::Any {
+                                let s = if property == Property::Any {
                                     if neg {
                                         CharSet::new()
                                     } else {
                                         CharSet::from_ranges(vec![(0, self.max_char())])
                                     }
                                 } else {
-                                    self.prop_set(neg, kind, value, opts.caseless)
+                                    self.prop_set(neg, property, opts.caseless)
                                 };
                                 set = Some(s);
                             }

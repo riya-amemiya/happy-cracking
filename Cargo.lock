@@ -123,9 +123,9 @@ dependencies = [
 
 [[package]]
 name = "decodin"
-version = "0.1.0"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "44d4f42e29cc2649b1bf2181a84dc9c7c984aab603bce2153dad6fd4b15911b1"
+checksum = "2994763e261b0f84edd73fe97b97a15cb013513fedb4b48b75689bd22bdefdfc"
 
 [[package]]
 name = "digest"
@@ -142,9 +142,9 @@ dependencies = [
 
 [[package]]
 name = "digitan"
-version = "0.1.0"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3fb1bbb400abb5f6c457d2a1c9dfdf9902153784d2a5380397ca65fad5724b13"
+checksum = "e5c8b8da6092e3bad66d1533e48d750eabb77f7f59263b1493636d28e3d19997"
 
 [[package]]
 name = "equivalent"
@@ -210,9 +210,9 @@ checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 
 [[package]]
 name = "haymdall"
-version = "0.1.0"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce69814a36aa47886430ba5cd40fcec4d3ee2eeffbc693c853aa4ee446b228e6"
+checksum = "1f0027bd892d2773fd129dc6feacccf88e752bd2a087383b954348477d05aa5a"
 
 [[package]]
 name = "hc-aes"
@@ -581,9 +581,9 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "matchador"
-version = "0.1.0"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8182d979a72642039547a383ab27471b33e62c8b7226875e003b23fe90433d5e"
+checksum = "9a3463120bbf1f0e1fc406c8c974675e06cb3fc7309f5521828a60ecf98b39a4"
 dependencies = [
  "haymdall",
  "runicode",
@@ -606,9 +606,9 @@ dependencies = [
 
 [[package]]
 name = "ninjson"
-version = "0.1.0"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "211c8554e6e6f560c63aca6cae6c63031f6f7cd9485d38684a2184a1067ad980"
+checksum = "fcf5a72499091448c811152b1be28122d6e66bd63270a6b21a518705c9fc9687"
 
 [[package]]
 name = "nix"
@@ -658,15 +658,15 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "radixty"
-version = "0.1.0"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cce677a0ccacce06081aac343352712858374504e2859121cad5d07fa422e29d"
+checksum = "b5d02254b0641e6c46eb204e199698181cd673bc8e062760f8e183e7eea214bc"
 
 [[package]]
 name = "runicode"
-version = "0.1.0"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6dfb57f495dbba6b11cd5800c49e5f4123d8e15eecce2984fbabd21f52836f6d"
+checksum = "3703419097a9c7168903292e317a199a65d000c9fbb418d5b2a26e154119c690"
 
 [[package]]
 name = "rustix"
@@ -757,9 +757,9 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "uriel"
-version = "0.1.0"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a4b78829d5e2179ad141d1ac4543e02141e36fc345f38028e49d068c8d12653e"
+checksum = "a9108af19dfd1b5ae2b876752aa45fc2066c187af0a295492aab1854d9a43a3c"
 dependencies = [
  "runicode",
 ]
