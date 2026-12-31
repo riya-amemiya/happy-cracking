@@ -171,11 +171,23 @@ pub fn run(action: EnigmaAction) -> Result<()> {
 #[derive(Clone)]
 struct Rotor {
     name: &'static str,
-    fwd: [u8; 26],
-    rev: [u8; 26],
+    fwd_shift: [[u8; 26]; 26],
+    rev_shift: [[u8; 26]; 26],
     turnovers: [bool; 26],
     ring: u8,
     pos: u8,
+    shift: u8,
+}
+
+fn shifted_maps(table: &[u8; 26]) -> [[u8; 26]; 26] {
+    let mut out = [[0u8; 26]; 26];
+    for shift in 0..26u8 {
+        for c in 0..26u8 {
+            let wired = table[wrap26(c + shift) as usize];
+            out[shift as usize][c as usize] = wrap26(wired + 26 - shift);
+        }
+    }
+    out
 }
 
 impl Rotor {
@@ -190,12 +202,17 @@ impl Rotor {
         }
         Self {
             name,
-            fwd: *wiring,
-            rev,
+            fwd_shift: shifted_maps(wiring),
+            rev_shift: shifted_maps(&rev),
             turnovers: marks,
             ring: 0,
             pos: 0,
+            shift: 0,
         }
+    }
+
+    fn refresh_shift(&mut self) {
+        self.shift = wrap26(self.pos + 26 - self.ring);
     }
 
     fn at_notch(&self) -> bool {
@@ -204,20 +221,15 @@ impl Rotor {
 
     fn step(&mut self) {
         self.pos = if self.pos == 25 { 0 } else { self.pos + 1 };
-    }
-
-    fn map(&self, table: &[u8; 26], c: u8) -> u8 {
-        let shift = wrap26(self.pos + 26 - self.ring);
-        let wired = table[wrap26(c + shift) as usize];
-        wrap26(wired + 26 - shift)
+        self.refresh_shift();
     }
 
     fn forward(&self, c: u8) -> u8 {
-        self.map(&self.fwd, c)
+        self.fwd_shift[self.shift as usize][c as usize]
     }
 
     fn inverse(&self, c: u8) -> u8 {
-        self.map(&self.rev, c)
+        self.rev_shift[self.shift as usize][c as usize]
     }
 }
 
@@ -491,16 +503,21 @@ struct Machine {
     right: Rotor,
     reflector: [u8; 26],
     plug: [u8; 26],
+    plug_identity: bool,
 }
 
 impl Machine {
     fn set_pos(&mut self, pos: [u8; 4]) {
         if let Some(g) = self.greek.as_mut() {
             g.pos = pos[0];
+            g.refresh_shift();
         }
         self.left.pos = pos[1];
         self.mid.pos = pos[2];
         self.right.pos = pos[3];
+        self.left.refresh_shift();
+        self.mid.refresh_shift();
+        self.right.refresh_shift();
     }
 
     fn step(&mut self) {
@@ -516,6 +533,14 @@ impl Machine {
     }
 
     fn encode(&mut self, c: u8) -> u8 {
+        if self.plug_identity {
+            self.encode_plain(c)
+        } else {
+            self.encode_plugged(c)
+        }
+    }
+
+    fn encode_plugged(&mut self, c: u8) -> u8 {
         self.step();
         let mut x = self.plug[c as usize];
         x = self.right.forward(x);
@@ -532,6 +557,38 @@ impl Machine {
         x = self.mid.inverse(x);
         x = self.right.inverse(x);
         self.plug[x as usize]
+    }
+
+    fn encode_plain(&mut self, c: u8) -> u8 {
+        self.step();
+        let mut x = c;
+        x = self.right.forward(x);
+        x = self.mid.forward(x);
+        x = self.left.forward(x);
+        if let Some(g) = &self.greek {
+            x = g.forward(x);
+        }
+        x = self.reflector[x as usize];
+        if let Some(g) = &self.greek {
+            x = g.inverse(x);
+        }
+        x = self.left.inverse(x);
+        x = self.mid.inverse(x);
+        x = self.right.inverse(x);
+        x
+    }
+
+    fn encode_m3_plain(&mut self, c: u8) -> u8 {
+        self.step();
+        let mut x = c;
+        x = self.right.forward(x);
+        x = self.mid.forward(x);
+        x = self.left.forward(x);
+        x = self.reflector[x as usize];
+        x = self.left.inverse(x);
+        x = self.mid.inverse(x);
+        x = self.right.inverse(x);
+        x
     }
 }
 
@@ -550,6 +607,7 @@ fn assemble(
     if let Some(g) = greek.as_mut() {
         g.ring = rings[0];
         g.pos = pos[0];
+        g.refresh_shift();
     }
     moving[0].ring = rings[1];
     moving[1].ring = rings[2];
@@ -557,7 +615,11 @@ fn assemble(
     moving[0].pos = pos[1];
     moving[1].pos = pos[2];
     moving[2].pos = pos[3];
+    moving[0].refresh_shift();
+    moving[1].refresh_shift();
+    moving[2].refresh_shift();
     let [left, mid, right] = moving;
+    let plug_identity = plug.iter().enumerate().all(|(i, &v)| v == i as u8);
     Machine {
         greek,
         left,
@@ -565,6 +627,7 @@ fn assemble(
         right,
         reflector,
         plug,
+        plug_identity,
     }
 }
 
@@ -643,6 +706,22 @@ fn find_crib(plain: &[u8], crib: &[u8]) -> Option<usize> {
     plain.windows(crib.len()).position(|w| w == crib)
 }
 
+fn crib_possible(cipher: &[u8], crib: &[u8]) -> bool {
+    if crib.is_empty() || cipher.len() < crib.len() {
+        return false;
+    }
+    let last = cipher.len() - crib.len();
+    'offset: for off in 0..=last {
+        for i in 0..crib.len() {
+            if cipher[off + i] == crib[i] {
+                continue 'offset;
+            }
+        }
+        return true;
+    }
+    false
+}
+
 fn wheel_label(greek: Option<&Rotor>, moving: &[Rotor; 3]) -> String {
     match greek {
         Some(g) => format!(
@@ -687,7 +766,11 @@ struct Job {
 }
 
 fn decode_letters(cipher: &[u8], mut machine: Machine) -> Vec<u8> {
-    cipher.iter().map(|&c| machine.encode(c)).collect()
+    if machine.plug_identity {
+        cipher.iter().map(|&c| machine.encode_plain(c)).collect()
+    } else {
+        cipher.iter().map(|&c| machine.encode_plugged(c)).collect()
+    }
 }
 
 fn scan_job(
@@ -727,8 +810,18 @@ fn scan_job(
             ]
         };
         machine.set_pos(pos);
-        for (slot, &c) in decoded.iter_mut().zip(cipher) {
-            *slot = machine.encode(c);
+        if !m4 && machine.plug_identity {
+            for (slot, &c) in decoded.iter_mut().zip(cipher) {
+                *slot = machine.encode_m3_plain(c);
+            }
+        } else if machine.plug_identity {
+            for (slot, &c) in decoded.iter_mut().zip(cipher) {
+                *slot = machine.encode_plain(c);
+            }
+        } else {
+            for (slot, &c) in decoded.iter_mut().zip(cipher) {
+                *slot = machine.encode_plugged(c);
+            }
         }
         let Some(at) = find_crib(&decoded, crib) else {
             continue;
@@ -781,6 +874,9 @@ pub fn crack(
     check_crack_letters(cipher.len())?;
     check_crack_hits(max_hits)?;
     if max_hits == 0 {
+        return Ok(Vec::new());
+    }
+    if !crib_possible(&cipher, &needle) {
         return Ok(Vec::new());
     }
     let plug = parse_plugboard(plugboard)?;

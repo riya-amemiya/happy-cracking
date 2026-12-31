@@ -231,6 +231,63 @@ fn crack_rejects_wrong_crib() {
 }
 
 #[test]
+fn crack_rejects_crib_that_collides_at_every_offset() {
+    let hits = crack(
+        "AAAAA", "AAAAA", "I II III", "B", "AAA", "", "", false, false, false, None, 5,
+    )
+    .unwrap();
+    assert!(hits.is_empty());
+}
+
+#[test]
+fn crack_recovers_plugboard_settings() {
+    let cipher = transform("HELLOWORLD", "I II III", "B", "AAA", "QWE", "AB CD").unwrap();
+    let hits = crack(
+        &cipher,
+        "HELLOWORLD",
+        "I II III",
+        "B",
+        "AAA",
+        "",
+        "AB CD",
+        false,
+        false,
+        false,
+        None,
+        5,
+    )
+    .unwrap();
+    assert!(
+        hits.iter()
+            .any(|h| h.rotors == "I II III" && h.reflector == "B" && h.position == "QWE")
+    );
+}
+
+#[test]
+fn crack_recovers_known_m4_settings() {
+    let cipher = transform("FLAGCTF", "BETA I II III", "B-THIN", "AAAA", "AQWE", "").unwrap();
+    let hits = crack(
+        &cipher,
+        "FLAGCTF",
+        "BETA I II III",
+        "B-THIN",
+        "AAAA",
+        "",
+        "",
+        false,
+        true,
+        false,
+        None,
+        5,
+    )
+    .unwrap();
+    assert!(
+        hits.iter()
+            .any(|h| h.position == "AQWE" && h.plaintext == "FLAGCTF")
+    );
+}
+
+#[test]
 fn check_crack_letters_rejects_oversized() {
     let start = std::time::Instant::now();
     let err = enigma::check_crack_letters(MAX_CRACK_LETTERS + 1).unwrap_err();
