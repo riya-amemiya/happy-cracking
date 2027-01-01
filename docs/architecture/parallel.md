@@ -12,7 +12,9 @@ wordlist with it, as [hashes-and-jwt.md](hashes-and-jwt.md) describes,
 [classic-ciphers.md](classic-ciphers.md) describes, `ec pohlig-hellman` of
 `hc-math` computes its baby steps and searches its giant steps with it and
 the elliptic curve method of `hc-math` runs its curves with it, as
-[number-theory.md](number-theory.md) describes, and `hc-internal`
+[number-theory.md](number-theory.md) describes, `solve` of `hc-solve` maps
+its rot, Caesar, rail-fence, and affine trials with it, as
+[solving.md](solving.md) describes, and `hc-internal`
 re-exports it as `hc_internal::par`.
 
 ```mermaid
@@ -35,6 +37,7 @@ flowchart TD
     ec["ec pohlig-hellman"] --> map
     ec --> find
     ecm["elliptic curve method"] --> map
+    solve["solve classic trials"] --> map
 ```
 
 ## Threads and helpers
@@ -93,8 +96,9 @@ order. Each worker takes the next index from one counter, keeps the index
 with the value, and appends them to a shared list when it runs out of
 indices, which is sorted by index at the end. `map_init` builds the state of a
 worker only when the worker takes its first index. `hrg` counts lines and
-searches the parts of a mapped file with them, and `enigma crack` scans its
-jobs with `map`.
+searches the parts of a mapped file with them, `enigma crack` scans its
+jobs with `map`, and `solve` decrypts and scores its independent classic
+ciphers with `map`.
 
 `run` calls one closure on the calling thread and on up to one helper less
 than the workers it is given, as `count_parallel` of `hc-grep` does. The
