@@ -8,8 +8,9 @@ decoders and the classic cipher attacks together and ranks every result.
 `UtilitiesCommands` in `main.rs` calls `autodecode` as the command `auto` and
 `chain` as `chain`, and `AttackReconCommands` calls `solve`. The crate depends
 on `hc-encoding` for the decoders, on `hc-cipher` for `baconian`, `rot`,
-`atbash`, `railfence`, `affine`, `vigenere`, and `substitution`, and on
-`hc-analysis` for `cipherid`, `frequency`, and `strtools`. The options and
+`atbash`, `railfence`, `affine`, `vigenere`, and `substitution`, on
+`hc-analysis` for `cipherid`, `frequency`, and `strtools`, and on `hc-par`
+for the parallel classic-cipher trials of `solve`. The options and
 messages of the commands are in the user guides
 [Utilities](../readme/utilities.md) and
 [Attack and recon](../readme/attack-and-recon.md).
@@ -27,6 +28,7 @@ flowchart LR
     solverun --> detect
     solverun --> tree
     solverun --> classic["hc-cipher classic ciphers"]
+    classic --> par["hc-par map of rot, Caesar, rail fence, affine"]
     solverun --> chi["frequency::chi_squared"]
 ```
 
@@ -216,7 +218,12 @@ collects candidates, each with a `method` and a `plaintext`.
 `try_classic_ciphers` skips a text with fewer than 3 ASCII letters. It runs
 on the input and then on the first 12 candidates whose method starts with
 `decode:` or `aggressive:`, so a cipher hidden under one encoding is found,
-while the count of 12 bounds the work. `push_candidate` drops an empty
+while the count of 12 bounds the work. The rot, Caesar, rail-fence, and
+affine trials decrypt and score each candidate on `hc-par` when the text is
+at least 512 bytes and the process has more than one thread; shorter texts
+stay on one thread so the spawn does not dominate. The jobs keep the same
+order as the sequential walk, and Vigenère recovery and substitution solving
+stay sequential after that batch. `push_candidate` drops an empty
 plaintext and a pair of method and plaintext that it has seen, and computes
 the score and the flag mark of the rest.
 

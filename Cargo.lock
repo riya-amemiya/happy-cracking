@@ -436,6 +436,7 @@ dependencies = [
  "hc-cipher",
  "hc-encoding",
  "hc-error",
+ "hc-par",
 ]
 
 [[package]]

@@ -248,6 +248,73 @@ fn push_candidate(
     });
 }
 
+const AFFINE_A: [i32; 12] = [1, 3, 5, 7, 9, 11, 15, 17, 19, 21, 23, 25];
+const PARALLEL_CLASSIC_MIN: usize = 512;
+
+#[derive(Clone, Copy)]
+enum ClassicJob {
+    Rot13,
+    Rot47,
+    Atbash,
+    Caesar(u8),
+    Railfence(usize),
+    Affine { a: i32, b: i32 },
+}
+
+fn classic_jobs(max_rails: usize) -> Vec<ClassicJob> {
+    let mut jobs = Vec::with_capacity(3 + 26 + max_rails.saturating_sub(1) + AFFINE_A.len() * 26);
+    jobs.extend([ClassicJob::Rot13, ClassicJob::Rot47, ClassicJob::Atbash]);
+    jobs.extend((0..26).map(ClassicJob::Caesar));
+    jobs.extend((2..=max_rails).map(ClassicJob::Railfence));
+    for &a in &AFFINE_A {
+        for b in 0..26 {
+            jobs.push(ClassicJob::Affine { a, b });
+        }
+    }
+    jobs
+}
+
+fn run_classic_job(text: &str, job: ClassicJob) -> Option<(String, String)> {
+    match job {
+        ClassicJob::Rot13 => Some(("rot13".to_string(), rot::rot13(text))),
+        ClassicJob::Rot47 => Some(("rot47".to_string(), rot::rot47(text))),
+        ClassicJob::Atbash => Some(("atbash".to_string(), atbash::transform(text))),
+        ClassicJob::Caesar(shift) => Some((
+            format!("caesar:shift={shift}"),
+            rot::rotate(text, (26 - (shift % 26)) % 26),
+        )),
+        ClassicJob::Railfence(rails) => railfence::decrypt(text, rails)
+            .ok()
+            .map(|plain| (format!("railfence:rails={rails}"), plain)),
+        ClassicJob::Affine { a, b } => affine::decrypt(text, a, b)
+            .ok()
+            .map(|plain| (format!("affine:a={a},b={b}"), plain)),
+    }
+}
+
+fn scored_candidate(method: String, plaintext: String) -> Option<SolveCandidate> {
+    if plaintext.is_empty() {
+        return None;
+    }
+    Some(SolveCandidate {
+        score: score_plaintext(&plaintext),
+        is_flag: looks_like_flag(&plaintext),
+        method,
+        plaintext,
+    })
+}
+
+fn push_scored(
+    out: &mut Vec<SolveCandidate>,
+    seen: &mut HashSet<String>,
+    candidate: SolveCandidate,
+) {
+    if !seen.insert(format!("{}|{}", candidate.method, candidate.plaintext)) {
+        return;
+    }
+    out.push(candidate);
+}
+
 fn try_classic_ciphers(
     text: &str,
     options: &SolveOptions,
@@ -259,26 +326,37 @@ fn try_classic_ciphers(
         return;
     }
 
-    push_candidate(out, seen, "rot13".to_string(), rot::rot13(text));
-    push_candidate(out, seen, "rot47".to_string(), rot::rot47(text));
-    push_candidate(out, seen, "atbash".to_string(), atbash::transform(text));
-
-    for shift in 0..26u8 {
-        let plain = rot::rotate(text, (26 - (shift % 26)) % 26);
-        push_candidate(out, seen, format!("caesar:shift={shift}"), plain);
-    }
-
     let max_rails = options.max_rails.clamp(2, 20);
-    for rails in 2..=max_rails {
-        if let Ok(plain) = railfence::decrypt(text, rails) {
-            push_candidate(out, seen, format!("railfence:rails={rails}"), plain);
+    if text.len() >= PARALLEL_CLASSIC_MIN && hc_par::threads() > 1 {
+        let jobs = classic_jobs(max_rails);
+        let scored = hc_par::map(jobs.len(), |i| {
+            run_classic_job(text, jobs[i])
+                .and_then(|(method, plain)| scored_candidate(method, plain))
+        });
+        for candidate in scored.into_iter().flatten() {
+            push_scored(out, seen, candidate);
         }
-    }
+    } else {
+        push_candidate(out, seen, "rot13".to_string(), rot::rot13(text));
+        push_candidate(out, seen, "rot47".to_string(), rot::rot47(text));
+        push_candidate(out, seen, "atbash".to_string(), atbash::transform(text));
 
-    for &a in &[1i32, 3, 5, 7, 9, 11, 15, 17, 19, 21, 23, 25] {
-        for b in 0..26i32 {
-            if let Ok(plain) = affine::decrypt(text, a, b) {
-                push_candidate(out, seen, format!("affine:a={a},b={b}"), plain);
+        for shift in 0..26u8 {
+            let plain = rot::rotate(text, (26 - (shift % 26)) % 26);
+            push_candidate(out, seen, format!("caesar:shift={shift}"), plain);
+        }
+
+        for rails in 2..=max_rails {
+            if let Ok(plain) = railfence::decrypt(text, rails) {
+                push_candidate(out, seen, format!("railfence:rails={rails}"), plain);
+            }
+        }
+
+        for &a in &AFFINE_A {
+            for b in 0..26i32 {
+                if let Ok(plain) = affine::decrypt(text, a, b) {
+                    push_candidate(out, seen, format!("affine:a={a},b={b}"), plain);
+                }
             }
         }
     }
