@@ -78,7 +78,8 @@ For WinZip AES, the data starts with a salt of 8, 12, or 16 bytes and a
 2-byte password verifier, and ends with a 10-byte authentication code. The
 verifier is the last 2 bytes of the PBKDF2-HMAC-SHA1 output with 1,000
 iterations, after the AES key and the HMAC key. `Prf` hashes the inner and
-outer pads of the password once, and every iteration finishes the two
+outer pads of the password once, overwrites that padded HMAC key block with
+zeros through `fill(0)` plus `black_box`, and every iteration finishes the two
 states with one padded block each through `sha1::compress` of `hc-digest`,
 so an iteration costs two compressions. `check` computes only the 20-byte
 block that holds the verifier, which is block 2 for AES-128, block 3 for
@@ -94,7 +95,8 @@ five arrays of eight words, and the message of an iteration as 16 such
 arrays, whose first five are the previous output and whose others are the
 padding of a 20-byte message after one block, so `mac_lanes` runs
 `sha1::compress_lanes` twice for an iteration and no byte is copied between
-them. The unit test of `winzip.rs` compares `block_lanes` with `Prf::block`
+them. After `keyed` it overwrites the eight padded key blocks the same way.
+The unit test of `winzip.rs` compares `block_lanes` with `Prf::block`
 for each salt length and for passwords up to and above the 64 bytes of a
 block, and `zip_test.rs` compares `check_lanes` with `check`.
 
