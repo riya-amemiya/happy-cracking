@@ -108,9 +108,9 @@ Deflate entries of `zipcrack`, and `hc-hash` under `crates/crypto/` takes
 `ninjson` for `jwt`. `hc-encoding` under `crates/crypto/` takes `radixty`
 for its `base64` module. `hc-hash` and `hc-zip` take `hc-crc32` for their
 CRC-32.
-`hc-hash` and `hc-cipher` under `crates/crypto/` and `hc-crack` under
-`crates/tools/` take `hc-par` as a direct dependency for their parallel
-searches.
+`hc-hash` and `hc-cipher` under `crates/crypto/` and `hc-crack` and
+`hc-solve` under `crates/tools/` take `hc-par` as a direct dependency for
+their parallel searches.
 
 | Package | Modules it imports | Files |
 | --- | --- | --- |

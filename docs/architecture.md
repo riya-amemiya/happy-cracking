@@ -23,8 +23,8 @@ and `hc-internal`, the public library that re-exports them for `hrg`,
 line parser of `happy-cracking` and `hfd` and the derive macros that write
 its tables from the action enums, and `hc-par`, the parallel loops on scoped
 threads that the line searcher, the GNU search of `hrg`, the crackers,
-`jwt crack`, `enigma crack`, `ec pohlig-hellman`, and the elliptic curve
-method of `hc-math` run on.
+`jwt crack`, `enigma crack`, `ec pohlig-hellman`, the elliptic curve
+method of `hc-math`, and the classic-cipher trials of `solve` run on.
 The directory of a crate carries its package name without the `hc-` prefix,
 so `hc-cipher` is `crates/crypto/cipher` and `hc-tls-provider` is
 `crates/tools/tls-provider`. The fuzz targets under `fuzz/` form a nested
@@ -128,6 +128,7 @@ flowchart TD
     solve --> analysis
     solve --> cipher
     solve --> encoding
+    solve --> par
     net --> encoding
     net --> roots
     net --> tls
@@ -232,14 +233,14 @@ flowchart TD
 | `hc-analysis` | `cipherid`, `entropy`, `filetype`, `frequency`, `hexdump`, `strings`, `strtools` | Encoding identification, entropy, file type, frequency, hex dump, and string extraction |
 | `hc-crack` | `hashcrack`, `wordgen`, `zipcrack` | Hash cracking, ZIP password cracking, and wordlist generation |
 | `hc-zip` | `cp437`, `winzip`, `zipcrypto` | Reader of ZIP archives held in memory, with ZIP64, archives behind a prefix, code page 437 and Info-ZIP Unicode Path names, and the password check and the decryption of ZipCrypto and WinZip AES entries in Stored or Deflate, with AES from `hc-aes` and the key derivation, the decryption, and the inflation of a WinZip AES entry spread over as many threads as `hc-par` allows, behind `zipcrack` |
-| `hc-solve` | `autodecode`, `chain`, `solve` | Automatic decoding, operation chaining, and aggressive solving across encodings and classic ciphers |
+| `hc-solve` | `autodecode`, `chain`, `solve` | Automatic decoding, operation chaining, and aggressive solving across encodings and classic ciphers, with the independent classic-cipher trials of `solve` mapped over `hc-par` |
 | `hc-net` | `httpload`, `portscan` | Concurrent HTTP load generation, and nmap output parsing and port scanning |
 | `hc-roots` | `tables` | The 112 root certificates that Mozilla trusts for TLS servers, as the subject, the subject public key info, and the name constraints of each, with no dependencies |
 | `hc-tls` | `cache`, `codec`, `record`, `schedule`, `stream`, `suites` | TLS 1.3 and TLS 1.2 client over any `Read + Write` stream with 9 cipher suites, the groups X25519, secp256r1, and secp384r1, `HelloRetryRequest`, resumption by TLS 1.3 tickets and TLS 1.2 tickets and session ids from a cache shared through `Config`, key updates, and certificate checks through `hc-x509`, behind `httpload` |
 | `hc-x509` | `cert`, `constraints`, `der`, `dns`, `error`, `name`, `path`, `signature`, `time` | X.509 server certificate verification, which parses certificates, builds a path from the leaf through the intermediates to a trust anchor of `hc-roots`, checks validity, extended key usage, basic and name constraints, and signatures with `hc-tls-provider`, and matches DNS names and IP addresses |
 | `hc-tls-provider` | `aead`, `ct`, `der`, `digest`, `ecdsa`, `ed25519`, `gcm`, `ghash`, `hash`, `hmac`, `kx`, `nist`, `random`, `rsa`, `verify` | The cryptography of `hc-tls` and `hc-x509` with AES-GCM, ChaCha20-Poly1305, transcript hashes, HMAC and HKDF, X25519, P-256, and P-384 key shares, and the ECDSA, Ed25519, and RSA checks of signatures, which signs nothing and takes the AES of AES-GCM from `hc-aes`, ChaCha20-Poly1305, X25519, the Edwards25519 points, and random bytes from `hc-noise`, and its big integers from `digitan` |
 | `hc-pcre` | `ast`, `check`, `compile`, `error`, `lits`, `parse`, `possess`, `prefilter`, `prog`, `start`, `utf8check`, `vm` | PCRE2 compatible backtracking engine behind `--pcre2` of `hrg`, with the PCRE2 options, verbs, and error codes, and a literal prefilter that searches with `matchador` |
-| `hc-par` | `lib` | Parallel searches and maps over index ranges and slices on helper threads that `std::thread::scope` starts and joins for each loop, with a process-wide limit of helper threads, in safe Rust with no dependencies, behind the line searcher of `hc-grep`, the GNU search of `hrg`, `hashcrack`, `zipcrack`, `jwt crack`, `enigma crack`, `ec pohlig-hellman`, and the elliptic curve method of `hc-math` |
+| `hc-par` | `lib` | Parallel searches and maps over index ranges and slices on helper threads that `std::thread::scope` starts and joins for each loop, with a process-wide limit of helper threads, in safe Rust with no dependencies, behind the line searcher of `hc-grep`, the GNU search of `hrg`, `hashcrack`, `zipcrack`, `jwt crack`, `enigma crack`, `ec pohlig-hellman`, the elliptic curve method of `hc-math`, and the classic-cipher trials of `solve` |
 | `hc-inflate` | `lib`, `deflate` | Decoder of raw DEFLATE and zlib streams with an output limit, of a raw stream handed over in pieces one at a time, and of the start of a stream into its output, a truncated stream, or an invalid one, and compressor to raw DEFLATE and zlib streams, with no dependencies, behind `hc-zip` |
 | `hc-walker` | `default_types`, `dir`, `fsys`, `gitignore`, `glob`, `overrides`, `types`, `walk` | Sequential and parallel directory walks filtered by `.gitignore`, `.ignore`, the global and explicit ignore files, globs, overrides, and file types |
 | `hc-fs` | `gitconfig`, `ignore`, `nfc`, `unixhome` | The git ignore rules and the git configuration with its includes that the find syntax of `hfind` and the GNU recursion of `hgrep` read, NFC names on macOS, and the home directory of `~user` |
