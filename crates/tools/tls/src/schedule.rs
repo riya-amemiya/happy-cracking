@@ -1,5 +1,12 @@
+use std::hint::black_box;
+
 use hc_tls_provider::digest::HashAlg;
 use hc_tls_provider::hmac;
+
+fn wipe_secret(bytes: &mut [u8]) {
+    bytes.fill(0);
+    black_box(bytes);
+}
 
 pub fn expand_label(
     alg: HashAlg,
@@ -40,7 +47,11 @@ pub fn prf(alg: HashAlg, secret: &[u8], label: &[u8], seed: &[&[u8]], len: usize
         out.extend_from_slice(&hmac::sign(alg, secret, &block_parts));
         a = hmac::sign(alg, secret, &[&a]);
     }
+    if let Some(tail) = out.get_mut(len..) {
+        wipe_secret(tail);
+    }
     out.truncate(len);
+    wipe_secret(&mut a);
     out
 }
 
@@ -55,5 +66,27 @@ pub fn traffic_keys(alg: HashAlg, secret: &[u8], key_len: usize) -> TrafficKeys 
     TrafficKeys {
         key,
         iv: std::array::from_fn(|i| iv[i]),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{prf, wipe_secret};
+    use hc_tls_provider::digest::HashAlg;
+
+    #[test]
+    fn wipe_secret_overwrites_bytes() {
+        let mut bytes = [0xA5u8; 64];
+        wipe_secret(&mut bytes);
+        assert_eq!(bytes, [0; 64]);
+    }
+
+    #[test]
+    fn prf_keeps_its_okm() {
+        let short = prf(HashAlg::Sha256, b"secret", b"label", &[b"seed"], 42);
+        let long = prf(HashAlg::Sha256, b"secret", b"label", &[b"seed"], 96);
+        assert_eq!(short.len(), 42);
+        assert_eq!(long.len(), 96);
+        assert_eq!(&long[..42], short.as_slice());
     }
 }

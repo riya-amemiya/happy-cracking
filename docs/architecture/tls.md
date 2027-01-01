@@ -290,8 +290,10 @@ The master secret is the PRF of the premaster secret with the label
 `extended master secret` over the session hash when the server acknowledged
 `extended_master_secret`, and with `master secret` over both randoms
 otherwise. `schedule::prf` is P_hash of RFC 5246 over HMAC with the hash of
-the suite. The key block gives the client key, the server key, the client IV,
-the server IV, and for AES-GCM 8 more bytes that start the explicit nonces.
+the suite. After the last block it overwrites the leftover HMAC chain and the
+truncated tail with zeros through `fill(0)` plus `black_box`. The key block
+gives the client key, the server key, the client IV, the server IV, and for
+AES-GCM 8 more bytes that start the explicit nonces.
 The session id, the ticket of a `NewSessionTicket`, the master secret, and
 the choice of extended master secret are saved as the TLS 1.2 session of the
 server. After the handshake a `HelloRequest` is answered with the warning
@@ -381,6 +383,9 @@ self-signed P-256 certificate for `flag.ctf.example`. Its `CertificateVerify`
 is an ECDSA signature with the nonce 1, whose `s` is the hash plus the
 constant `R_TIMES_KEY` modulo the order of the curve, so the client checks a
 real signature with the key of that certificate.
+
+`schedule.rs` checks that `wipe_secret` leaves a buffer of zeros and that a
+truncated PRF keeps its shorter OKM.
 
 | Group | Checks |
 | --- | --- |
