@@ -45,7 +45,13 @@
   wrong password that passes the check byte costs no full decryption. A
   WinZip AES entry returns nothing unless its HMAC-SHA1 matches, also when
   `winzip::inflate` decompresses the pieces while the HMAC runs on another
-  thread.
+  thread. `Prf::new` overwrites its padded HMAC key block with zeros through
+  `fill(0)` plus `black_box` after it has hashed the inner and outer pads,
+  which `wipe_secret_overwrites_bytes` of `winzip.rs` pins, and
+  `prf_keeps_its_block` pins the first PBKDF2-HMAC-SHA1 block of a
+  generated 8-byte password and 16-byte salt with 1,000 iterations.
+  `block_lanes` overwrites the eight padded key blocks the same way after
+  `keyed`.
   `zip_test.rs` compares its results with archives that the `zip` crate
   writes.
 - `auto --recursive` refuses a depth above `MAX_DECODE_DEPTH`, 12, and stops

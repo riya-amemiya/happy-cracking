@@ -1,4 +1,5 @@
 use std::array::from_fn;
+use std::hint::black_box;
 use std::iter;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
@@ -16,6 +17,11 @@ const AUTH: usize = 10;
 const BLOCK: usize = 20;
 const AES_BLOCK: usize = 16;
 const PIECE: usize = 1 << 14;
+
+fn wipe_secret(bytes: &mut [u8]) {
+    bytes.fill(0);
+    black_box(bytes);
+}
 
 struct Prf {
     inner: [u32; 5],
@@ -35,10 +41,10 @@ impl Prf {
             compress(&mut state, &[key.map(|byte| byte ^ pad)]);
             state
         };
-        Self {
-            inner: state(0x36),
-            outer: state(0x5c),
-        }
+        let inner = state(0x36);
+        let outer = state(0x5c);
+        wipe_secret(&mut key);
+        Self { inner, outer }
     }
 
     fn mac(&self, message: &[u8]) -> [u8; BLOCK] {
@@ -140,7 +146,7 @@ fn mac_lanes(inner: &Words, outer: &Words, block: &mut [[u32; LANES]; 16]) -> Wo
 }
 
 fn block_lanes(passwords: [&[u8]; LANES], salt: &[u8], index: u32) -> [[u8; BLOCK]; LANES] {
-    let keys = passwords.map(|password| {
+    let mut keys = passwords.map(|password| {
         let mut key = [0; 64];
         if let Some(slot) = key.get_mut(..password.len()) {
             slot.copy_from_slice(password);
@@ -151,6 +157,7 @@ fn block_lanes(passwords: [&[u8]; LANES], salt: &[u8], index: u32) -> [[u8; BLOC
     });
     let inner = keyed(&keys, 0x36);
     let outer = keyed(&keys, 0x5c);
+    wipe_secret(keys.as_flattened_mut());
     let mut first = [0; 64];
     let length = salt.len() + 4;
     first[..salt.len()].copy_from_slice(salt);
@@ -409,6 +416,34 @@ pub(crate) fn inflate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wipe_secret_overwrites_bytes() {
+        let mut bytes = [0xA5u8; 64];
+        wipe_secret(&mut bytes);
+        assert_eq!(bytes, [0; 64]);
+    }
+
+    #[test]
+    fn wipe_secret_overwrites_a_hmac_key_block() {
+        let mut bytes = [0x5Au8; 64];
+        wipe_secret(&mut bytes);
+        assert!(bytes.iter().all(|&byte| byte == 0));
+    }
+
+    #[test]
+    fn prf_keeps_its_block() {
+        let password: [u8; 8] = from_fn(|at| (at * 29 + 7) as u8);
+        let salt: [u8; 16] = from_fn(|at| (at * 17 + 3) as u8);
+        let block = Prf::new(&password).block(&salt, 1);
+        assert_eq!(
+            block,
+            [
+                0x21, 0x56, 0x99, 0x6a, 0xfe, 0xe4, 0x2b, 0x0b, 0x05, 0x96, 0xf0, 0x25, 0xb5, 0x00,
+                0x71, 0xce, 0xc7, 0x71, 0x67, 0x98,
+            ]
+        );
+    }
 
     #[test]
     fn block_lanes_matches_block_for_every_salt_length() {
